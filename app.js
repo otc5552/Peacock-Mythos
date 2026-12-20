@@ -203,7 +203,7 @@ function serverApprovalEl(a) {
   const el = document.createElement("div");
   el.className = "approval" + (a.status === "sent" ? " approved" : (a.status === "denied" || a.status === "error") ? " denied" : "");
   const top = a.status === "sent" ? "تم الإرسال بعد موافقتك"
-    : a.status === "denied" ? "اترفض — مفيش حاجة اتبعتت"
+    : a.status === "denied" ? "اترفض — مفيش حاجة اتنفذت"
     : a.status === "error" ? "فشل بعد الموافقة"
     : "موافقة مطلوبة";
   el.innerHTML = '<div class="ap-top">' + top + '</div><div class="ap-title"></div><div class="ap-detail"></div>';
@@ -213,7 +213,7 @@ function serverApprovalEl(a) {
     const acts = document.createElement("div");
     acts.className = "ap-actions";
     const ok = document.createElement("button");
-    ok.className = "btn primary"; ok.textContent = "موافق وأبعت";
+    ok.className = "btn primary"; ok.textContent = "موافق";
     const no = document.createElement("button");
     no.className = "btn ghost"; no.textContent = "رفض";
     ok.addEventListener("click", () => decideServer(a, el, true));
