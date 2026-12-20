@@ -307,14 +307,20 @@ const DEFAULT_CFG = {
 };
 const K_CFG = "pm.cfg.v1", K_CHATS = "pm.chats.v1", K_ACTIVE = "pm.active.v1";
 
-let cfg = load(K_CFG, DEFAULT_CFG);
-let chats = load(K_CHATS, []);
+let cfg = loadObj(K_CFG, DEFAULT_CFG);
+let chats = loadArr(K_CHATS);
 let activeId = localStorage.getItem(K_ACTIVE) || null;
 let busy = false;
 
-function load(k, d) {
-  try { const v = JSON.parse(localStorage.getItem(k)); return v ? Object.assign({}, d, v) : d; }
-  catch (e) { return d; }
+function loadObj(k, d) {
+  try {
+    const v = JSON.parse(localStorage.getItem(k));
+    return (v && typeof v === "object" && !Array.isArray(v)) ? Object.assign({}, d, v) : d;
+  } catch (e) { return d; }
+}
+function loadArr(k) {
+  try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
 }
 function saveCfg() { localStorage.setItem(K_CFG, JSON.stringify(cfg)); }
 function saveChats() { localStorage.setItem(K_CHATS, JSON.stringify(chats)); }

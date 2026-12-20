@@ -1,6 +1,6 @@
 /* Peacock Mythos service worker — app shell only.
    Model calls always go to the network; nothing from the model is ever cached. */
-const CACHE = "peacock-mythos-v1";
+const CACHE = "peacock-mythos-v2";
 const SHELL = [
   "./",
   "./index.html",
