@@ -100,7 +100,7 @@ main{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:8
 .card .t small{display:block; font-size:11.5px; color:var(--dim2); margin-top:2px; line-height:1.5}
 .card.active{border-color:var(--teal-d)}
 .card .del{color:var(--dim2); font-size:16px; padding:6px}
-.tag{font-size:10.5px; padding:3px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim2); white-space:nowrap}
+.tag{font-size:10.5px; padding:3px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim2); white-space:nowrap; flex:none; align-self:flex-start; margin-top:2px}
 .tag.ok{color:var(--teal); border-color:#1d5a4c}
 .tag.err{color:var(--danger); border-color:#5a2b30}
 .tag.wait{color:var(--gold); border-color:#5c4a20}

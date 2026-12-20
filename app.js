@@ -168,6 +168,8 @@ function decide(conv, m, yes) {
   if (!m.ap || m.ap.status !== "pending") return;
   m.ap.status = yes ? "approved" : "denied";
   m.ap.decidedAt = now();
+  const rec = S.activity.find((a) => a.msgId === m.id && a.status === "wait");
+  if (rec) { rec.status = yes ? "ok" : "err"; rec.text = rec.text + (yes ? " — اتوافق عليها" : " — اترفضت"); }
   logAct(yes ? "✅" : "🚫", (yes ? "وافقت على: " : "رفضت: ") + m.ap.title, yes ? "ok" : "", conv.id, m.id);
   if (yes && m.ap.kind === "delete") {
     const target = S.convs.find((c) => c.id === m.ap.payload);
