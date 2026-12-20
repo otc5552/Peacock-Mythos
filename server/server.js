@@ -395,6 +395,55 @@ function listFiles() {
   } catch (e) { return []; }
 }
 
+const MIME = {
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pdf": "application/pdf",
+  ".zip": "application/zip",
+  ".md": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg"
+};
+
+function contentTypeFor(file) {
+  return MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+}
+
+// اسم الملف بس، جوه مجلد الشغل، ومن غير ملفات الإعدادات
+const SECRET_FILES = new Set(["config.json", "mail.json", "config.example.json", "mail.example.json"]);
+
+function safeWorkspaceFile(name) {
+  if (!name || typeof name !== "string") return null;
+  const base = path.basename(name);
+  if (base !== name || SECRET_FILES.has(base)) return null;
+  const root = path.resolve(CFG.workspaceDir);
+  const full = path.resolve(root, base);
+  if (full !== root && !full.startsWith(root + path.sep)) return null;
+  if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
+  return full;
+}
+
+function listWorkspaceFiles() {
+  const dir = CFG.workspaceDir;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (e) { return []; }
+  return names
+    .filter((n) => !SECRET_FILES.has(n) && !n.startsWith("."))
+    .map((n) => {
+      const full = path.join(dir, n);
+      let st = null;
+      try { st = fs.statSync(full); } catch (e) { return null; }
+      if (!st.isFile()) return null;
+      return { name: n, size: st.size, modified: st.mtimeMs, type: contentTypeFor(full) };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.modified - a.modified);
+}
+
 /* ------------------------------ الأدوات ------------------------------ */
 const TOOL_SPEC = `
 أدواتك المتاحة (نفّذها ببلوك JSON لوحدها في آخر ردك، أداة واحدة في كل مرة):
@@ -818,7 +867,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === "/api/files" && req.method === "GET") {
-      return json(res, 200, { dir: CFG.workspaceDir, files: listFiles() });
+      return json(res, 200, { dir: CFG.workspaceDir, files: listWorkspaceFiles() });
+    }
+
+    // تنزيل ملف واحد من مجلد الشغل. مفيش مسارات بره المجلد، ومفيش config ولا mail.json.
+    if (p === "/api/files/download" && req.method === "GET") {
+      const wanted = u.searchParams.get("name") || "";
+      const full = safeWorkspaceFile(wanted);
+      if (!full) return json(res, 404, { error: { message: "الملف مش موجود في مجلد الشغل: " + wanted } });
+      const stat = fs.statSync(full);
+      const type = contentTypeFor(full);
+      res.writeHead(200, {
+        "Content-Type": type,
+        "Content-Length": stat.size,
+        "Content-Disposition": 'attachment; filename="' + encodeURIComponent(path.basename(full)) + '"',
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "content-disposition,content-length"
+      });
+      return fs.createReadStream(full).pipe(res);
     }
 
     if (p === "/api/browse" && req.method === "POST") {
