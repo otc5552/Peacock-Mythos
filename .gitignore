@@ -1,5 +1,9 @@
 server/config.json
 server/workspace/
 server/_test*.sh
+server/_mock*.py
 node_modules/
+www/
 .DS_Store
+*.log
+out/

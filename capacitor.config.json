@@ -1,0 +1,11 @@
+{
+  "appId": "com.otc5552.peacockmythos",
+  "appName": "بيكوك ميثوس",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

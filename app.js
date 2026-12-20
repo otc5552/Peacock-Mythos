@@ -9,6 +9,11 @@ const uid = () => "x" + now().toString(36) + Math.random().toString(36).slice(2,
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const trunc = (s, n) => (String(s).length > n ? String(s).slice(0, n) + "…" : String(s));
 
+
+/* هل احنا جوه تطبيق أندرويد (Capacitor) ولا في المتصفح؟ */
+const Cap = window.Capacitor;
+const isNative = !!(Cap && typeof Cap.isNativePlatform === "function" && Cap.isNativePlatform());
+const NativeSR = isNative && Cap.Plugins && Cap.Plugins.SpeechRecognition ? Cap.Plugins.SpeechRecognition : null;
 /* ---------------- state ---------------- */
 const K = "pm.v2";
 const DEFAULT_CFG = {
@@ -567,8 +572,43 @@ $("#btnSpeak").addEventListener("click", () => {
 /* ---------------- microphone ---------------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, listening = false;
+function setupNativeMic(btn) {
+  let listening = false;
+  const setUI = (on) => { listening = on; btn.classList.toggle("rec", on); btn.textContent = on ? "⏹" : "🎙️"; };
+  btn.addEventListener("click", async () => {
+    if (listening) { try { await NativeSR.stop(); } catch (e) {} setUI(false); return; }
+    try {
+      const perm = await NativeSR.requestPermissions();
+      const st = perm && (perm.speechRecognition || perm.permission);
+      if (st && st !== "granted") { toast("لازم تسمح للميكروفون والتعرّف على الكلام"); return; }
+    } catch (e) { /* بعض الأجهزة مش بتسأل */ }
+    try {
+      const av = await NativeSR.available();
+      if (av && av.available === false) { toast("التعرّف على الكلام مش متاح على الجهاز ده"); return; }
+    } catch (e) {}
+    try { await NativeSR.removeAllListeners(); } catch (e) {}
+    try {
+      await NativeSR.addListener("partialResults", (data) => {
+        const m = (data && data.matches && data.matches[0]) || "";
+        if (m) { input.value = m; autoGrow(); refreshSend(); }
+      });
+      await NativeSR.addListener("listeningState", (data) => {
+        if (data && data.status === "stopped") setUI(false);
+      });
+    } catch (e) {}
+    setUI(true);
+    try {
+      await NativeSR.start({ language: "ar-EG", maxResults: 1, partialResults: true, popup: false });
+    } catch (e) {
+      setUI(false);
+      toast("المايك مش راضي يشتغل: " + ((e && e.message) || ""));
+    }
+  });
+}
+
 function setupMic() {
   const btn = $("#mic");
+  if (NativeSR) { setupNativeMic(btn); return; }
   if (!SR) {
     btn.addEventListener("click", () => toast("المتصفح ده مش بيدعم الكلام — اكتب بدل ما تتكلم"));
     return;
@@ -719,7 +759,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 
 /* ---------------- service worker ---------------- */
-if ("serviceWorker" in navigator) {
+if ("serviceWorker" in navigator && !isNative) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
 
