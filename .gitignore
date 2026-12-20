@@ -1,0 +1,5 @@
+server/config.json
+server/workspace/
+server/_test*.sh
+node_modules/
+.DS_Store

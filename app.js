@@ -122,6 +122,7 @@ function renderChat() {
       p.innerHTML = "<i></i><i></i><i></i> في الطريق";
       b.appendChild(p);
     }
+    if (m.meta) b.appendChild(metaEl(m.meta));
     row.appendChild(b);
     box.appendChild(row);
   });
@@ -133,6 +134,56 @@ function renderChat() {
   $("#hdrSub").textContent = conv.kind === "side" ? "محادثة جانبية" : (S.cfg.model || "وكيلك الشخصي");
   updateStatusPill();
   requestAnimationFrame(() => { const s = $("#scroller"); s.scrollTop = s.scrollHeight; });
+}
+
+/* خطوات الأدوات + المصادر + الملفات اللي رجعت من سيرفر الوكيل */
+const TOOL_AR = { web_search: "بحث في الويب", read_page: "قراءة صفحة", browse: "متصفح", write_report: "كتابة تقرير" };
+function metaEl(meta) {
+  const box = document.createElement("div");
+  box.className = "meta-block";
+  const steps = meta.steps || [];
+  if (steps.length) {
+    const d = document.createElement("details");
+    d.className = "steps";
+    d.open = true;
+    const sum = document.createElement("summary");
+    sum.textContent = "الخطوات اللي عملها (" + steps.length + ")";
+    d.appendChild(sum);
+    steps.forEach((s, i) => {
+      const el = document.createElement("div");
+      el.className = "step " + (s.status === "ok" ? "ok" : s.status === "err" ? "err" : "run");
+      const label = (TOOL_AR[s.tool] || s.tool) + (s.args && s.args.query ? " · " + s.args.query : "") +
+        (s.args && s.args.url ? " · " + s.args.url : "");
+      el.innerHTML = '<span class="sn">' + (i + 1) + '</span><span class="sl"></span>' +
+        '<span class="ss">' + (s.status === "ok" ? "تم" : s.status === "err" ? "فشل" : "…") + "</span>";
+      el.querySelector(".sl").textContent = label;
+      if (s.summary) { const p = document.createElement("small"); p.textContent = s.summary; el.appendChild(p); }
+      d.appendChild(el);
+    });
+    box.appendChild(d);
+  }
+  if (meta.sources && meta.sources.length) {
+    const row = document.createElement("div");
+    row.className = "src-row";
+    row.innerHTML = '<span class="srclbl">المصادر:</span>';
+    meta.sources.slice(0, 6).forEach((u) => {
+      const a = document.createElement("a");
+      a.href = u; a.target = "_blank"; a.rel = "noreferrer";
+      try { a.textContent = new URL(u).hostname.replace(/^www\./, ""); } catch (e) { a.textContent = u.slice(0, 30); }
+      row.appendChild(a);
+    });
+    box.appendChild(row);
+  }
+  if (meta.files && meta.files.length) {
+    meta.files.forEach((f) => {
+      const el = document.createElement("div");
+      el.className = "file-row";
+      el.innerHTML = '<span>📄</span><code></code>';
+      el.querySelector("code").textContent = f;
+      box.appendChild(el);
+    });
+  }
+  return box;
 }
 
 function approvalEl(conv, m) {
@@ -269,6 +320,14 @@ async function runRequest(conv, um) {
     statusState = "ok";
     um.state = "done";
     const am = { id: uid(), role: "assistant", content: content, ts: now() };
+    const pk = data.peacock;
+    if (pk && ((pk.steps && pk.steps.length) || (pk.sources && pk.sources.length) || (pk.files && pk.files.length))) {
+      am.meta = { steps: pk.steps || [], sources: pk.sources || [], files: pk.files || [] };
+      if (pk.steps && pk.steps.length) {
+        logAct("🧰", "خطوات الوكيل: " + pk.steps.map((s) => TOOL_AR[s.tool] || s.tool).join(" ← "), "ok", conv.id, am.id);
+      }
+      if (pk.files && pk.files.length) logAct("📄", "كتب ملف: " + pk.files[0], "ok", conv.id, am.id);
+    }
     conv.messages.push(am);
     conv.updated = now();
     logAct("🤖", "رد الوكيل: " + trunc(content, 70), "ok", conv.id, am.id);
@@ -430,6 +489,9 @@ function connectorRows() {
     { ic: "🧠", name: "الموديل (سيرفرك)", ok: modelOk, state: modelOk ? "متوصل" : "مش متأكد",
       desc: modelOk ? "السيرفر رد على آخر تجربة — ده الربط الحقيقي الوحيد الشغال."
                     : "التطبيق بيبعت للموديل اللي في الإعدادات. جرّب «اختبر الاتصال» عشان نتأكد." },
+    { ic: "🖥", name: "سيرفر الوكيل (لابتوبك)", ok: !!S.agentOnline, state: S.agentOnline ? "متوصل" : "مش متوصل",
+      desc: S.agentOnline ? "السيرفر رد على /health — الأدوات شغالة: بحث، قراءة صفحات، متصفح، تقارير."
+        : "لو شغّلت سيرفر الوكيل على اللابتوب وحطيت رابطه في الإعدادات، هنا هيبقى متوصل وتقدر تستخدم البحث والمتصفح والتقارير." },
     { ic: "📅", name: "التقويم", ok: false, state: "مش متوصل",
       desc: "محتاج ربط بحساب جوجل أو آبل، وده بيحتاج سيرفر بيحفظ مفاتيح الوصول. التطبيق ده مفيش فيه السيرفر ده، فمش هقولك متوصل." },
     { ic: "✉️", name: "الإيميل", ok: false, state: "مش متوصل",
@@ -613,11 +675,25 @@ $("#btnTest").addEventListener("click", async () => {
     const d = await r.json();
     const list = (d.data || d.models || []).map((m) => m.id || m.name).filter(Boolean);
     statusState = "ok"; updateStatusPill();
+    // هل ده سيرفر وكيل (فيه أدوات) ولا موديل مباشر؟
+    let agentLine = "";
+    try {
+      const hb = await fetch(base.replace(/\/v1$/, "") + "/health");
+      if (hb.ok) {
+        const hj = await hb.json();
+        S.agentOnline = !!hj.ok;
+        if (hj.tools && hj.tools.length) {
+          agentLine = "<br>وده <b>سيرفر وكيل</b> — الأدوات: " + hj.tools.join("، ") +
+            (hj.workspace ? "<br>مجلد التقارير: <code>" + esc(hj.workspace) + "</code>" : "");
+        }
+      } else { S.agentOnline = false; }
+    } catch (e) { S.agentOnline = false; }
+    save(); renderConnectors();
     logAct("🔌", "اختبار الاتصال نجح" + (list.length ? " — موديلات: " + list.slice(0, 3).join(", ") : ""), "ok", mainConv().id);
     out.classList.add("ok");
-    out.innerHTML = list.length
+    out.innerHTML = (list.length
       ? "تمام، السيرفر رد. الموديلات اللي عنده:<br><code>" + list.slice(0, 12).map(esc).join("<br>") + "</code>"
-      : "تمام، السيرفر رد بس مش قال الموديلات.";
+      : "تمام، السيرفر رد بس مش قال الموديلات.") + agentLine;
   } catch (e) {
     statusState = "bad"; updateStatusPill();
     logAct("🔌", "اختبار الاتصال فشل", "err", mainConv().id);

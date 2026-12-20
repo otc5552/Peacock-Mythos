@@ -1,0 +1,10 @@
+{
+  "port": 8787,
+  "token": "",
+  "modelBase": "http://localhost:11434/v1",
+  "model": "llama3.1:8b",
+  "modelApiKey": "",
+  "workspace": "workspace",
+  "maxSteps": 6,
+  "chromePath": ""
+}

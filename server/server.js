@@ -1,0 +1,560 @@
+#!/usr/bin/env node
+/* =========================================================================
+   Peacock Mythos — سيرفر الوكيل المحلي
+   بيشتغل على لابتوب ويندوز جانب الموديل، والتليفون بيكلمه من التانيول.
+   مفيش أي مكتبة خارجية: Node بس.
+   ========================================================================= */
+"use strict";
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+
+const ROOT = __dirname;
+const CFG_PATH = path.join(ROOT, "config.json");
+
+/* ------------------------------ الإعدادات ------------------------------ */
+const DEFAULTS = {
+  port: 8787,
+  token: "",
+  modelBase: "http://localhost:11434/v1",
+  model: "llama3.1:8b",
+  modelApiKey: "",
+  workspace: "workspace",
+  maxSteps: 6,
+  chromePath: ""
+};
+
+function loadConfig() {
+  let cfg = Object.assign({}, DEFAULTS);
+  if (fs.existsSync(CFG_PATH)) {
+    try {
+      cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(CFG_PATH, "utf8")));
+    } catch (e) {
+      console.error("⚠️  config.json فيه غلط: " + e.message);
+      process.exit(1);
+    }
+  } else {
+    cfg.token = crypto.randomBytes(18).toString("base64url");
+    fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2));
+    console.log("📝  عملت config.json جديد وفيه توكن.");
+  }
+  if (!cfg.token) {
+    cfg.token = crypto.randomBytes(18).toString("base64url");
+    fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2));
+  }
+  cfg.workspaceDir = path.isAbsolute(cfg.workspace) ? cfg.workspace : path.join(ROOT, cfg.workspace);
+  fs.mkdirSync(cfg.workspaceDir, { recursive: true });
+  return cfg;
+}
+
+const CFG = loadConfig();
+const VERSION = "0.1.0";
+
+/* ------------------------------ أدوات مساعدة ------------------------------ */
+function json(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization,content-type",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
+  });
+  res.end(body);
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (c) => {
+      data += c;
+      if (data.length > 8 * 1024 * 1024) reject(new Error("الطلب كبير أوي"));
+    });
+    req.on("end", () => {
+      if (!data) return resolve({});
+      try { resolve(JSON.parse(data)); } catch (e) { reject(new Error("مش JSON صالح")); }
+    });
+    req.on("error", reject);
+  });
+}
+function log(...a) {
+  const t = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  console.log("[" + t + "] " + a.join(" "));
+}
+function safeName(s) {
+  return String(s || "report").replace(/[\\/:*?"<>|\n\r]+/g, " ").trim().slice(0, 60) || "report";
+}
+
+/* ------------------------------ الموديل ------------------------------ */
+async function callModel(messages, opts) {
+  const base = (CFG.modelBase || "").replace(/\/+$/, "");
+  const url = base + "/chat/completions";
+  const headers = { "Content-Type": "application/json" };
+  if (CFG.modelApiKey) headers["Authorization"] = "Bearer " + CFG.modelApiKey;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), (opts && opts.timeout) || 180000);
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ model: CFG.model, stream: false, messages }),
+      signal: ctrl.signal
+    });
+    const raw = await r.text();
+    if (!r.ok) {
+      const e = new Error("الموديل رد بكود " + r.status + ": " + raw.slice(0, 200));
+      e.status = 502;
+      throw e;
+    }
+    let d;
+    try { d = JSON.parse(raw); } catch (e2) { throw new Error("رد الموديل مش JSON"); }
+    const m = d && d.choices && d.choices[0] && d.choices[0].message;
+    return (m && typeof m.content === "string" ? m.content : "").trim();
+  } catch (err) {
+    if (err.name === "AbortError") {
+      const e = new Error("الموديل أخد وقت طويل من غير رد.");
+      e.status = 504;
+      throw e;
+    }
+    if (err.status) throw err;
+    const e = new Error("مش قادر أوصل للموديل على " + base + " — اتأكد إن Ollama شغال.");
+    e.status = 502;
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ------------------------------ أدوات البحث والقراءة ------------------------------ */
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+async function webSearch(query, limit) {
+  const n = Math.max(1, Math.min(10, Number(limit) || 5));
+  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query) + "&kl=eg-ar";
+  const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "ar,en;q=0.8" } });
+  const html = await r.text();
+  if (!r.ok) throw new Error("البحث رد بكود " + r.status);
+  const out = [];
+  const re = /<a[^>]+class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = re.exec(html)) && out.length < n) {
+    let link = decodeURIComponent(m[1].replace(/&amp;/g, "&"));
+    const dd = link.match(/uddg=([^&]+)/);
+    if (dd) link = decodeURIComponent(dd[1]);
+    const title = stripTags(m[2]);
+    if (!/^https?:/i.test(link)) continue;
+    out.push({ title, url: link });
+  }
+  // المقاطع
+  const snippets = [...html.matchAll(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g)].map((x) => stripTags(x[1]));
+  out.forEach((o, i) => { o.snippet = snippets[i] || ""; });
+  return out;
+}
+
+function stripTags(h) {
+  return String(h)
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ").trim();
+}
+
+async function readPage(url, maxChars) {
+  const cap = Math.max(500, Math.min(20000, Number(maxChars) || 8000));
+  const r = await fetch(url, {
+    headers: { "User-Agent": UA, "Accept-Language": "ar,en;q=0.8" },
+    redirect: "follow"
+  });
+  const ct = r.headers.get("content-type") || "";
+  const raw = await r.text();
+  if (!r.ok) throw new Error("الصفحة ردت بكود " + r.status);
+  if (!/text\/html|text\/plain|application\/xhtml/i.test(ct)) {
+    return { url, title: url, text: "[محتوى مش نص: " + ct + " — الطول " + raw.length + " حرف]", contentType: ct };
+  }
+  const titleM = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const bodyM = raw.match(/<body[\s\S]*?<\/body>/i);
+  const text = stripTags(bodyM ? bodyM[0] : raw).slice(0, cap);
+  return { url: r.url || url, title: titleM ? stripTags(titleM[1]) : url, text, contentType: ct };
+}
+
+/* ------------------------------ المتصفح (CDP) ------------------------------ */
+function findChrome() {
+  if (CFG.chromePath && fs.existsSync(CFG.chromePath)) return CFG.chromePath;
+  const cands = [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  ];
+  for (const c of cands) if (fs.existsSync(c)) return c;
+  return "";
+}
+
+let browserProc = null;
+let cdpPort = 0;
+
+async function ensureBrowser() {
+  if (browserProc && !browserProc.killed) return cdpPort;
+  const exe = findChrome();
+  if (!exe) throw new Error("مفيش كروم ولا إيدج على الجهاز — سطّب واحد منهم أو حط مساره في config.json (chromePath).");
+  cdpPort = 9300 + Math.floor(Math.random() * 400);
+  const profile = path.join(os.tmpdir(), "peacock-profile-" + cdpPort);
+  const args = [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=" + cdpPort,
+    "--user-data-dir=" + profile,
+    "--window-size=1280,900",
+    "about:blank"
+  ];
+  browserProc = spawn(exe, args, { stdio: "ignore", detached: false });
+  browserProc.on("exit", () => { browserProc = null; });
+  // استنى المنفذ يفتح
+  for (let i = 0; i < 40; i++) {
+    await sleep(250);
+    try {
+      const r = await fetch("http://127.0.0.1:" + cdpPort + "/json/version");
+      if (r.ok) return cdpPort;
+    } catch (e) { /* لسه */ }
+  }
+  throw new Error("المتصفح مفتحش بورت التحكم.");
+}
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+class CDP {
+  constructor(wsUrl) { this.wsUrl = wsUrl; this.id = 0; this.pending = new Map(); }
+  connect() {
+    return new Promise((resolve, reject) => {
+      this.ws = new WebSocket(this.wsUrl);
+      this.ws.addEventListener("open", () => resolve());
+      this.ws.addEventListener("error", (e) => reject(new Error("مش قادر أفتح اتصال بالمتصفح")));
+      this.ws.addEventListener("message", (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve, reject } = this.pending.get(msg.id);
+          this.pending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || "خطأ من المتصفح"));
+          else resolve(msg.result);
+        }
+      });
+    });
+  }
+  send(method, params) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params: params || {} }));
+      setTimeout(() => {
+        if (this.pending.has(id)) { this.pending.delete(id); reject(new Error("المتصفح ماردش على " + method)); }
+      }, 30000);
+    });
+  }
+  close() { try { this.ws.close(); } catch (e) {} }
+}
+
+async function openTab(port, url) {
+  const r = await fetch("http://127.0.0.1:" + port + "/json/new?" + encodeURIComponent(url || "about:blank"), { method: "PUT" });
+  if (!r.ok) {
+    const r2 = await fetch("http://127.0.0.1:" + port + "/json/new?" + encodeURIComponent(url || "about:blank"));
+    if (!r2.ok) throw new Error("مش قادر أفتح تاب");
+    return r2.json();
+  }
+  return r.json();
+}
+
+async function browse(steps) {
+  const port = await ensureBrowser();
+  const tab = await openTab(port, "about:blank");
+  const cdp = new CDP(tab.webSocketDebuggerUrl);
+  await cdp.connect();
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  const trace = [];
+  let lastText = "";
+  try {
+    for (const st of steps) {
+      const a = st.action;
+      if (a === "open") {
+        await cdp.send("Page.navigate", { url: st.url });
+        await sleep(st.waitMs || 1800);
+        const t = await evalText(cdp);
+        lastText = t;
+        trace.push({ action: "open", url: st.url, ok: true, preview: t.slice(0, 180) });
+      } else if (a === "text") {
+        const t = await evalText(cdp);
+        lastText = t;
+        trace.push({ action: "text", ok: true, chars: t.length, preview: t.slice(0, 180) });
+      } else if (a === "click") {
+        const r = await evalJs(cdp, `(()=>{const el=document.querySelector(${JSON.stringify(st.selector)}); if(!el) return {ok:false,err:"مفيش عنصر بالـ selector ده"}; el.scrollIntoView({block:"center"}); el.click(); return {ok:true,text:(el.innerText||"").slice(0,80)};})()`);
+        await sleep(st.waitMs || 1200);
+        lastText = await evalText(cdp);
+        trace.push({ action: "click", selector: st.selector, ok: r.ok, err: r.err, after: lastText.slice(0, 180) });
+      } else if (a === "type") {
+        const r = await evalJs(cdp, `(()=>{const el=document.querySelector(${JSON.stringify(st.selector)}); if(!el) return {ok:false,err:"مفيش خانة بالـ selector ده"}; el.focus(); el.value=${JSON.stringify(st.text || "")}; el.dispatchEvent(new Event("input",{bubbles:true})); return {ok:true};})()`);
+        trace.push({ action: "type", selector: st.selector, ok: r.ok, err: r.err });
+      } else if (a === "wait") {
+        await sleep(st.ms || 1000);
+        trace.push({ action: "wait", ms: st.ms || 1000, ok: true });
+      } else {
+        trace.push({ action: a, ok: false, err: "خطوة مش معروفة" });
+      }
+    }
+    return { trace, text: lastText.slice(0, 8000), finalUrl: await evalJs(cdp, "location.href") };
+  } finally {
+    cdp.close();
+    try { await fetch("http://127.0.0.1:" + port + "/json/close/" + tab.id); } catch (e) {}
+  }
+}
+async function evalJs(cdp, expr) {
+  const r = await cdp.send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "خطأ في الصفحة");
+  return r.result && r.result.value;
+}
+async function evalText(cdp) {
+  const t = await evalJs(cdp, "document.body ? document.body.innerText : ''");
+  return String(t || "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/* ------------------------------ التقارير ------------------------------ */
+function writeReport(title, markdown) {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const name = safeName(title) + " — " + stamp + ".md";
+  const full = path.join(CFG.workspaceDir, name);
+  const head = "# " + (title || "تقرير") + "\n\n_اتكتب بواسطة بيكوك ميثوس — " +
+    new Date().toLocaleString("ar-EG") + "_\n\n";
+  fs.writeFileSync(full, head + (markdown || ""), "utf8");
+  return full;
+}
+function listFiles() {
+  try {
+    return fs.readdirSync(CFG.workspaceDir)
+      .map((f) => {
+        const st = fs.statSync(path.join(CFG.workspaceDir, f));
+        return { name: f, bytes: st.size, modified: st.mtime.toISOString() };
+      })
+      .sort((a, b) => (a.modified < b.modified ? 1 : -1))
+      .slice(0, 50);
+  } catch (e) { return []; }
+}
+
+/* ------------------------------ الأدوات ------------------------------ */
+const TOOL_SPEC = `
+أدواتك المتاحة (نفّذها ببلوك JSON لوحدها في آخر ردك، أداة واحدة في كل مرة):
+- {"tool":"web_search","args":{"query":"كلام البحث","limit":5}}
+- {"tool":"read_page","args":{"url":"https://..."}}
+- {"tool":"browse","args":{"steps":[{"action":"open","url":"https://..."},{"action":"text"},{"action":"click","selector":"..."},{"action":"type","selector":"...","text":"..."}]}}
+- {"tool":"write_report","args":{"title":"عنوان","markdown":"محتوى التقرير بالمارك داون"}}
+قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
+`;
+
+async function runTool(name, args) {
+  if (name === "web_search") {
+    const items = await webSearch(args.query, args.limit);
+    return {
+      ok: true,
+      text: items.length
+        ? items.map((it, i) => (i + 1) + ") " + it.title + "\n   " + it.url + "\n   " + it.snippet).join("\n")
+        : "مفيش نتايج.",
+      sources: items.map((it) => it.url)
+    };
+  }
+  if (name === "read_page") {
+    const p = await readPage(args.url, args.maxChars);
+    return { ok: true, text: "العنوان: " + p.title + "\nالرابط: " + p.url + "\n\n" + p.text, sources: [p.url] };
+  }
+  if (name === "browse") {
+    const r = await browse(args.steps || []);
+    const traceTxt = r.trace.map((s, i) => (i + 1) + ". " + s.action + (s.url ? " " + s.url : "") + (s.selector ? " " + s.selector : "") + " — " + (s.ok ? "تم" : "فشل: " + (s.err || ""))).join("\n");
+    return { ok: true, text: "الخطوات:\n" + traceTxt + "\n\nالصفحة الأخيرة (" + r.finalUrl + "):\n" + r.text, sources: [r.finalUrl], steps: r.trace };
+  }
+  if (name === "write_report") {
+    const p = writeReport(args.title, args.markdown);
+    return { ok: true, text: "التقرير اتكتب في: " + p, files: [p] };
+  }
+  return { ok: false, text: "أداة مش معروفة: " + name };
+}
+
+function parseTool(text) {
+  if (!text) return null;
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fence ? fence[1] : text;
+  const m = raw.match(/\{[\s\S]*"tool"[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]);
+    if (o && typeof o.tool === "string") return { tool: o.tool, args: o.args || {} };
+  } catch (e) { /* مش JSON */ }
+  return null;
+}
+
+/* ------------------------------ حلقة الوكيل ------------------------------ */
+async function agentLoop(messages) {
+  const steps = [];
+  const sources = new Set();
+  const files = [];
+  const msgs = messages.slice();
+  const hasSystem = msgs.length && msgs[0].role === "system";
+  const sys = (hasSystem ? msgs[0].content : "") +
+    "\n\nانت وكيل شخصي شغال على جهاز المستخدم. رد بالعربي المصري.\n" + TOOL_SPEC;
+  if (hasSystem) msgs[0] = { role: "system", content: sys };
+  else msgs.unshift({ role: "system", content: sys });
+
+  let last = "";
+  for (let i = 0; i < CFG.maxSteps; i++) {
+    last = await callModel(msgs);
+    const tool = parseTool(last);
+    if (!tool) return { content: last, steps, sources: [...sources], files };
+    const step = { tool: tool.tool, args: tool.args, status: "running", ts: Date.now() };
+    steps.push(step);
+    let result;
+    try {
+      result = await runTool(tool.tool, tool.args);
+      step.status = result.ok ? "ok" : "err";
+      step.summary = (result.text || "").slice(0, 220);
+    } catch (e) {
+      step.status = "err";
+      step.summary = e.message;
+      result = { ok: false, text: "الأداة فشلت: " + e.message };
+    }
+    (result.sources || []).forEach((s) => sources.add(s));
+    (result.files || []).forEach((f) => files.push(f));
+    msgs.push({ role: "assistant", content: last });
+    msgs.push({ role: "user", content: "نتيجة الأداة " + tool.tool + ":\n" + String(result.text || "").slice(0, 6000) });
+  }
+  const note = "\n\n(وقفت بعد " + CFG.maxSteps + " خطوات أدوات من غير ما أخلص. قولي تكمّل ولا لأ.)";
+  return { content: (last || "") + note, steps, sources: [...sources], files };
+}
+
+/* ------------------------------ السيرفر ------------------------------ */
+function authOk(req) {
+  const h = req.headers["authorization"] || "";
+  const t = h.replace(/^Bearer\s+/i, "").trim();
+  return t && t === CFG.token;
+}
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://localhost");
+  const p = u.pathname;
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "authorization,content-type",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Max-Age": "86400"
+    });
+    return res.end();
+  }
+
+  // فحص سريع من غير توكن
+  if (p === "/health") {
+    return json(res, 200, {
+      ok: true, name: "peacock-mythos-agent", version: VERSION,
+      model: CFG.model, modelBase: CFG.modelBase,
+      tools: ["web_search", "read_page", "browse", "write_report"],
+      workspace: CFG.workspaceDir,
+      chrome: findChrome() || null,
+      needsToken: true
+    });
+  }
+
+  if (!authOk(req)) {
+    return json(res, 401, { error: { message: "التوكن مش صح. حط توكن السيرفر في خانة مفتاح API في التطبيق.", type: "auth" } });
+  }
+
+  try {
+    if (p === "/v1/chat/completions" && req.method === "POST") {
+      const body = await readBody(req);
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      log("chat ←", messages.length + " رسالة");
+      const useAgent = body.peacock_agent !== false;
+      const out = useAgent ? await agentLoop(messages) : { content: await callModel(messages), steps: [], sources: [], files: [] };
+      return json(res, 200, {
+        id: "pm-" + Date.now().toString(36),
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: CFG.model,
+        choices: [{ index: 0, message: { role: "assistant", content: out.content }, finish_reason: "stop" }],
+        peacock: { steps: out.steps, sources: out.sources, files: out.files, version: VERSION }
+      });
+    }
+
+    if (p === "/v1/models") {
+      return json(res, 200, { object: "list", data: [{ id: CFG.model, object: "model" }] });
+    }
+
+    if (p === "/api/search" && req.method === "GET") {
+      const q = u.searchParams.get("q") || "";
+      if (!q) return json(res, 400, { error: { message: "محتاج q" } });
+      const items = await webSearch(q, u.searchParams.get("limit"));
+      return json(res, 200, { query: q, count: items.length, results: items });
+    }
+
+    if (p === "/api/read" && req.method === "GET") {
+      const target = u.searchParams.get("url") || "";
+      if (!/^https?:\/\//i.test(target)) return json(res, 400, { error: { message: "محتاج url يبدأ بـ http" } });
+      const page = await readPage(target, u.searchParams.get("max"));
+      return json(res, 200, page);
+    }
+
+    if (p === "/api/report" && req.method === "POST") {
+      const body = await readBody(req);
+      if (!body.markdown) return json(res, 400, { error: { message: "محتاج markdown" } });
+      const file = writeReport(body.title, body.markdown);
+      return json(res, 200, { ok: true, path: file });
+    }
+
+    if (p === "/api/files" && req.method === "GET") {
+      return json(res, 200, { dir: CFG.workspaceDir, files: listFiles() });
+    }
+
+    if (p === "/api/browse" && req.method === "POST") {
+      const body = await readBody(req);
+      const r = await browse(body.steps || []);
+      return json(res, 200, r);
+    }
+
+    return json(res, 404, { error: { message: "مفيش المسار ده: " + p } });
+  } catch (e) {
+    log("خطأ:", e.message);
+    return json(res, e.status || 500, { error: { message: e.message } });
+  }
+});
+
+server.listen(CFG.port, "0.0.0.0", () => {
+  const line = "=".repeat(62);
+  console.log("\n" + line);
+  console.log("🦚  بيكوك ميثوس — سيرفر الوكيل شغال");
+  console.log(line);
+  console.log("  العنوان المحلي : http://localhost:" + CFG.port);
+  console.log("  الموديل        : " + CFG.model + "  (" + CFG.modelBase + ")");
+  console.log("  مجلد التقارير  : " + CFG.workspaceDir);
+  console.log("  كروم/إيدج      : " + (findChrome() || "مش لاقيه — المتصفح مش هيشتغل"));
+  console.log("");
+  console.log("  التوكن (ده اللي بيتحط في خانة مفتاح API في التطبيق):");
+  console.log("  " + CFG.token);
+  console.log("");
+  console.log("  من التليفون لازم رابط https. في نافذة تانية شغّل:");
+  console.log("     cloudflared tunnel --url http://localhost:" + CFG.port);
+  console.log("  وبعدها في التطبيق: الإعدادات → عنوان السيرفر = https://….trycloudflare.com/v1");
+  console.log(line + "\n");
+});
+
+process.on("SIGINT", () => {
+  if (browserProc) { try { browserProc.kill(); } catch (e) {} }
+  console.log("\nقفلت. سلام.");
+  process.exit(0);
+});

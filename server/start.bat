@@ -1,0 +1,42 @@
+@echo off
+chcp 65001 >nul
+title Peacock Mythos - Agent Server
+cd /d "%~dp0"
+
+echo.
+echo ==============================================================
+echo   Peacock Mythos  -  سيرفر الوكيل
+echo ==============================================================
+echo.
+
+where node >nul 2>nul
+if errorlevel 1 (
+  echo [X] Node.js مش متسطّب.
+  echo     نزّله من https://nodejs.org  ^(اختار LTS^) وبعدين شغّل الملف ده تاني.
+  echo.
+  pause
+  exit /b 1
+)
+
+for /f "tokens=*" %%v in ('node -v') do set NODEV=%%v
+echo [OK] Node.js %NODEV%
+
+if not exist "config.json" (
+  echo [..] أول تشغيل: بعمل config.json
+)
+
+echo.
+echo [..] بشغّل السيرفر...
+echo.
+
+node server.js
+set CODE=%errorlevel%
+
+echo.
+if not "%CODE%"=="0" (
+  echo [X] السيرفر وقف بكود %CODE%. اقرا الرسالة اللي فوق.
+) else (
+  echo [OK] السيرفر اتقفل.
+)
+echo.
+pause

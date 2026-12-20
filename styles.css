@@ -185,3 +185,21 @@ textarea.inp{direction:rtl; text-align:right; min-height:84px; resize:vertical; 
   padding:10px 16px; border-radius:999px; z-index:40; opacity:0; pointer-events:none; transition:.2s;
   max-width:88vw; text-align:center}
 .toast.show{opacity:1; transform:translateX(50%) translateY(-4px)}
+
+/* خطوات الأدوات والمصادر والملفات (من سيرفر الوكيل) */
+.meta-block{margin-top:10px; border-top:1px solid #1e2b36; padding-top:9px}
+.steps summary{font-size:11.5px; color:var(--gold); cursor:pointer; list-style:none}
+.steps summary::-webkit-details-marker{display:none}
+.steps summary::before{content:"\25BE  "; font-size:10px}
+.step{display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:7px; font-size:11.5px; color:var(--dim)}
+.step .sn{width:16px; height:16px; border-radius:50%; background:var(--card2); display:grid; place-items:center; font-size:9.5px; flex:none}
+.step.ok .sn{background:#12463b; color:#8fe3cf}
+.step.err .sn{background:#4a1f22; color:#f2c6c6}
+.step .sl{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text)}
+.step .ss{font-size:10px; color:var(--dim2)}
+.step small{flex-basis:100%; color:var(--dim2); font-size:10.5px; line-height:1.5; margin:2px 23px 0 0; max-height:44px; overflow:hidden}
+.src-row{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:9px; font-size:11px}
+.srclbl{color:var(--dim2)}
+.src-row a{color:var(--teal); text-decoration:none; border:1px solid #1d5a4c; border-radius:999px; padding:2px 8px; font-size:10.5px; direction:ltr}
+.file-row{display:flex; gap:7px; align-items:center; margin-top:8px; font-size:11px; color:var(--text)}
+.file-row code{background:#0d141a; padding:3px 7px; border-radius:6px; direction:ltr; font-size:10.5px; word-break:break-all}
