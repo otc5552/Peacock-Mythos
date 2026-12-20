@@ -130,3 +130,15 @@ Authorization: Bearer <التوكن>
 - العربي بيتكتب UTF-8 في الـ ICS، والسطور بتتطوى عند 75 بايت من غير ما يتقطع حرف.
 - جوجل بترفض الـ app password على `apidata.googleusercontent.com` (ده مسار OAuth)، فالسيرفر بيستخدم `www.google.com/calendar/dav` اللي بيقبل الـ app password.
 - أي تعديل أو مسح بيعدي على كارت الموافقة في التطبيق؛ الإنشاء لأ.
+
+## المستندات (Word / PowerPoint / Excel / PDF / ZIP)
+
+السيرفر بيعمل ملفات وورد وبوربوينت وإكسل و PDF وملفات مضغوطة، بالعربي وبمحاذاة
+من اليمين لليسار، جوه مجلد الشغل:
+
+    create_docx, append_docx, replace_docx, create_pptx, add_slide,
+    create_xlsx, set_cells, create_pdf, read_document, zip, unzip
+
+محتاجة `npm install` عادي (docx, pptxgenjs, exceljs, pdfkit, adm-zip, mammoth,
+pdf-parse) وخط عربي في `server/assets/Amiri-Regular.ttf` للـ PDF. أي مسار بره
+مجلد الشغل بيترفض، وأي ملف موجود مش بيتكتب فوقه من غير `overwrite`.

@@ -14,6 +14,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const mail = require("./mail.js");
 const cal = require("./calendar.js");
+const docs = require("./documents.js");
 
 const ROOT = __dirname;
 const CFG_PATH = path.join(ROOT, "config.json");
@@ -410,10 +411,27 @@ const TOOL_SPEC = `
 - {"tool":"calendar_create","args":{"summary":"...","date":"2026-12-21","startTime":"10:00","durationMin":60,"location":"...","description":"..."}}
 - {"tool":"calendar_update","args":{"uid":"...","summary":"...","date":"2026-12-21","startTime":"11:00"}}
 - {"tool":"calendar_delete","args":{"uid":"..."}}
+- {"tool":"create_docx","args":{"path":"تقرير.docx","title":"عنوان","paragraphs":["..."],"overwrite":false}}
+- {"tool":"append_docx","args":{"path":"تقرير.docx","paragraphs":["..."]}}
+- {"tool":"replace_docx","args":{"path":"تقرير.docx","find":"قديم","replace":"جديد"}}
+- {"tool":"create_pptx","args":{"path":"عرض.pptx","title":"عنوان","slides":[{"title":"شريحة","bullets":["..."]}]}}
+- {"tool":"add_slide","args":{"path":"عرض.pptx","title":"شريحة","bullets":["..."]}}
+- {"tool":"create_xlsx","args":{"path":"جدول.xlsx","sheets":{"الاسم":[["عمود","عمود"]]}}}
+- {"tool":"set_cells","args":{"path":"جدول.xlsx","cells":{"A1":"قيمة"}}}
+- {"tool":"create_pdf","args":{"path":"ملف.pdf","title":"عنوان","paragraphs":["..."]}}
+- {"tool":"read_document","args":{"path":"تقرير.docx"}}
+- {"tool":"zip","args":{"path":"ملفات.zip","sources":["تقرير.docx","جدول.xlsx"]}}
+- {"tool":"unzip","args":{"path":"ملفات.zip","dest":"مفكوك"}}
 قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
 `;
 
 async function runTool(name, args) {
+  if (name === "create_docx" || name === "append_docx" || name === "replace_docx" ||
+      name === "create_pptx" || name === "add_slide" || name === "create_xlsx" ||
+      name === "set_cells" || name === "create_pdf" || name === "read_document" ||
+      name === "zip" || name === "unzip") {
+    return await runDocumentTool(name, args);
+  }
   if (name === "web_search") {
     const items = await webSearch(args.query, args.limit);
     return {
@@ -499,6 +517,84 @@ function parseTool(text) {
     if (o && typeof o.tool === "string") return { tool: o.tool, args: o.args || {} };
   } catch (e) { /* مش JSON */ }
   return null;
+}
+
+
+/* ------------------------------ المستندات ------------------------------ */
+// Word / PowerPoint / Excel / PDF وملفات مضغوطة، جوه مجلد الشغل.
+// الملفات اللي موجودة بالفعل مش بتتكتب فوقها: لازم overwrite من المستخدم.
+async function runDocumentTool(name, args) {
+  docs.setWorkspace(CFG.workspaceDir);
+  const target = String(args.path || args.file || "").trim();
+  if (!target) return { ok: false, text: "محتاج مسار الملف (path) جوه مجلد الشغل." };
+  const overwrite = args.overwrite === true;
+  try {
+    if (name === "create_docx") {
+      const p = docs.resolveInside(CFG.workspaceDir, target);
+      await docs.createDocx(p, args, overwrite);
+      return { ok: true, text: "كتبت ملف وورد: " + p, files: [p] };
+    }
+    if (name === "append_docx") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      await docs.appendDocx(p, args);
+      return { ok: true, text: "ضفت فقرات على: " + p, files: [p] };
+    }
+    if (name === "replace_docx") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      await docs.replaceDocx(p, args);
+      return { ok: true, text: "عدلت النص في: " + p, files: [p] };
+    }
+    if (name === "create_pptx") {
+      const p = docs.resolveInside(CFG.workspaceDir, target);
+      await docs.createPptx(p, args, overwrite);
+      return { ok: true, text: "كتبت عرض بوربوينت: " + p, files: [p] };
+    }
+    if (name === "add_slide") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      await docs.addSlide(p, args);
+      return { ok: true, text: "ضفت شريحة في: " + p, files: [p] };
+    }
+    if (name === "create_xlsx") {
+      const p = docs.resolveInside(CFG.workspaceDir, target);
+      await docs.createXlsx(p, args, overwrite);
+      return { ok: true, text: "كتبت ملف إكسل: " + p, files: [p] };
+    }
+    if (name === "set_cells") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      await docs.setCells(p, args);
+      return { ok: true, text: "عدلت خلايا في: " + p, files: [p] };
+    }
+    if (name === "create_pdf") {
+      const p = docs.resolveInside(CFG.workspaceDir, target);
+      await docs.createPdf(p, args, overwrite);
+      return { ok: true, text: "كتبت ملف PDF: " + p, files: [p] };
+    }
+    if (name === "read_document") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      const low = p.toLowerCase();
+      let text;
+      if (low.endsWith(".docx")) text = await docs.readDocx(p);
+      else if (low.endsWith(".pptx")) text = JSON.stringify(await docs.readPptx(p), null, 1);
+      else if (low.endsWith(".xlsx")) text = await docs.readXlsx(p);
+      else if (low.endsWith(".pdf")) text = await docs.readPdf(p);
+      else if (low.endsWith(".zip")) text = docs.listZip(p).join("\n");
+      else return { ok: false, text: "مش عارف أقرا الامتداد ده. المقبول: docx, pptx, xlsx, pdf, zip." };
+      return { ok: true, text: text.slice(0, 8000) };
+    }
+    if (name === "zip") {
+      const p = docs.resolveInside(CFG.workspaceDir, target);
+      const r = await docs.makeZip(p, args, overwrite);
+      return { ok: true, text: "ضغطت " + r.count + " ملف في: " + p, files: [p] };
+    }
+    if (name === "unzip") {
+      const p = docs.resolveInside(CFG.workspaceDir, target, { mustExist: true });
+      const r = docs.unzipArchive(p, args, CFG.workspaceDir);
+      return { ok: true, text: "فكيت الأرشيف في " + r.dir + "\n" + r.names.join("\n") };
+    }
+    return { ok: false, text: "أداة مستندات مش معروفة: " + name };
+  } catch (e) {
+    return { ok: false, text: e.message };
+  }
 }
 
 /* ------------------------------ الموافقات ------------------------------ */
@@ -659,6 +755,8 @@ const server = http.createServer(async (req, res) => {
       ok: true, name: "peacock-mythos-agent", version: VERSION,
       model: CFG.model, modelBase: CFG.modelBase,
       tools: ["web_search", "read_page", "browse", "write_report"]
+        .concat(["create_docx", "append_docx", "replace_docx", "create_pptx", "add_slide",
+                 "create_xlsx", "set_cells", "create_pdf", "read_document", "zip", "unzip"])
         .concat(CFG.mail ? ["mail_search", "mail_read", "mail_draft", "mail_send"] : [])
         .concat(CFG.calendar ? ["calendar_list", "calendar_free", "calendar_create", "calendar_update", "calendar_delete"] : []),
       workspace: CFG.workspaceDir,
