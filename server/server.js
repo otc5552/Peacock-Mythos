@@ -16,6 +16,7 @@ const mail = require("./mail.js");
 const cal = require("./calendar.js");
 const docs = require("./documents.js");
 const memory = require("./memory.js");
+const reminders = require("./reminders.js");
 
 const ROOT = __dirname;
 const CFG_PATH = path.join(ROOT, "config.json");
@@ -475,6 +476,9 @@ const TOOL_SPEC = `
 - {"tool":"memory_save","args":{"text":"...","kind":"preference|project|person|decision|general"}}
 - {"tool":"memory_search","args":{"query":"...","limit":5}}
 - {"tool":"memory_forget","args":{"id":"mem-..."}}
+- {"tool":"set_reminder","args":{"title":"...","when":"2026-12-21 18:30"}}
+- {"tool":"list_reminders","args":{}}
+- {"tool":"cancel_reminder","args":{"id":"rem-..."}}
 قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
 `;
 
@@ -501,7 +505,33 @@ async function runMemoryTool(name, args) {
   }
 }
 
+async function runReminderTool(name, args) {
+  const dir = MEM_DIR;
+  try {
+    if (name === "set_reminder") {
+      const r = reminders.add(dir, { title: args.title, when: args.when, chatId: args.chatId });
+      return { ok: true, text: "حطيت تذكير " + r.id + " الساعة " + reminders.formatCairo(r.due) + ": " + r.title };
+    }
+    if (name === "list_reminders") {
+      const items = reminders.upcoming(dir, Number(args.limit) || 10);
+      return { ok: true, text: items.length
+        ? items.map((i) => `${i.id} — ${reminders.formatCairo(i.due)} — ${i.title}`).join("\n")
+        : "مفيش تذكيرات جاية." };
+    }
+    if (name === "cancel_reminder") {
+      const gone = reminders.cancel(dir, String(args.id || ""));
+      return { ok: true, text: "لغيت التذكير: " + gone.title };
+    }
+    return { ok: false, text: "أداة تذكير مش معروفة: " + name };
+  } catch (e) {
+    return { ok: false, text: e.message };
+  }
+}
+
 async function runTool(name, args) {
+  if (name === "set_reminder" || name === "list_reminders" || name === "cancel_reminder") {
+    return await runReminderTool(name, args);
+  }
   if (name === "memory_save" || name === "memory_search" || name === "memory_forget") {
     return await runMemoryTool(name, args);
   }
@@ -842,6 +872,7 @@ const server = http.createServer(async (req, res) => {
         .concat(["create_docx", "append_docx", "replace_docx", "create_pptx", "add_slide",
                  "create_xlsx", "set_cells", "create_pdf", "read_document", "zip", "unzip"])
         .concat(["memory_save", "memory_search", "memory_forget"])
+        .concat(["set_reminder", "list_reminders", "cancel_reminder"])
         .concat(CFG.mail ? ["mail_search", "mail_read", "mail_draft", "mail_send"] : [])
         .concat(CFG.calendar ? ["calendar_list", "calendar_free", "calendar_create", "calendar_update", "calendar_delete"] : []),
       workspace: CFG.workspaceDir,
@@ -902,6 +933,53 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, path: file });
     }
 
+    if (p === "/api/memory" && req.method === "GET") {
+      return json(res, 200, { items: memory.load(MEM_DIR) });
+    }
+    if (p.startsWith("/api/memory/") && req.method === "DELETE") {
+      const id = p.slice("/api/memory/".length);
+      try {
+        const gone = memory.forget(MEM_DIR, id);
+        return json(res, 200, { ok: true, forgot: gone.id });
+      } catch (e) {
+        return json(res, 404, { error: { message: e.message } });
+      }
+    }
+    if (p === "/api/reminders" && req.method === "GET") {
+      return json(res, 200, {
+        items: reminders.upcoming(MEM_DIR, 50).map((i) => ({
+          id: i.id, title: i.title, due: i.due, chatId: i.chatId,
+          when: reminders.formatCairo(i.due),
+        })),
+        timezone: reminders.TZ,
+        note: "التذكيرات بتشتغل والسيرفر شغال. الوصول لتطبيق مقفول محتاج إشعارات Firebase."
+      });
+    }
+    if (p === "/api/reminders" && req.method === "POST") {
+      const body = await readBody(req);
+      try {
+        const r = reminders.add(MEM_DIR, body);
+        return json(res, 200, { ok: true, id: r.id, due: r.due, when: reminders.formatCairo(r.due) });
+      } catch (e) {
+        return json(res, 400, { error: { message: e.message } });
+      }
+    }
+    if (p.startsWith("/api/reminders/") && req.method === "DELETE") {
+      const id = p.slice("/api/reminders/".length);
+      try {
+        reminders.cancel(MEM_DIR, id);
+        return json(res, 200, { ok: true });
+      } catch (e) {
+        return json(res, 404, { error: { message: e.message } });
+      }
+    }
+    if (p === "/api/reminders/due" && req.method === "GET") {
+      const due = reminders.takeDue(MEM_DIR);
+      return json(res, 200, {
+        items: due.map((i) => ({ id: i.id, title: i.title, due: i.due, chatId: i.chatId,
+                                 when: reminders.formatCairo(i.due) }))
+      });
+    }
     if (p === "/api/files" && req.method === "GET") {
       return json(res, 200, { dir: CFG.workspaceDir, files: listWorkspaceFiles() });
     }
