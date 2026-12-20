@@ -4,258 +4,105 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
-<meta name="description" content="بيكوك ميثوس — مساعد شخصي بالعربي المصري، بيشتغل على موديلك انت.">
+<meta name="description" content="بيكوك ميثوس — وكيل شخصي بالعربي المصري، بيشتغل على موديلك انت.">
 <title>بيكوك ميثوس</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./styles.css">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style>
-  :root{
-    --bg:#0b0f14; --bg2:#101821; --card:#16212b; --card2:#1b2833;
-    --line:#22303d; --text:#e8f1f5; --dim:#8fa3b0; --dim2:#63788a;
-    --teal:#2fbfa0; --teal-d:#1d8d76; --gold:#e2b455; --danger:#e26d6d;
-    --user:#1b3f4a; --radius:18px;
-  }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  html,body{height:100%}
-  body{
-    margin:0; background:radial-gradient(1200px 600px at 80% -10%, #14303a 0%, var(--bg) 55%) fixed;
-    color:var(--text); font-family:"Segoe UI","Noto Naskh Arabic","Cairo",system-ui,-apple-system,sans-serif;
-    display:flex; flex-direction:column; overscroll-behavior-y:none;
-  }
-  button{font-family:inherit; color:inherit; border:0; background:none; cursor:pointer}
-  input,textarea,select{font-family:inherit; font-size:16px; color:var(--text)}
-  .hidden{display:none !important}
-
-  /* header */
-  header{
-    display:flex; align-items:center; gap:10px; padding:12px 14px;
-    padding-top:calc(12px + env(safe-area-inset-top));
-    background:rgba(11,15,20,.86); backdrop-filter:blur(12px);
-    border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5;
-  }
-  .brand{display:flex; align-items:center; gap:9px; min-width:0}
-  .logo{
-    width:36px; height:36px; border-radius:11px; flex:none;
-    background:linear-gradient(145deg,#2fbfa0,#1d6f8d 60%,#123a4a);
-    display:grid; place-items:center; font-size:19px;
-    box-shadow:0 4px 14px rgba(47,191,160,.25);
-  }
-  .brand h1{font-size:16px; margin:0; font-weight:700; letter-spacing:.2px}
-  .brand small{display:block; font-size:11px; color:var(--dim2); font-weight:400; margin-top:1px}
-  .hdr-actions{margin-inline-start:auto; display:flex; align-items:center; gap:4px}
-  .icon-btn{
-    width:38px; height:38px; border-radius:12px; display:grid; place-items:center;
-    font-size:18px; color:var(--dim); transition:.15s;
-  }
-  .icon-btn:active{background:var(--card2); color:var(--text)}
-  .pill{
-    display:flex; align-items:center; gap:5px; font-size:11px; color:var(--dim2);
-    border:1px solid var(--line); border-radius:999px; padding:4px 9px; white-space:nowrap;
-  }
-  .dot{width:7px; height:7px; border-radius:50%; background:#4a5b68}
-  .pill.ok .dot{background:var(--teal); box-shadow:0 0 8px var(--teal)}
-  .pill.ok{color:var(--teal)}
-  .pill.bad .dot{background:var(--danger)}
-  .pill.bad{color:var(--danger)}
-
-  /* chat */
-  main{flex:1; overflow-y:auto; padding:16px 14px 8px; -webkit-overflow-scrolling:touch}
-  .msgs{display:flex; flex-direction:column; gap:10px; max-width:760px; margin:0 auto}
-  .row{display:flex; gap:8px; align-items:flex-end}
-  .row.me{justify-content:flex-start; flex-direction:row-reverse}
-  .bubble{
-    max-width:82%; padding:11px 14px; border-radius:var(--radius);
-    line-height:1.65; font-size:15.5px; white-space:pre-wrap; word-wrap:break-word;
-    border:1px solid var(--line); background:var(--card);
-  }
-  .row.me .bubble{background:var(--user); border-color:#24555f; border-bottom-left-radius:6px}
-  .row.bot .bubble{border-bottom-right-radius:6px}
-  .bubble.err{background:#2a1a1c; border-color:#5a2b30; color:#f2c6c6}
-  .bubble .hint{display:block; margin-top:7px; font-size:12.5px; color:var(--dim); line-height:1.55}
-  .bubble .hint code{background:#0d141a; padding:1px 5px; border-radius:5px; direction:ltr; display:inline-block; font-size:12px}
-  .meta{font-size:10.5px; color:var(--dim2); margin:0 6px 3px}
-  .typing{display:flex; gap:4px; padding:14px 16px}
-  .typing i{width:7px; height:7px; border-radius:50%; background:var(--dim); animation:b 1.2s infinite}
-  .typing i:nth-child(2){animation-delay:.18s} .typing i:nth-child(3){animation-delay:.36s}
-  @keyframes b{0%,60%,100%{opacity:.25; transform:translateY(0)} 30%{opacity:1; transform:translateY(-3px)}}
-
-  .empty{max-width:520px; margin:6vh auto; text-align:center; color:var(--dim)}
-  .empty .big{font-size:44px; margin-bottom:10px}
-  .empty h2{font-size:18px; color:var(--text); margin:0 0 8px}
-  .empty p{font-size:14px; line-height:1.8; margin:0 0 16px}
-  .chips{display:flex; flex-wrap:wrap; gap:8px; justify-content:center}
-  .chip{
-    border:1px solid var(--line); background:var(--card); color:var(--text);
-    padding:9px 13px; border-radius:999px; font-size:13.5px;
-  }
-  .chip:active{background:var(--card2)}
-
-  /* composer */
-  .composer-wrap{
-    border-top:1px solid var(--line); background:rgba(11,15,20,.92); backdrop-filter:blur(12px);
-    padding:10px 12px calc(10px + env(safe-area-inset-bottom)); position:sticky; bottom:0;
-  }
-  .composer{display:flex; align-items:flex-end; gap:8px; max-width:760px; margin:0 auto}
-  .field{
-    flex:1; display:flex; align-items:flex-end; background:var(--card);
-    border:1px solid var(--line); border-radius:22px; padding:6px 8px 6px 6px;
-  }
-  #input{
-    flex:1; border:0; background:transparent; resize:none; outline:none;
-    padding:8px 8px; max-height:120px; line-height:1.5; font-size:16px;
-  }
-  #input::placeholder{color:var(--dim2)}
-  .round{
-    width:44px; height:44px; border-radius:50%; flex:none; display:grid; place-items:center;
-    font-size:19px; transition:.15s;
-  }
-  #mic{background:var(--card2); color:var(--dim)}
-  #mic.rec{background:var(--danger); color:#fff; animation:pulse 1.4s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(226,109,109,.5)} 70%{box-shadow:0 0 0 14px rgba(226,109,109,0)} 100%{box-shadow:0 0 0 0 rgba(226,109,109,0)}}
-  #send{background:linear-gradient(145deg,var(--teal),var(--teal-d)); color:#04120f; font-weight:700}
-  #send:disabled{opacity:.4}
-  .under{max-width:760px; margin:6px auto 0; font-size:11px; color:var(--dim2); text-align:center}
-
-  /* overlay screens */
-  .sheet{
-    position:fixed; inset:0; z-index:20; background:var(--bg);
-    display:flex; flex-direction:column; animation:up .22s ease-out;
-  }
-  @keyframes up{from{transform:translateY(14px); opacity:.6} to{transform:none; opacity:1}}
-  .sheet-head{
-    display:flex; align-items:center; gap:10px; padding:14px;
-    padding-top:calc(14px + env(safe-area-inset-top)); border-bottom:1px solid var(--line);
-  }
-  .sheet-head h2{margin:0; font-size:17px}
-  .sheet-body{flex:1; overflow-y:auto; padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
-  .form{max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
-  label.blk{display:block; font-size:13.5px; color:var(--text); margin-bottom:6px; font-weight:600}
-  .hintline{font-size:12px; color:var(--dim2); line-height:1.6; margin-top:6px}
-  .hintline code{background:#0d141a; padding:1px 5px; border-radius:5px; direction:ltr; display:inline-block}
-  .inp{
-    width:100%; background:var(--card); border:1px solid var(--line); border-radius:14px;
-    padding:12px 13px; outline:none; direction:ltr; text-align:left;
-  }
-  .inp:focus{border-color:var(--teal-d)}
-  textarea.inp{direction:rtl; text-align:right; min-height:88px; resize:vertical; line-height:1.6}
-  .switch{display:flex; align-items:center; justify-content:space-between; gap:12px;
-    background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px}
-  .switch span{font-size:14px}
-  .toggle{width:50px; height:29px; border-radius:999px; background:#2a3a46; position:relative; transition:.18s; flex:none}
-  .toggle::after{content:""; position:absolute; top:3px; right:3px; width:23px; height:23px; border-radius:50%; background:#8fa3b0; transition:.18s}
-  .toggle.on{background:var(--teal-d)}
-  .toggle.on::after{right:24px; background:#eafff9}
-  .btn{
-    padding:13px 16px; border-radius:14px; font-size:15px; font-weight:600; text-align:center;
-    background:var(--card2); border:1px solid var(--line);
-  }
-  .btn.primary{background:linear-gradient(145deg,var(--teal),var(--teal-d)); color:#04120f; border:0}
-  .btn.ghost{background:transparent}
-  .row2{display:flex; gap:10px}
-  .row2 .btn{flex:1}
-  .test-out{font-size:13px; line-height:1.7; padding:11px 13px; border-radius:12px; border:1px solid var(--line); background:var(--card)}
-  .test-out.ok{border-color:#1d5a4c; color:#9fe6d5}
-  .test-out.bad{border-color:#5a2b30; color:#f2c6c6}
-  .warn{
-    border:1px solid #5c4a20; background:#241d0e; color:#f0d9a4;
-    font-size:12.5px; line-height:1.7; padding:11px 13px; border-radius:12px;
-  }
-  .sep{height:1px; background:var(--line); margin:2px 0}
-  .foot{font-size:11.5px; color:var(--dim2); text-align:center; line-height:1.8}
-
-  /* conversation drawer */
-  .conv-item{display:flex; align-items:center; gap:10px; padding:13px 14px; border:1px solid var(--line);
-    background:var(--card); border-radius:14px; margin-bottom:9px}
-  .conv-item.active{border-color:var(--teal-d)}
-  .conv-item .t{flex:1; min-width:0}
-  .conv-item .t b{display:block; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .conv-item .t small{font-size:11px; color:var(--dim2)}
-  .del{color:var(--dim2); font-size:17px; padding:4px 6px}
-
-  .toast{
-    position:fixed; bottom:calc(88px + env(safe-area-inset-bottom)); right:50%; transform:translateX(50%);
-    background:var(--card2); border:1px solid var(--line); color:var(--text); font-size:13px;
-    padding:10px 16px; border-radius:999px; z-index:40; opacity:0; pointer-events:none; transition:.2s;
-    max-width:88vw; text-align:center;
-  }
-  .toast.show{opacity:1; transform:translateX(50%) translateY(-4px)}
-</style>
 </head>
 <body>
 
 <header>
   <div class="brand">
     <div class="logo">🦚</div>
-    <div>
+    <div class="brand-txt">
       <h1>بيكوك ميثوس</h1>
-      <small id="modelLine">مساعدك الشخصي</small>
+      <small id="hdrSub">وكيلك الشخصي</small>
     </div>
   </div>
   <div class="hdr-actions">
     <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">لسه متجرب</span></div>
     <button class="icon-btn" id="btnSpeak" title="الرد الصوتي">🔊</button>
-    <button class="icon-btn" id="btnChats" title="المحادثات">💬</button>
-    <button class="icon-btn" id="btnSettings" title="الإعدادات">⚙️</button>
   </div>
 </header>
 
 <main id="scroller">
-  <div class="msgs" id="msgs"></div>
-  <div class="empty" id="empty">
-    <div class="big">🦚</div>
-    <h2>أهلاً يا بيكوك</h2>
-    <p>أنا مساعدك، بشتغل على الموديل اللي انت حاطه.<br>اكتب أو دوس المايك واتكلم.</p>
-    <div class="chips">
-      <button class="chip" data-fill="قولي حاجة عن نفسك في سطر">قولي حاجة عن نفسك</button>
-      <button class="chip" data-fill="اكتبلي رسالة قصيرة لصاحبي اعتذر فيها إني اتأخرت">اكتبلي رسالة اعتذار</button>
-      <button class="chip" data-fill="اشرحلي الفرق بين Ollama و Unsloth">Ollama ولا Unsloth؟</button>
-    </div>
-  </div>
-</main>
 
-<div class="composer-wrap">
-  <div class="composer">
-    <div class="field">
-      <textarea id="input" rows="1" placeholder="اكتب رسالتك..."></textarea>
-      <button class="round" id="mic" title="اتكلم">🎙️</button>
+  <!-- ========== 1. المحادثة ========== -->
+  <section class="view" id="view-chat">
+    <div class="side-banner hidden" id="sideBanner">
+      <button class="back" id="btnBackToSide">→</button>
+      <div class="sb-txt">
+        <b id="sideBannerTitle">محادثة جانبية</b>
+        <small>منفصلة عن الرئيسية · شايفة سياق المحادثة الرئيسية</small>
+      </div>
     </div>
-    <button class="round" id="send" title="ابعت" disabled>➤</button>
-  </div>
-  <div class="under" id="underLine">بيشتغل على موديلك انت — مفيش فلوس لأي شركة</div>
-</div>
+    <div class="msgs" id="msgs"></div>
+    <div class="empty" id="empty">
+      <div class="big">🦚</div>
+      <h2>أهلاً يا بيكوك</h2>
+      <p>أنا وكيلك. اكتب أو اتكلم، وابعت كذا رسالة ورا بعض من غير ما تستنى الرد.</p>
+      <div class="chips">
+        <button class="chip" data-fill="قولي حاجة عن نفسك في سطر">قولي حاجة عن نفسك</button>
+        <button class="chip" data-fill="اكتبلي رسالة قصيرة لصاحبي اعتذر فيها إني اتأخرت">اكتبلي رسالة اعتذار</button>
+        <button class="chip" data-fill="خطّطلي يومي النهاردة في ٥ نقط">خطّطلي يومي</button>
+      </div>
+    </div>
+  </section>
 
-<!-- ============ settings ============ -->
-<section class="sheet hidden" id="settings">
-  <div class="sheet-head">
-    <button class="icon-btn" id="closeSettings">✕</button>
-    <h2>الإعدادات</h2>
-  </div>
-  <div class="sheet-body">
+  <!-- ========== 2. محادثات جانبية ========== -->
+  <section class="view hidden" id="view-side">
+    <div class="view-head">
+      <h2>محادثات جانبية</h2>
+      <button class="btn tiny primary" id="btnNewSide">＋ جديدة</button>
+    </div>
+    <p class="lead">محادثة لوحدها بعيد عن الرئيسية، والوكيل بيفضل فاهم اللي في المحادثة الرئيسية.</p>
+    <div id="sideList"></div>
+  </section>
+
+  <!-- ========== 3. النشاط ========== -->
+  <section class="view hidden" id="view-activity">
+    <div class="view-head">
+      <h2>النشاط</h2>
+      <button class="btn tiny ghost" id="btnClearActivity">مسح السجل</button>
+    </div>
+    <p class="lead">كل حاجة الوكيل عملها أو حاول يعملها — بالوقت والحالة. اللي مستني موافقتك بيظهر فوق.</p>
+    <div id="activityList"></div>
+  </section>
+
+  <!-- ========== 4. الربط ========== -->
+  <section class="view hidden" id="view-connectors">
+    <div class="view-head"><h2>الربط</h2></div>
+    <p class="lead">دي الحاجات اللي الوكيل يقدر يشتغل عليها. كل صف بيقول حالته الحقيقية — مفيش حاجة متوصلها وهي مش متوصلها.</p>
+    <div id="connectorList"></div>
+  </section>
+
+  <!-- ========== 5. الإعدادات ========== -->
+  <section class="view hidden" id="view-settings">
+    <div class="view-head"><h2>الإعدادات</h2></div>
     <div class="form">
       <div>
         <label class="blk" for="fBase">عنوان السيرفر (Base URL)</label>
         <input class="inp" id="fBase" placeholder="http://localhost:11434/v1" autocomplete="off" spellcheck="false">
-        <div class="hintline">ده العنوان اللي الموديل بيرد منه. لو الموديل على اللابتوب: <code>http://IP-اللابتوب:11434/v1</code> — والتليفون واللابتوب على نفس الواي فاي.</div>
+        <div class="hintline">لو الموديل على اللابتوب: <code>http://IP-اللابتوب:11434/v1</code> — بس على التليفون لازم https (شوف التحذير تحت).</div>
       </div>
       <div id="httpsWarn" class="warn hidden">
-        ⚠️ الصفحة دي شغالة على <b>https</b>، والمتصفح بيرفض أي طلب لسيرفر <b>http</b> عادي.
-        علشان كده على التليفون لازم يكون عنوان السيرفر <b>https</b> — أسهل طريقة: شغّل على اللابتوب
-        <code>cloudflared tunnel --url http://localhost:11434</code> وحطّ الرابط اللي بيطلع لك هنا.
-        (على الكمبيوتر نفسه <code>http://localhost</code> بيشتغل عادي.)
+        ⚠️ الصفحة دي https، والمتصفح بيرفض أي طلب لسيرفر http عادي. على التليفون استخدم رابط https —
+        مثل <code>cloudflared tunnel --url http://localhost:11434</code> وحطّ الرابط اللي بيطلع هنا.
+        <code>http://localhost</code> شغال على الكمبيوتر نفسه بس.
       </div>
       <div>
         <label class="blk" for="fModel">اسم الموديل</label>
         <input class="inp" id="fModel" placeholder="llama3.1:8b" autocomplete="off" spellcheck="false">
-        <div class="hintline">نفس الاسم اللي في <code>ollama list</code>.</div>
       </div>
       <div>
         <label class="blk" for="fKey">مفتاح API (اختياري)</label>
         <input class="inp" id="fKey" placeholder="لو السيرفر محتاج مفتاح" autocomplete="off" spellcheck="false">
-        <div class="hintline">بيتخزن على التليفون بس، ومش بيتبعت لأي حد غير السيرفر بتاعك.</div>
+        <div class="hintline">بيتخزن على التليفون بس.</div>
       </div>
       <div>
         <label class="blk" for="fSys">تعليمات النظام (اختياري)</label>
@@ -265,446 +112,40 @@
         <span>الردود الصوتية</span>
         <button class="toggle" id="tSpeak" aria-label="الردود الصوتية"></button>
       </div>
-      <div class="sep"></div>
       <div class="row2">
         <button class="btn" id="btnTest">اختبر الاتصال</button>
         <button class="btn ghost" id="btnReset">امسح الإعدادات</button>
       </div>
       <div class="test-out hidden" id="testOut"></div>
       <button class="btn primary" id="btnSave">حفظ</button>
-      <div class="foot">بيكوك ميثوس · نسخة ١.٠<br>الكلام بيتحول لنص عن طريق المتصفح، والرد بيتقري بالصوت لو الجهاز فيه صوت عربي.</div>
+      <div class="foot">بيكوك ميثوس ٢.٠ · نسخة المتصفح<br>الصوت: الكلام لنص عن طريق المتصفح، والرد بيتقري بصوت عربي لو موجود على الجهاز.</div>
     </div>
-  </div>
-</section>
+  </section>
 
-<!-- ============ conversations ============ -->
-<section class="sheet hidden" id="chats">
-  <div class="sheet-head">
-    <button class="icon-btn" id="closeChats">✕</button>
-    <h2>المحادثات</h2>
-    <div class="hdr-actions"><button class="icon-btn" id="btnNewChat" title="محادثة جديدة">＋</button></div>
+</main>
+
+<div class="composer-wrap" id="composerWrap">
+  <div class="inflight hidden" id="inflight"></div>
+  <div class="composer">
+    <div class="field">
+      <textarea id="input" rows="1" placeholder="اكتب رسالتك..."></textarea>
+      <button class="round" id="mic" title="اتكلم">🎙️</button>
+    </div>
+    <button class="round" id="send" title="ابعت" disabled>➤</button>
   </div>
-  <div class="sheet-body">
-    <div class="form" id="convList"></div>
-  </div>
-</section>
+  <div class="under" id="underLine">مفيش فلوس لأي شركة — الموديل بتاعك انت</div>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-view="chat"><span>💬</span><b>المحادثة</b></button>
+  <button class="tab" data-view="side"><span>🗂</span><b>جانبية</b></button>
+  <button class="tab" data-view="activity"><span>📋</span><b>النشاط</b><i class="badge hidden" id="actBadge">0</i></button>
+  <button class="tab" data-view="connectors"><span>🔌</span><b>الربط</b></button>
+  <button class="tab" data-view="settings"><span>⚙️</span><b>الإعدادات</b></button>
+</nav>
 
 <div class="toast" id="toast"></div>
 
-<script>
-"use strict";
-/* ---------- tiny helpers ---------- */
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const now = () => Date.now();
-
-const DEFAULT_CFG = {
-  baseUrl: "http://localhost:11434/v1",
-  model: "llama3.1:8b",
-  apiKey: "",
-  system: "انت مساعد شخصي مصري. رد بالعربي المصري، باختصار ووضوح، وبطريقة ودودة.",
-  speak: true
-};
-const K_CFG = "pm.cfg.v1", K_CHATS = "pm.chats.v1", K_ACTIVE = "pm.active.v1";
-
-let cfg = loadObj(K_CFG, DEFAULT_CFG);
-let chats = loadArr(K_CHATS);
-let activeId = localStorage.getItem(K_ACTIVE) || null;
-let busy = false;
-
-function loadObj(k, d) {
-  try {
-    const v = JSON.parse(localStorage.getItem(k));
-    return (v && typeof v === "object" && !Array.isArray(v)) ? Object.assign({}, d, v) : d;
-  } catch (e) { return d; }
-}
-function loadArr(k) {
-  try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; }
-  catch (e) { return []; }
-}
-function saveCfg() { localStorage.setItem(K_CFG, JSON.stringify(cfg)); }
-function saveChats() { localStorage.setItem(K_CHATS, JSON.stringify(chats)); }
-function toast(msg) {
-  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600);
-}
-
-/* ---------- conversations ---------- */
-function newChat() {
-  const c = { id: "c" + now().toString(36), title: "محادثة جديدة", messages: [], updated: now() };
-  chats.unshift(c); activeId = c.id;
-  localStorage.setItem(K_ACTIVE, activeId); saveChats(); return c;
-}
-function activeChat() {
-  let c = chats.find(x => x.id === activeId);
-  if (!c) c = newChat();
-  return c;
-}
-function timeLabel(ts) {
-  const d = new Date(ts);
-  return d.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
-}
-
-/* ---------- rendering ---------- */
-const scroller = $("#scroller"), msgsEl = $("#msgs"), emptyEl = $("#empty");
-
-function render() {
-  const c = activeChat();
-  msgsEl.innerHTML = "";
-  emptyEl.classList.toggle("hidden", c.messages.length > 0);
-  c.messages.forEach(m => msgsEl.appendChild(bubbleFor(m)));
-  if (busy) msgsEl.appendChild(typingEl());
-  scrollDown();
-  $("#modelLine").textContent = cfg.model || "مساعدك الشخصي";
-  updateStatusPill();
-}
-function bubbleFor(m) {
-  const row = document.createElement("div");
-  row.className = "row " + (m.role === "user" ? "me" : "bot");
-  const b = document.createElement("div");
-  b.className = "bubble" + (m.role === "error" ? " err" : "");
-  b.textContent = m.content;
-  if (m.hint) {
-    const h = document.createElement("span");
-    h.className = "hint";
-    h.innerHTML = m.hint;
-    b.appendChild(h);
-  }
-  row.appendChild(b);
-  return row;
-}
-function typingEl() {
-  const row = document.createElement("div");
-  row.className = "row bot";
-  row.innerHTML = '<div class="bubble typing"><i></i><i></i><i></i></div>';
-  return row;
-}
-function scrollDown() {
-  requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
-}
-
-/* ---------- status ---------- */
-function updateStatusPill() {
-  const p = $("#statusPill"), t = $("#statusText");
-  p.classList.remove("ok", "bad");
-  if (!cfg.baseUrl) { t.textContent = "محتاج إعداد"; return; }
-  if (statusState === "ok") { p.classList.add("ok"); t.textContent = "متصل"; }
-  else if (statusState === "bad") { p.classList.add("bad"); t.textContent = "مش واصل"; }
-  else { t.textContent = "لسه متجرب"; }
-}
-let statusState = "";
-
-/* ---------- the model call ---------- */
-function endpoint() {
-  let u = (cfg.baseUrl || "").trim().replace(/\/+$/, "");
-  if (!u) return "";
-  if (!/^https?:\/\//i.test(u)) u = "http://" + u;
-  if (!/\/v1$/.test(u) && !/\/v1\//.test(u)) u += "/v1";
-  return u + "/chat/completions";
-}
-function mixedBlocked(url) {
-  return location.protocol === "https:" && /^http:\/\//i.test(url) &&
-    !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url);
-}
-
-async function ask(text) {
-  const c = activeChat();
-  c.messages.push({ role: "user", content: text, ts: now() });
-  if (c.title === "محادثة جديدة") c.title = text.slice(0, 40);
-  c.updated = now(); saveChats(); render();
-
-  const url = endpoint();
-  if (!url) {
-    return fail("مش عارف أبعت لمين — مفيش عنوان سيرفر.",
-      "افتح ⚙️ الإعدادات وحط عنوان السيرفر واسم الموديل، وبعدها ابعت تاني.");
-  }
-  if (mixedBlocked(url)) {
-    return fail("المتصفح بيرفض يبعت لسيرفر http من صفحة https.",
-      "السيرفر اللي انت حاطه <code>" + esc(url.replace(/\/chat\/completions$/, "")) + "</code> شغال على http، والصفحة دي https، فالمتصفح بيقفل الطلب قبل ما يخرج. " +
-      "الحل: شغّل على اللابتوب <code>cloudflared tunnel --url http://localhost:11434</code> وحط الرابط الـ https اللي بيطلع لك في الإعدادات. " +
-      "أو جرّب من متصفح الكمبيوتر نفسه على <code>http://localhost:11434/v1</code>.");
-  }
-
-  busy = true; render();
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 120000);
-  const started = now();
-  try {
-    const headers = { "Content-Type": "application/json" };
-    if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
-    const body = {
-      model: cfg.model || "llama3.1:8b",
-      stream: false,
-      messages: [
-        ...(cfg.system ? [{ role: "system", content: cfg.system }] : []),
-        ...c.messages.filter(m => m.role === "user" || m.role === "assistant")
-          .map(m => ({ role: m.role, content: m.content }))
-      ]
-    };
-    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: ctrl.signal });
-    const raw = await res.text();
-    if (!res.ok) {
-      clearTimeout(timer); busy = false;
-      statusState = "bad";
-      let extra = "";
-      if (res.status === 404) extra = "السيرفر رد ٤٠٤ — غالباً اسم الموديل مش موجود عنده، أو المسار مش <code>/v1</code>.";
-      else if (res.status === 401 || res.status === 403) extra = "السيرفر رفض المفتاح — راجع مفتاح API في الإعدادات.";
-      else if (res.status >= 500) extra = "السيرفر نفسه وقع في مشكلة.";
-      return fail("السيرفر رد بكود " + res.status + ".", extra + (raw ? "<br><code>" + esc(raw.slice(0, 200)) + "</code>" : ""));
-    }
-    let data;
-    try { data = JSON.parse(raw); } catch (e) {
-      clearTimeout(timer); busy = false;
-      return fail("رد السيرفر مش مفهوم (مش JSON).", "اتأكد إن العنوان بيوصل لسيرفر متوافق مع OpenAI. أول جزء من الرد: <code>" + esc(raw.slice(0, 160)) + "</code>");
-    }
-    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-    const content = msg && (typeof msg.content === "string" ? msg.content : "") || "";
-    clearTimeout(timer); busy = false;
-    statusState = "ok";
-    if (!content) {
-      return fail("السيرفر رد فاضي.", "الموديل ما كتبش حاجة. جرّب تاني، أو غيّر الموديل من الإعدادات.");
-    }
-    c.messages.push({ role: "assistant", content: content.trim(), ts: now() });
-    c.updated = now(); saveChats(); render();
-    speakOut(content.trim());
-    const secs = Math.round((now() - started) / 1000);
-    if (secs > 20) $("#underLine").textContent = "الرد خد " + secs + " ثانية — الموديل على اللابتوب";
-  } catch (err) {
-    clearTimeout(timer); busy = false;
-    statusState = "bad";
-    if (err && err.name === "AbortError") {
-      return fail("السيرفر أخد وقت طويل من غير رد (دقيقتين).",
-        "الموديل ممكن يكون بيتحمّل أول مرة. جرّب تاني، ولو فضل كده اتأكد إن اللابتوب مش مشغول بحاجة تقيلة.");
-    }
-    return fail("مش قادر أوصل للسيرفر أصلاً.",
-      "اتأكد من: اللابتوب مفتوح وشغال — <code>ollama serve</code> شغال — العنوان صح (<code>" + esc((cfg.baseUrl || "")) + "</code>) — التليفون واللابتوب على نفس الواي فاي. " +
-      "ولو بتستخدم Ollama لازم يكون مسموح للصفحة دي: <code>OLLAMA_ORIGINS=* ollama serve</code>.");
-  }
-}
-function fail(text, hint) {
-  const c = activeChat();
-  c.messages.push({ role: "error", content: text, hint: hint || "", ts: now() });
-  c.updated = now(); saveChats(); render();
-}
-function esc(s) {
-  return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-}
-
-/* ---------- speaking ---------- */
-let voices = [];
-function loadVoices() { try { voices = speechSynthesis.getVoices() || []; } catch (e) { voices = []; } }
-if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-
-function speakOut(text) {
-  if (!cfg.speak || !("speechSynthesis" in window)) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*_`#>]/g, "").slice(0, 600));
-    u.lang = "ar-EG";
-    const ar = voices.find(v => /^ar/i.test(v.lang));
-    if (ar) u.voice = ar;
-    u.rate = 1; u.pitch = 1;
-    speechSynthesis.speak(u);
-  } catch (e) { /* الصوت مش متاح — مش مشكلة */ }
-}
-
-/* ---------- microphone ---------- */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false;
-function setupMic() {
-  const btn = $("#mic");
-  if (!SR) {
-    btn.title = "المتصفح ده مش بيدعم تحويل الكلام لنص";
-    btn.addEventListener("click", () => toast("المتصفح ده مش بيدعم الكلام — اكتب بدل ما تتكلم"));
-    return;
-  }
-  rec = new SR();
-  rec.lang = "ar-EG";
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.onstart = () => { listening = true; btn.classList.add("rec"); btn.textContent = "⏹"; };
-  rec.onend = () => { listening = false; btn.classList.remove("rec"); btn.textContent = "🎙️"; };
-  rec.onerror = (e) => {
-    listening = false; btn.classList.remove("rec"); btn.textContent = "🎙️";
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("لازم تسمح للمتصفح بالمايك");
-    else if (e.error === "no-speech") toast("مسمعتش حاجة — جرّب تاني");
-    else if (e.error === "network") toast("تحويل الكلام محتاج نت — جرّب تاني");
-    else toast("المايك وقع: " + e.error);
-  };
-  rec.onresult = (ev) => {
-    let finalTxt = "", interim = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      const t = ev.results[i][0].transcript;
-      if (ev.results[i].isFinal) finalTxt += t; else interim += t;
-    }
-    const inp = $("#input");
-    if (finalTxt) {
-      inp.value = (inp.value ? inp.value + " " : "") + finalTxt.trim();
-      autoGrow(); refreshSend();
-    } else if (interim) {
-      inp.placeholder = interim;
-    }
-  };
-  btn.addEventListener("click", () => {
-    if (listening) { try { rec.stop(); } catch (e) {} return; }
-    try { rec.start(); } catch (e) { toast("المايك مش راضي يشتغل — جرّب تاني"); }
-  });
-}
-
-/* ---------- composer ---------- */
-const input = $("#input");
-function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; }
-function refreshSend() { $("#send").disabled = busy || !input.value.trim(); }
-input.addEventListener("input", () => { autoGrow(); refreshSend(); });
-input.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 720) { e.preventDefault(); submit(); }
-});
-$("#send").addEventListener("click", submit);
-function submit() {
-  const text = input.value.trim();
-  if (!text || busy) return;
-  input.value = ""; autoGrow(); refreshSend();
-  ask(text);
-}
-$$(".chip").forEach(ch => ch.addEventListener("click", () => {
-  input.value = ch.dataset.fill; autoGrow(); refreshSend(); input.focus();
-}));
-
-/* ---------- settings screen ---------- */
-function openSettings() {
-  $("#fBase").value = cfg.baseUrl || "";
-  $("#fModel").value = cfg.model || "";
-  $("#fKey").value = cfg.apiKey || "";
-  $("#fSys").value = cfg.system || "";
-  $("#tSpeak").classList.toggle("on", !!cfg.speak);
-  $("#testOut").classList.add("hidden");
-  checkHttpsWarn();
-  $("#settings").classList.remove("hidden");
-}
-function checkHttpsWarn() {
-  const v = $("#fBase").value.trim();
-  const show = location.protocol === "https:" && /^http:\/\//i.test(v) &&
-    !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(v);
-  $("#httpsWarn").classList.toggle("hidden", !show);
-}
-$("#fBase").addEventListener("input", checkHttpsWarn);
-$("#btnSettings").addEventListener("click", openSettings);
-$("#closeSettings").addEventListener("click", () => $("#settings").classList.add("hidden"));
-$("#tSpeak").addEventListener("click", () => {
-  cfg.speak = !cfg.speak; saveCfg();
-  $("#tSpeak").classList.toggle("on", cfg.speak);
-  $("#btnSpeak").textContent = cfg.speak ? "🔊" : "🔇";
-});
-$("#btnSpeak").addEventListener("click", () => {
-  cfg.speak = !cfg.speak; saveCfg();
-  $("#btnSpeak").textContent = cfg.speak ? "🔊" : "🔇";
-  if (!cfg.speak && "speechSynthesis" in window) speechSynthesis.cancel();
-  toast(cfg.speak ? "الصوت شغال" : "الصوت مقفول");
-});
-$("#btnSave").addEventListener("click", () => {
-  cfg.baseUrl = $("#fBase").value.trim();
-  cfg.model = $("#fModel").value.trim();
-  cfg.apiKey = $("#fKey").value.trim();
-  cfg.system = $("#fSys").value.trim();
-  saveCfg(); statusState = "";
-  $("#settings").classList.add("hidden");
-  render(); toast("اتحفظ");
-});
-$("#btnReset").addEventListener("click", () => {
-  cfg = Object.assign({}, DEFAULT_CFG);
-  saveCfg(); openSettings(); toast("رجع للإعدادات الأصلية");
-});
-$("#btnTest").addEventListener("click", async () => {
-  const out = $("#testOut");
-  out.classList.remove("hidden", "ok", "bad");
-  out.textContent = "بجرب أوصل...";
-  const base = $("#fBase").value.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
-  const url = (base || "http://localhost:11434") + "/v1/models";
-  if (mixedBlocked(url)) {
-    out.classList.add("bad");
-    out.innerHTML = "المتصفح مش هيسمح بالطلب ده: الصفحة https والسيرفر http. استخدم رابط https (تانيول) أو جرّب من الكمبيوتر.";
-    return;
-  }
-  try {
-    const headers = {};
-    if ($("#fKey").value.trim()) headers["Authorization"] = "Bearer " + $("#fKey").value.trim();
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 15000);
-    const r = await fetch(url, { headers, signal: ctrl.signal });
-    clearTimeout(t);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    const list = (d.data || d.models || []).map(m => m.id || m.name).filter(Boolean);
-    statusState = "ok"; updateStatusPill();
-    out.classList.add("ok");
-    out.innerHTML = list.length
-      ? "تمام، السيرفر رد. الموديلات اللي عنده:<br><code>" + list.slice(0, 12).map(esc).join("<br>") + "</code>"
-      : "تمام، السيرفر رد بس مش قال الموديلات.";
-  } catch (e) {
-    statusState = "bad"; updateStatusPill();
-    out.classList.add("bad");
-    out.innerHTML = "مش قادر أوصل. اتأكد إن السيرفر شغال على <code>" + esc(url) + "</code> وإن اللابتوب مفتوح.";
-  }
-});
-
-/* ---------- conversations screen ---------- */
-function openChats() {
-  const list = $("#convList");
-  list.innerHTML = "";
-  if (!chats.length) list.innerHTML = '<div class="foot">مفيش محادثات لسه.</div>';
-  chats.forEach(c => {
-    const el = document.createElement("div");
-    el.className = "conv-item" + (c.id === activeId ? " active" : "");
-    const d = new Date(c.updated || now());
-    el.innerHTML = '<div class="t"><b></b><small></small></div><button class="del" title="امسح">🗑</button>';
-    el.querySelector("b").textContent = c.title || "محادثة";
-    el.querySelector("small").textContent = d.toLocaleDateString("ar-EG", { day: "numeric", month: "short" }) + " · " + c.messages.length + " رسالة";
-    el.addEventListener("click", (ev) => {
-      if (ev.target.closest(".del")) {
-        chats = chats.filter(x => x.id !== c.id);
-        if (activeId === c.id) activeId = chats[0] ? chats[0].id : null;
-        localStorage.setItem(K_ACTIVE, activeId || ""); saveChats(); openChats(); render();
-        return;
-      }
-      activeId = c.id; localStorage.setItem(K_ACTIVE, activeId);
-      $("#chats").classList.add("hidden"); render();
-    });
-    list.appendChild(el);
-  });
-  $("#chats").classList.remove("hidden");
-}
-$("#btnChats").addEventListener("click", openChats);
-$("#closeChats").addEventListener("click", () => $("#chats").classList.add("hidden"));
-$("#btnNewChat").addEventListener("click", () => {
-  newChat(); $("#chats").classList.add("hidden"); render(); input.focus();
-});
-
-/* ---------- install prompt ---------- */
-let installEvt = null;
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault(); installEvt = e;
-  const u = $("#underLine");
-  u.innerHTML = '<button class="chip" id="btnInstall">ثبّت التطبيق على الشاشة</button>';
-  $("#btnInstall").addEventListener("click", async () => {
-    if (!installEvt) return;
-    installEvt.prompt();
-    await installEvt.userChoice;
-    installEvt = null; u.textContent = "بيشتغل على موديلك انت — مفيش فلوس لأي شركة";
-  });
-});
-
-/* ---------- service worker ---------- */
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-}
-
-/* ---------- boot ---------- */
-$("#btnSpeak").textContent = cfg.speak ? "🔊" : "🔇";
-setupMic();
-render();
-refreshSend();
-</script>
+<script src="./app.js"></script>
 </body>
 </html>
