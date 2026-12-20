@@ -76,3 +76,23 @@ https://xxxx.trycloudflare.com/v1
 - بيوصل موديلك، فالتطبيق بيبعت ليه بدل ما يبعت لأولاما مباشرة.
 
 التشغيل: `server/start.bat` وبعدها `cloudflared tunnel --url http://localhost:8787`، وحط الرابط والتوكن في الإعدادات. التفاصيل في [`server/README.md`](server/README.md).
+
+## تطبيق أندرويد (APK)
+
+التطبيق ملفوف بـ **Capacitor** حوالين نفس الواجهة — مفيش نسخة تانية من الكود.
+
+- **التحميل:** <https://github.com/otc5552/Peacock-Mythos/releases/download/apk-latest/peacock-mythos-debug.apk>
+- كل push على `main` بيبني APK جديد على GitHub Actions ويحدّث نفس رابط التحميل ده (`.github/workflows/android.yml`).
+- معرّف التطبيق: `com.otc5552.peacockmythos` — الاسم: بيكوك ميثوس.
+- المايك في التطبيق بيستخدم التعرّف على الكلام بتاع أندرويد نفسه (مش Web Speech API، لأن WebView مش فيه). الصلاحية `RECORD_AUDIO` مطلوبة وبتتطلب منك أول مرة.
+- التطبيق بيحتفظ بالمحادثات في الـ WebView storage، والـ service worker بيتقفل جوه التطبيق لأن الملفات محزومة أصلاً.
+- **موقّع بمفتاح debug** — للتجربة على تليفونه. النشر على جوجل بلاي محتاج مفتاح توقيع خاص بيه.
+
+البناء محليًا (محتاج Android SDK + JDK 21):
+
+```bash
+npm ci
+npm run build:web
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
