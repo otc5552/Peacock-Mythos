@@ -15,6 +15,7 @@ const { spawn } = require("child_process");
 const mail = require("./mail.js");
 const cal = require("./calendar.js");
 const docs = require("./documents.js");
+const memory = require("./memory.js");
 
 const ROOT = __dirname;
 const CFG_PATH = path.join(ROOT, "config.json");
@@ -471,10 +472,39 @@ const TOOL_SPEC = `
 - {"tool":"read_document","args":{"path":"تقرير.docx"}}
 - {"tool":"zip","args":{"path":"ملفات.zip","sources":["تقرير.docx","جدول.xlsx"]}}
 - {"tool":"unzip","args":{"path":"ملفات.zip","dest":"مفكوك"}}
+- {"tool":"memory_save","args":{"text":"...","kind":"preference|project|person|decision|general"}}
+- {"tool":"memory_search","args":{"query":"...","limit":5}}
+- {"tool":"memory_forget","args":{"id":"mem-..."}}
 قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
 `;
 
+async function runMemoryTool(name, args) {
+  const dir = MEM_DIR;
+  try {
+    if (name === "memory_save") {
+      const r = memory.add(dir, { text: args.text, kind: args.kind, source: args.source });
+      return { ok: true, text: (r.duplicate ? "الذاكرة دي موجودة بالفعل: " : "حفظت: ") + r.item.id + " — " + r.item.text };
+    }
+    if (name === "memory_search") {
+      const found = memory.search(dir, args.query, Number(args.limit) || 5);
+      return { ok: true, text: found.length
+        ? found.map((i) => `${i.id} (${i.kind}, ${i.learned.slice(0,10)}): ${i.text}`).join("\n")
+        : "مفيش ذكريات مطابقة." };
+    }
+    if (name === "memory_forget") {
+      const gone = memory.forget(dir, String(args.id || ""));
+      return { ok: true, text: "نسيت: " + gone.text };
+    }
+    return { ok: false, text: "أداة ذاكرة مش معروفة: " + name };
+  } catch (e) {
+    return { ok: false, text: e.message };
+  }
+}
+
 async function runTool(name, args) {
+  if (name === "memory_save" || name === "memory_search" || name === "memory_forget") {
+    return await runMemoryTool(name, args);
+  }
   if (name === "create_docx" || name === "append_docx" || name === "replace_docx" ||
       name === "create_pptx" || name === "add_slide" || name === "create_xlsx" ||
       name === "set_cells" || name === "create_pdf" || name === "read_document" ||
@@ -697,7 +727,9 @@ async function agentLoop(messages) {
   const msgs = messages.slice();
   const pending = [];
   const hasSystem = msgs.length && msgs[0].role === "system";
+  const remembered = memory.promptBlock(MEM_DIR, messages.filter((m) => m.role === "user").slice(-1)[0]?.content || "");
   const sys = (hasSystem ? msgs[0].content : "") +
+    (remembered ? "\n\nاللي فاكره عن المستخدم (من جلسات سابقة):\n" + remembered + "\n" : "") +
     "\n\nانت وكيل شخصي شغال على جهاز المستخدم. رد بالعربي المصري.\n" + TOOL_SPEC;
   if (hasSystem) msgs[0] = { role: "system", content: sys };
   else msgs.unshift({ role: "system", content: sys });
@@ -784,6 +816,9 @@ function authOk(req) {
   return t && t === CFG.token;
 }
 
+const MEM_DIR = path.join(ROOT, "data");
+memory.DATA_DIR = MEM_DIR;
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://localhost");
   const p = u.pathname;
@@ -806,6 +841,7 @@ const server = http.createServer(async (req, res) => {
       tools: ["web_search", "read_page", "browse", "write_report"]
         .concat(["create_docx", "append_docx", "replace_docx", "create_pptx", "add_slide",
                  "create_xlsx", "set_cells", "create_pdf", "read_document", "zip", "unzip"])
+        .concat(["memory_save", "memory_search", "memory_forget"])
         .concat(CFG.mail ? ["mail_search", "mail_read", "mail_draft", "mail_send"] : [])
         .concat(CFG.calendar ? ["calendar_list", "calendar_free", "calendar_create", "calendar_update", "calendar_delete"] : []),
       workspace: CFG.workspaceDir,

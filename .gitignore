@@ -9,3 +9,5 @@ www/
 out/
 server/mail.json
 server/node_modules/
+
+server/data/
