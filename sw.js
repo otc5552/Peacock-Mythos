@@ -1,6 +1,6 @@
 /* Peacock Mythos service worker — app shell only.
    Model calls always go to the network; nothing from the model is ever cached. */
-const CACHE = "peacock-mythos-v4";
+const CACHE = "peacock-mythos-v5";
 const SHELL = [
   "./",
   "./index.html",
@@ -30,26 +30,16 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never touch model endpoints
 
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put("./index.html", copy)).catch(() => {});
-        return res;
-      }).catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
-
+  // network-first: التحديثات توصل فورًا، والكاش للوقت اللي مفيش نت
   e.respondWith(
-    caches.match(req).then((hit) =>
-      hit || fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-        }
-        return res;
-      }).catch(() => hit)
+    fetch(req).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() =>
+      caches.match(req).then((hit) => hit || caches.match("./index.html"))
     )
   );
 });
