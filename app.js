@@ -142,7 +142,7 @@ function renderChat() {
 }
 
 /* خطوات الأدوات + المصادر + الملفات اللي رجعت من سيرفر الوكيل */
-const TOOL_AR = { web_search: "بحث في الويب", read_page: "قراءة صفحة", browse: "متصفح", write_report: "كتابة تقرير", mail_search: "بحث في الإيميل", mail_read: "قراءة رسالة", mail_draft: "كتابة مسودة", mail_send: "إرسال إيميل" };
+const TOOL_AR = { web_search: "بحث في الويب", read_page: "قراءة صفحة", browse: "متصفح", write_report: "كتابة تقرير", mail_search: "بحث في الإيميل", mail_read: "قراءة رسالة", mail_draft: "كتابة مسودة", mail_send: "إرسال إيميل", calendar_list: "قراءة الكالندر", calendar_free: "أوقات فاضية", calendar_create: "إنشاء حدث", calendar_update: "تعديل حدث", calendar_delete: "مسح حدث" };
 function metaEl(meta) {
   const box = document.createElement("div");
   box.className = "meta-block";

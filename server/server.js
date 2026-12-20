@@ -13,6 +13,7 @@ const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const mail = require("./mail.js");
+const cal = require("./calendar.js");
 
 const ROOT = __dirname;
 const CFG_PATH = path.join(ROOT, "config.json");
@@ -27,7 +28,8 @@ const DEFAULTS = {
   workspace: "workspace",
   maxSteps: 6,
   chromePath: "",
-  mailEnabled: false
+  mailEnabled: false,
+  calendarEnabled: false
 };
 
 function loadConfig() {
@@ -68,6 +70,25 @@ function loadConfig() {
       process.exit(1);
     }
     cfg.mail = loaded;
+  }
+
+  // الكالندر بيستخدم نفس بيانات الإيميل (app password واحد للاتنين)
+  cfg.calendar = null;
+  if (cfg.calendarEnabled) {
+    let loaded = null;
+    try {
+      loaded = mail.loadMailConfig(ROOT);
+    } catch (e) {
+      console.error("\n[X] الكالندر مفعّل بس فيه مشكلة في mail.json:");
+      console.error("    " + e.message + "\n");
+      process.exit(1);
+    }
+    if (!loaded) {
+      console.error("\n[X] الكالندر مفعّل (calendarEnabled: true) بس mail.json مش موجود.");
+      console.error("    الكالندر بيستخدم نفس إيميلك والـ app password، فالملف لازم يكون موجود.\n");
+      process.exit(1);
+    }
+    cfg.calendar = loaded;
   }
   return cfg;
 }
@@ -384,6 +405,11 @@ const TOOL_SPEC = `
 - {"tool":"mail_read","args":{"uid":12345,"maxChars":6000}}
 - {"tool":"mail_draft","args":{"to":"a@b.com","subject":"...","body":"..."}}
 - {"tool":"mail_send","args":{"to":"a@b.com","subject":"...","body":"..."}}
+- {"tool":"calendar_list","args":{"from":"2026-12-20","to":"2026-12-27","limit":20}}
+- {"tool":"calendar_free","args":{"date":"2026-12-21","durationMin":60}}
+- {"tool":"calendar_create","args":{"summary":"...","date":"2026-12-21","startTime":"10:00","durationMin":60,"location":"...","description":"..."}}
+- {"tool":"calendar_update","args":{"uid":"...","summary":"...","date":"2026-12-21","startTime":"11:00"}}
+- {"tool":"calendar_delete","args":{"uid":"..."}}
 قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
 `;
 
@@ -430,6 +456,31 @@ async function runTool(name, args) {
     const d = await mail.createDraft(CFG.mail, { to: args.to, subject: args.subject, body: args.body });
     return { ok: true, text: "المسودة اتكتبت في " + d.mailbox + " — المستلم: " + d.to + " — الموضوع: " + d.subject, sources: [] };
   }
+  if (name === "calendar_list") {
+    const r = await cal.listEvents(CFG.calendar, args.from, args.to, args.limit);
+    return {
+      ok: true,
+      text: r.count
+        ? "الكالندر: " + r.calendar + " (توقيت " + r.timezone + ")\n" +
+          r.events.map((e, i) => (i + 1) + ") " + e.start + (e.end ? " → " + e.end : " (اليوم كله)") + " — " + e.summary + "  [uid: " + e.uid + "]").join("\n")
+        : "مفيش أحداث في الفترة دي.",
+      sources: []
+    };
+  }
+  if (name === "calendar_free") {
+    const r = await cal.freeSlots(CFG.calendar, args.date, args.durationMin);
+    return {
+      ok: true,
+      text: "يوم " + r.date + " (توقيت " + r.timezone + "، نافذة " + r.window + "، مدة " + r.durationMinutes + " دقيقة)\n" +
+        (r.slots.length ? "فاضي: " + r.slots.join(" | ") : "مفيش وقت فاضي في النافذة دي.") +
+        "\nعدد المشغول: " + r.busyCount,
+      sources: []
+    };
+  }
+  if (name === "calendar_create") {
+    const r = await cal.createEvent(CFG.calendar, args);
+    return { ok: true, text: "اتعمل الحدث: " + r.summary + " — " + r.start + " → " + r.end + " (" + r.timezone + ")  [uid: " + r.uid + "]", sources: [] };
+  }
   if (name === "write_report") {
     const p = writeReport(args.title, args.markdown);
     return { ok: true, text: "التقرير اتكتب في: " + p, files: [p] };
@@ -472,6 +523,24 @@ function publicApproval(a) {
       detail: "الموضوع: " + p.subject + "\n\n" + String(p.body || "").slice(0, 400)
     };
   }
+  if (a.kind === "calendar_update") {
+    const p = a.payload;
+    return {
+      id: a.id, kind: a.kind, status: a.status,
+      title: "تعديل حدث في الكالندر",
+      detail: "العنوان: " + (p.summary || "(من غير تغيير)") +
+        (p.date ? "\nالتاريخ: " + p.date : "") + (p.startTime ? " الساعة " + p.startTime : "") +
+        "\nuid: " + p.uid
+    };
+  }
+  if (a.kind === "calendar_delete") {
+    const p = a.payload;
+    return {
+      id: a.id, kind: a.kind, status: a.status,
+      title: "مسح حدث من الكالندر",
+      detail: "uid: " + p.uid + (p.summary ? "\n" + p.summary : "") + "\nالحدث هيتشال من كالندرك."
+    };
+  }
   return { id: a.id, kind: a.kind, status: a.status, title: "موافقة مطلوبة", detail: "" };
 }
 
@@ -495,6 +564,30 @@ async function agentLoop(messages) {
     if (!tool) return { content: last, steps, sources: [...sources], files, approvals: pending };
     const step = { tool: tool.tool, args: tool.args, status: "running", ts: Date.now() };
     steps.push(step);
+
+    if (tool.tool === "calendar_update" || tool.tool === "calendar_delete") {
+      if (!tool.args.uid) {
+        step.status = "err";
+        step.summary = "محتاج uid الحدث (من calendar_list)";
+        msgs.push({ role: "assistant", content: last });
+        msgs.push({ role: "user", content: "أداة " + tool.tool + " محتاجة uid الحدث. استخدم calendar_list الأول واخد الـ uid." });
+        continue;
+      }
+      const a = createApproval(tool.tool, tool.args);
+      pending.push(a);
+      step.status = "wait";
+      step.summary = "مستني موافقة المستخدم على " + (tool.tool === "calendar_delete" ? "مسح" : "تعديل") + " حدث";
+      const clean = last
+        .replace(/```(?:json)?[\s\S]*?```/g, "")
+        .replace(/\{[\s\S]*?"tool"[\s\S]*?\}/g, "")
+        .trim();
+      return {
+        content: (clean ? clean + "\n\n" : "") + (tool.tool === "calendar_delete"
+          ? "مسح الحدث مستني موافقتك — مش هيتمسح غير لما تدوس «موافق»."
+          : "تعديل الحدث مستني موافقتك — مش هيتغير غير لما تدوس «موافق»."),
+        steps, sources: [...sources], files, approvals: pending
+      };
+    }
 
     if (tool.tool === "mail_send") {
       const to = String(tool.args.to || "").trim();
@@ -565,12 +658,13 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, {
       ok: true, name: "peacock-mythos-agent", version: VERSION,
       model: CFG.model, modelBase: CFG.modelBase,
-      tools: CFG.mail
-        ? ["web_search", "read_page", "browse", "write_report", "mail_search", "mail_read", "mail_draft", "mail_send"]
-        : ["web_search", "read_page", "browse", "write_report"],
+      tools: ["web_search", "read_page", "browse", "write_report"]
+        .concat(CFG.mail ? ["mail_search", "mail_read", "mail_draft", "mail_send"] : [])
+        .concat(CFG.calendar ? ["calendar_list", "calendar_free", "calendar_create", "calendar_update", "calendar_delete"] : []),
       workspace: CFG.workspaceDir,
       chrome: findChrome() || null,
       mail: CFG.mail ? { enabled: true, address: CFG.mail.user } : { enabled: false },
+      calendar: CFG.calendar ? { enabled: true, address: CFG.calendar.user, timezone: cal.TZ } : { enabled: false },
       needsToken: true
     });
   }
@@ -654,6 +748,18 @@ const server = http.createServer(async (req, res) => {
       }
       a.status = "running";
       try {
+        if (a.kind === "calendar_update") {
+          const r = await cal.updateEvent(CFG.calendar, a.payload);
+          a.status = "done";
+          log("calendar updated:", r.summary);
+          return json(res, 200, { ok: true, status: a.status, result: r });
+        }
+        if (a.kind === "calendar_delete") {
+          const r = await cal.deleteEvent(CFG.calendar, a.payload.uid);
+          a.status = "done";
+          log("calendar deleted:", r.summary);
+          return json(res, 200, { ok: true, status: a.status, result: r });
+        }
         if (a.kind === "mail_send") {
           const r = await mail.sendMail(CFG.mail, { to: a.payload.to, subject: a.payload.subject, body: a.payload.body });
           a.status = "sent";
@@ -688,6 +794,7 @@ server.listen(CFG.port, "0.0.0.0", () => {
   console.log("  مجلد التقارير  : " + CFG.workspaceDir);
   console.log("  كروم/إيدج      : " + (findChrome() || "مش لاقيه — المتصفح مش هيشتغل"));
   console.log("  الإيميل        : " + (CFG.mail ? CFG.mail.user + " (قراءة/مسودات/إرسال بموافقة)" : "مقفول"));
+  console.log("  الكالندر       : " + (CFG.calendar ? CFG.calendar.user + " (قراءة/إنشاء/تعديل ومسح بموافقة) — " + cal.TZ : "مقفول"));
   console.log("");
   console.log("  التوكن (ده اللي بيتحط في خانة مفتاح API في التطبيق):");
   console.log("  " + CFG.token);
