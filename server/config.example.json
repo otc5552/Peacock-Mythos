@@ -6,5 +6,6 @@
   "modelApiKey": "",
   "workspace": "workspace",
   "maxSteps": 6,
-  "chromePath": ""
+  "chromePath": "",
+  "mailEnabled": false
 }

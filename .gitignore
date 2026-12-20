@@ -7,3 +7,5 @@ www/
 .DS_Store
 *.log
 out/
+server/mail.json
+server/node_modules/

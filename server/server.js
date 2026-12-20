@@ -12,6 +12,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const mail = require("./mail.js");
 
 const ROOT = __dirname;
 const CFG_PATH = path.join(ROOT, "config.json");
@@ -25,7 +26,8 @@ const DEFAULTS = {
   modelApiKey: "",
   workspace: "workspace",
   maxSteps: 6,
-  chromePath: ""
+  chromePath: "",
+  mailEnabled: false
 };
 
 function loadConfig() {
@@ -48,11 +50,30 @@ function loadConfig() {
   }
   cfg.workspaceDir = path.isAbsolute(cfg.workspace) ? cfg.workspace : path.join(ROOT, cfg.workspace);
   fs.mkdirSync(cfg.workspaceDir, { recursive: true });
+
+  cfg.mail = null;
+  if (cfg.mailEnabled) {
+    let loaded = null;
+    try {
+      loaded = mail.loadMailConfig(ROOT);
+    } catch (e) {
+      console.error("\n[X] الإيميل مفعّل في config.json بس فيه مشكلة في mail.json:");
+      console.error("    " + e.message + "\n");
+      process.exit(1);
+    }
+    if (!loaded) {
+      console.error("\n[X] الإيميل مفعّل (mailEnabled: true) بس ملف mail.json مش موجود جانب server.js.");
+      console.error("    اعمل نسخة من mail.example.json باسم mail.json وحط فيها إيميلك والـ app password.");
+      console.error("    السيرفر مش هيشتغل من غير الملف ده.\n");
+      process.exit(1);
+    }
+    cfg.mail = loaded;
+  }
   return cfg;
 }
 
 const CFG = loadConfig();
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 /* ------------------------------ أدوات مساعدة ------------------------------ */
 function json(res, code, obj) {
@@ -359,6 +380,10 @@ const TOOL_SPEC = `
 - {"tool":"read_page","args":{"url":"https://..."}}
 - {"tool":"browse","args":{"steps":[{"action":"open","url":"https://..."},{"action":"text"},{"action":"click","selector":"..."},{"action":"type","selector":"...","text":"..."}]}}
 - {"tool":"write_report","args":{"title":"عنوان","markdown":"محتوى التقرير بالمارك داون"}}
+- {"tool":"mail_search","args":{"query":"بحث بصيغة جيميل مثل from:amazon newer_than:7d","limit":10}}
+- {"tool":"mail_read","args":{"uid":12345,"maxChars":6000}}
+- {"tool":"mail_draft","args":{"to":"a@b.com","subject":"...","body":"..."}}
+- {"tool":"mail_send","args":{"to":"a@b.com","subject":"...","body":"..."}}
 قواعد: ما تخترعش نتايج. استخدم نتايج الأدوات اللي بترجعلك. لو محتاج موافقة على حاجة بتدفع أو بتبعت أو بتمسح، متعملهاش — قول إنها محتاجة موافقة.
 `;
 
@@ -382,6 +407,29 @@ async function runTool(name, args) {
     const traceTxt = r.trace.map((s, i) => (i + 1) + ". " + s.action + (s.url ? " " + s.url : "") + (s.selector ? " " + s.selector : "") + " — " + (s.ok ? "تم" : "فشل: " + (s.err || ""))).join("\n");
     return { ok: true, text: "الخطوات:\n" + traceTxt + "\n\nالصفحة الأخيرة (" + r.finalUrl + "):\n" + r.text, sources: [r.finalUrl], steps: r.trace };
   }
+  if (name === "mail_search") {
+    const items = await mail.searchMail(CFG.mail, args.query, args.limit);
+    return {
+      ok: true,
+      text: items.length
+        ? items.map((it, i) => (i + 1) + ") [" + it.uid + "] " + it.date.slice(0, 10) + " - " + it.from + "\n   " + it.subject + "\n   " + it.snippet).join("\n")
+        : "مفيش رسايل مطابقة.",
+      sources: []
+    };
+  }
+  if (name === "mail_read") {
+    const msg = await mail.readMail(CFG.mail, args.uid, args.maxChars);
+    return {
+      ok: true,
+      text: "من: " + msg.from + "\nإلى: " + msg.to + "\nالتاريخ: " + msg.date + "\nالموضوع: " + msg.subject +
+        "\n\n" + msg.text + (msg.attachments.length ? "\n\nالمرفقات: " + msg.attachments.map((a) => a.filename).join(", ") : ""),
+      sources: []
+    };
+  }
+  if (name === "mail_draft") {
+    const d = await mail.createDraft(CFG.mail, { to: args.to, subject: args.subject, body: args.body });
+    return { ok: true, text: "المسودة اتكتبت في " + d.mailbox + " — المستلم: " + d.to + " — الموضوع: " + d.subject, sources: [] };
+  }
   if (name === "write_report") {
     const p = writeReport(args.title, args.markdown);
     return { ok: true, text: "التقرير اتكتب في: " + p, files: [p] };
@@ -402,12 +450,38 @@ function parseTool(text) {
   return null;
 }
 
+/* ------------------------------ الموافقات ------------------------------ */
+const approvals = new Map();
+function createApproval(kind, payload) {
+  for (const a of approvals.values()) {
+    if (a.status === "pending" && a.kind === kind &&
+        a.payload.to === payload.to && a.payload.subject === payload.subject &&
+        (a.payload.body || "") === (payload.body || "")) return a;
+  }
+  const id = "ap-" + crypto.randomBytes(6).toString("hex");
+  const a = { id, kind, payload, status: "pending", created: Date.now() };
+  approvals.set(id, a);
+  return a;
+}
+function publicApproval(a) {
+  if (a.kind === "mail_send") {
+    const p = a.payload;
+    return {
+      id: a.id, kind: a.kind, status: a.status,
+      title: "إرسال إيميل لـ " + p.to,
+      detail: "الموضوع: " + p.subject + "\n\n" + String(p.body || "").slice(0, 400)
+    };
+  }
+  return { id: a.id, kind: a.kind, status: a.status, title: "موافقة مطلوبة", detail: "" };
+}
+
 /* ------------------------------ حلقة الوكيل ------------------------------ */
 async function agentLoop(messages) {
   const steps = [];
   const sources = new Set();
   const files = [];
   const msgs = messages.slice();
+  const pending = [];
   const hasSystem = msgs.length && msgs[0].role === "system";
   const sys = (hasSystem ? msgs[0].content : "") +
     "\n\nانت وكيل شخصي شغال على جهاز المستخدم. رد بالعربي المصري.\n" + TOOL_SPEC;
@@ -418,9 +492,34 @@ async function agentLoop(messages) {
   for (let i = 0; i < CFG.maxSteps; i++) {
     last = await callModel(msgs);
     const tool = parseTool(last);
-    if (!tool) return { content: last, steps, sources: [...sources], files };
+    if (!tool) return { content: last, steps, sources: [...sources], files, approvals: pending };
     const step = { tool: tool.tool, args: tool.args, status: "running", ts: Date.now() };
     steps.push(step);
+
+    if (tool.tool === "mail_send") {
+      const to = String(tool.args.to || "").trim();
+      const subject = String(tool.args.subject || "").trim();
+      if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) || !subject) {
+        step.status = "err";
+        step.summary = "بيانات الإرسال ناقصة أو المستلم مش صحيح";
+        msgs.push({ role: "assistant", content: last });
+        msgs.push({ role: "user", content: "أداة mail_send محتاجة to (إيميل صحيح) و subject. مفيش حاجة اتبعتت. صحّح وكمّل." });
+        continue;
+      }
+      const a = createApproval("mail_send", { to, subject, body: tool.args.body || "" });
+      pending.push(a);
+      step.status = "wait";
+      step.summary = "مستني موافقة المستخدم على إرسال إيميل لـ " + to;
+      const clean = last
+        .replace(/```(?:json)?[\s\S]*?```/g, "")
+        .replace(/\{[\s\S]*?"tool"[\s\S]*?\}/g, "")
+        .replace(/^[\s}\]]+|[\s}\]]+$/g, "")
+        .trim();
+      const answer = (clean ? clean + "\n\n" : "") +
+        "الإرسال مستني موافقتك: " + to + " — «" + subject + "». مش هيتنفذ غير لما تدوس «موافق وأبعت».";
+      return { content: answer, steps, sources: [...sources], files, approvals: pending };
+    }
+
     let result;
     try {
       result = await runTool(tool.tool, tool.args);
@@ -437,7 +536,7 @@ async function agentLoop(messages) {
     msgs.push({ role: "user", content: "نتيجة الأداة " + tool.tool + ":\n" + String(result.text || "").slice(0, 6000) });
   }
   const note = "\n\n(وقفت بعد " + CFG.maxSteps + " خطوات أدوات من غير ما أخلص. قولي تكمّل ولا لأ.)";
-  return { content: (last || "") + note, steps, sources: [...sources], files };
+  return { content: (last || "") + note, steps, sources: [...sources], files, approvals: pending };
 }
 
 /* ------------------------------ السيرفر ------------------------------ */
@@ -466,9 +565,12 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, {
       ok: true, name: "peacock-mythos-agent", version: VERSION,
       model: CFG.model, modelBase: CFG.modelBase,
-      tools: ["web_search", "read_page", "browse", "write_report"],
+      tools: CFG.mail
+        ? ["web_search", "read_page", "browse", "write_report", "mail_search", "mail_read", "mail_draft", "mail_send"]
+        : ["web_search", "read_page", "browse", "write_report"],
       workspace: CFG.workspaceDir,
       chrome: findChrome() || null,
+      mail: CFG.mail ? { enabled: true, address: CFG.mail.user } : { enabled: false },
       needsToken: true
     });
   }
@@ -483,14 +585,18 @@ const server = http.createServer(async (req, res) => {
       const messages = Array.isArray(body.messages) ? body.messages : [];
       log("chat ←", messages.length + " رسالة");
       const useAgent = body.peacock_agent !== false;
-      const out = useAgent ? await agentLoop(messages) : { content: await callModel(messages), steps: [], sources: [], files: [] };
+      const out = useAgent ? await agentLoop(messages) : { content: await callModel(messages), steps: [], sources: [], files: [], approvals: [] };
       return json(res, 200, {
         id: "pm-" + Date.now().toString(36),
         object: "chat.completion",
         created: Math.floor(Date.now() / 1000),
         model: CFG.model,
         choices: [{ index: 0, message: { role: "assistant", content: out.content }, finish_reason: "stop" }],
-        peacock: { steps: out.steps, sources: out.sources, files: out.files, version: VERSION }
+        peacock: {
+          steps: out.steps, sources: out.sources, files: out.files,
+          approvals: (out.approvals || []).map(publicApproval),
+          version: VERSION
+        }
       });
     }
 
@@ -529,6 +635,42 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, r);
     }
 
+    if (p === "/api/approvals" && req.method === "GET") {
+      return json(res, 200, {
+        approvals: [...approvals.values()].filter((a) => a.status === "pending").map(publicApproval)
+      });
+    }
+
+    if (p.startsWith("/api/approvals/") && req.method === "POST") {
+      const id = p.slice("/api/approvals/".length);
+      const a = approvals.get(id);
+      if (!a) return json(res, 404, { error: { message: "طلب الموافقة مش موجود (ممكن السيرفر اتقفل وفتح)" } });
+      const body = await readBody(req);
+      if (a.status !== "pending") return json(res, 200, { ok: true, status: a.status });
+      if (body.decision !== "approve") {
+        a.status = "denied";
+        log("approval denied:", id);
+        return json(res, 200, { ok: true, status: a.status });
+      }
+      a.status = "running";
+      try {
+        if (a.kind === "mail_send") {
+          const r = await mail.sendMail(CFG.mail, { to: a.payload.to, subject: a.payload.subject, body: a.payload.body });
+          a.status = "sent";
+          a.result = { messageId: r.messageId, accepted: r.accepted };
+          log("mail sent ->", a.payload.to);
+          return json(res, 200, { ok: true, status: a.status, result: a.result });
+        }
+        a.status = "done";
+        return json(res, 200, { ok: true, status: a.status });
+      } catch (e) {
+        a.status = "error";
+        a.error = e.message;
+        log("approval failed:", e.message);
+        return json(res, 500, { error: { message: e.message } });
+      }
+    }
+
     return json(res, 404, { error: { message: "مفيش المسار ده: " + p } });
   } catch (e) {
     log("خطأ:", e.message);
@@ -545,6 +687,7 @@ server.listen(CFG.port, "0.0.0.0", () => {
   console.log("  الموديل        : " + CFG.model + "  (" + CFG.modelBase + ")");
   console.log("  مجلد التقارير  : " + CFG.workspaceDir);
   console.log("  كروم/إيدج      : " + (findChrome() || "مش لاقيه — المتصفح مش هيشتغل"));
+  console.log("  الإيميل        : " + (CFG.mail ? CFG.mail.user + " (قراءة/مسودات/إرسال بموافقة)" : "مقفول"));
   console.log("");
   console.log("  التوكن (ده اللي بيتحط في خانة مفتاح API في التطبيق):");
   console.log("  " + CFG.token);

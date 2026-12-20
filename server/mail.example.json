@@ -1,0 +1,8 @@
+{
+  "user": "you@gmail.com",
+  "pass": "app password من جوجل (16 حرف، المسافات بتتشال)",
+  "imapHost": "imap.gmail.com",
+  "imapPort": 993,
+  "smtpHost": "smtp.gmail.com",
+  "smtpPort": 465
+}

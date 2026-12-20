@@ -25,6 +25,21 @@ if not exist "config.json" (
   echo [..] أول تشغيل: بعمل config.json
 )
 
+if not exist "node_modules" (
+  echo.
+  echo [..] أول تشغيل: بنزّل مكتبات الإيميل ^(مرة واحدة بس^)...
+  call npm install --no-audit --no-fund
+  if errorlevel 1 (
+    echo.
+    echo [X] تنزيل المكتبات فشل. اتأكد إن فيه نت، وبعدين شغّل الملف تاني.
+    echo     ولو النت شغال والخطأ في npm، جرّب: npm cache clean --force
+    echo.
+    pause
+    exit /b 1
+  )
+  echo [OK] المكتبات اتسطّبت.
+)
+
 echo.
 echo [..] بشغّل السيرفر...
 echo.

@@ -1,0 +1,12 @@
+{
+  "name": "peacock-mythos-agent",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Peacock Mythos local agent server",
+  "main": "server.js",
+  "dependencies": {
+    "imapflow": "^2.15.1",
+    "mailparser": "^3.15.6",
+    "nodemailer": "^10.6.8"
+  }
+}

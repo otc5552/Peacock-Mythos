@@ -142,7 +142,7 @@ function renderChat() {
 }
 
 /* خطوات الأدوات + المصادر + الملفات اللي رجعت من سيرفر الوكيل */
-const TOOL_AR = { web_search: "بحث في الويب", read_page: "قراءة صفحة", browse: "متصفح", write_report: "كتابة تقرير" };
+const TOOL_AR = { web_search: "بحث في الويب", read_page: "قراءة صفحة", browse: "متصفح", write_report: "كتابة تقرير", mail_search: "بحث في الإيميل", mail_read: "قراءة رسالة", mail_draft: "كتابة مسودة", mail_send: "إرسال إيميل" };
 function metaEl(meta) {
   const box = document.createElement("div");
   box.className = "meta-block";
@@ -188,7 +188,77 @@ function metaEl(meta) {
       box.appendChild(el);
     });
   }
+  if (meta.approvals && meta.approvals.length) {
+    meta.approvals.forEach((a) => box.appendChild(serverApprovalEl(a)));
+  }
   return box;
+}
+
+/* موافقة جاية من السيرفر: الإرسال ما بيحصلش غير لما تدوس */
+function serverBase() {
+  return (S.cfg.baseUrl || "").trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+}
+
+function serverApprovalEl(a) {
+  const el = document.createElement("div");
+  el.className = "approval" + (a.status === "sent" ? " approved" : (a.status === "denied" || a.status === "error") ? " denied" : "");
+  const top = a.status === "sent" ? "تم الإرسال بعد موافقتك"
+    : a.status === "denied" ? "اترفض — مفيش حاجة اتبعتت"
+    : a.status === "error" ? "فشل بعد الموافقة"
+    : "موافقة مطلوبة";
+  el.innerHTML = '<div class="ap-top">' + top + '</div><div class="ap-title"></div><div class="ap-detail"></div>';
+  el.querySelector(".ap-title").textContent = a.title || "موافقة مطلوبة";
+  el.querySelector(".ap-detail").textContent = a.detail || "";
+  if (!a.status || a.status === "pending") {
+    const acts = document.createElement("div");
+    acts.className = "ap-actions";
+    const ok = document.createElement("button");
+    ok.className = "btn primary"; ok.textContent = "موافق وأبعت";
+    const no = document.createElement("button");
+    no.className = "btn ghost"; no.textContent = "رفض";
+    ok.addEventListener("click", () => decideServer(a, el, true));
+    no.addEventListener("click", () => decideServer(a, el, false));
+    acts.appendChild(ok); acts.appendChild(no);
+    el.appendChild(acts);
+  } else if (a.error) {
+    const st = document.createElement("div");
+    st.className = "ap-state";
+    st.textContent = a.error;
+    el.appendChild(st);
+  }
+  return el;
+}
+
+async function decideServer(a, el, yes) {
+  const base = serverBase();
+  if (!base) { toast("مفيش عنوان سيرفر"); return; }
+  const acts = el.querySelector(".ap-actions");
+  if (acts) {
+    const w = document.createElement("div");
+    w.className = "ap-state";
+    w.textContent = "بشتغل…";
+    acts.replaceWith(w);
+  }
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (S.cfg.apiKey) headers["Authorization"] = "Bearer " + S.cfg.apiKey;
+    const r = await fetch(base + "/api/approvals/" + encodeURIComponent(a.id), {
+      method: "POST", headers, body: JSON.stringify({ decision: yes ? "approve" : "deny" })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d && d.error && d.error.message) || ("كود " + r.status));
+    a.status = yes ? (d.status === "sent" ? "sent" : "done") : "denied";
+    logAct(yes ? "SENT" : "DENY", (yes ? "وافقت على إرسال إيميل: " : "رفضت إرسال إيميل: ") + (a.title || ""), yes ? "ok" : "", mainConv().id);
+    save();
+    el.replaceWith(serverApprovalEl(a));
+    toast(yes ? "اتبعت" : "اترفض");
+  } catch (e) {
+    a.status = "error";
+    a.error = e.message;
+    logAct("ERR", "فشل تنفيذ الموافقة: " + e.message, "err", mainConv().id);
+    save();
+    el.replaceWith(serverApprovalEl(a));
+  }
 }
 
 function approvalEl(conv, m) {
@@ -326,8 +396,8 @@ async function runRequest(conv, um) {
     um.state = "done";
     const am = { id: uid(), role: "assistant", content: content, ts: now() };
     const pk = data.peacock;
-    if (pk && ((pk.steps && pk.steps.length) || (pk.sources && pk.sources.length) || (pk.files && pk.files.length))) {
-      am.meta = { steps: pk.steps || [], sources: pk.sources || [], files: pk.files || [] };
+    if (pk && ((pk.steps && pk.steps.length) || (pk.sources && pk.sources.length) || (pk.files && pk.files.length) || (pk.approvals && pk.approvals.length))) {
+      am.meta = { steps: pk.steps || [], sources: pk.sources || [], files: pk.files || [], approvals: pk.approvals || [] };
       if (pk.steps && pk.steps.length) {
         logAct("🧰", "خطوات الوكيل: " + pk.steps.map((s) => TOOL_AR[s.tool] || s.tool).join(" ← "), "ok", conv.id, am.id);
       }
