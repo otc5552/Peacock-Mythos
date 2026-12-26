@@ -59,6 +59,9 @@ class MainActivity : Activity() {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val history = mutableListOf<Pair<String, String>>()
     @Volatile private var busy = false
+    // Bumped whenever the user sends a new message: a poll that belongs to an
+    // older generation stops waiting instead of holding the chat.
+    @Volatile private var jobGen = 0
     private var ecoMode = false
     @Volatile private var eventsRunning = false
     private var eventsThread: Thread? = null
@@ -1814,7 +1817,11 @@ class MainActivity : Activity() {
     }
 
     private fun sendText(text: String) {
-        if (busy) { toast("استنى الرد الحالي يخلص "); return }
+        if (busy) {
+            // The user's new message wins: the old job is abandoned, the chat is not.
+            jobGen++
+            android.util.Log.i("PeacockChat", "new message cancels the running job")
+        }
         busy = true
         sendButton.isEnabled = false
         history.add("user" to text)
@@ -1825,17 +1832,28 @@ class MainActivity : Activity() {
 
     /** Poll a chat job until it is done. Shared by the send path and by a
      *  resume after the app was killed mid-job. */
-    private fun awaitChatJob(job: String): JSONObject? {
-        val deadline = System.currentTimeMillis() + 25 * 60 * 1000
+    private fun awaitChatJob(job: String, gen: Int = jobGen): JSONObject? {
+        // A job the phone cannot reach must never hold the chat. Five minutes is
+        // the hard cap, and six failed polls in a row (about fifteen seconds with
+        // no network) is enough to call it lost and hand the chat back.
+        val deadline = System.currentTimeMillis() + 5 * 60 * 1000
+        var failures = 0
         while (System.currentTimeMillis() < deadline) {
+            if (gen != jobGen) return null
             Thread.sleep(2_500)
             try {
                 val st = JSONObject(httpGet("$server/agent/chat?id=" + job, 25_000))
+                failures = 0
                 if (st.optString("status") == "done") {
                     return st.optJSONObject("result") ?: JSONObject().put("reply", "")
                 }
             } catch (e: Exception) {
-                android.util.Log.i("PeacockChat", "poll failed: " + e)
+                failures++
+                android.util.Log.i("PeacockChat", "poll failed (" + failures + "): " + e)
+                if (failures >= 6) {
+                    android.util.Log.i("PeacockChat", "giving up on job " + job)
+                    return null
+                }
             }
         }
         return null
@@ -1924,8 +1942,14 @@ class MainActivity : Activity() {
                 reply = renderAgentResult(resultJson, bubble)
             } catch (e: Exception) {
                 android.util.Log.i("PeacockChat", "send failed: " + e)
-                reply = "مش متصل دلوقتي. جرّب تاني بعد شوية."
-                runOnUiThread { bubble.text = reply }
+                reply = "مش قادر أوصل للاب. اضغط على الرسالة دي لإعادة المحاولة."
+                val again = history.lastOrNull { it.first == "user" }?.second ?: ""
+                runOnUiThread {
+                    bubble.text = reply
+                    bubble.setOnClickListener {
+                        if (!busy && again.isNotBlank()) sendText(again)
+                    }
+                }
             }
             finishBusy(reply)
         }
