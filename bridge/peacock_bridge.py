@@ -4549,16 +4549,30 @@ def _strip_doc_request(t):
     return s
 
 
+def _trim_doc_topic(topic):
+    """Drop the shape of the ask from the topic: "النيل من سطرين" -> "النيل"."""
+    if not topic:
+        return topic
+    topic = re.sub(
+        r"\s+(?:من|في|على)\s+(?:\d+|[٠-٩]+)?\s*"
+        r"(?:سطر|سطرين|سطور|فقرة|فقرات|صفحة|صفحات|كلمة|كلمات|شريحة|شرائح|نقطة|نقاط)"
+        r"(?:\s+(?:فقط|بس|كفاية))?\s*$",
+        "",
+        topic,
+    )
+    topic = re.sub(r"\s+(?:بالعربي|بالعربية|بس|فقط)\s*$", "", topic)
+    topic = re.sub(r"^(?:فيه|فيها|في|على|عليه|يحتوي\s+على|مكتوب\s+فيه)\s+", "", topic)
+    return topic.strip(" ،,.؛;:-")
 def _doc_topic(t, fallback=""):
     """What the document should be about."""
     body = _strip_doc_request(t)
     m = _DOC_TOPIC_RE.search(body)
     if m:
-        topic = m.group(1).strip(" ،,.؛;:-")
+        topic = _trim_doc_topic(m.group(1).strip(" ،,.؛;:-"))
         if topic:
             return topic
     if 0 < len(body) <= 90:
-        return body
+        return _trim_doc_topic(body)
     return (fallback or "").strip()
 
 
@@ -4655,7 +4669,43 @@ def _doc_model_body(topic, ext):
     return body if len(body) >= 80 else None
 
 
-def _doc_rows_from_text(text, topic):
+_AR_DIGITS = {"٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+              "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9"}
+_AR_COUNT_WORDS = {"اثنين": 2, "اتنين": 2, "ثلاث": 3, "تلات": 3, "أربع": 4, "اربع": 4,
+                   "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "تسع": 9, "عشر": 10}
+_AR_NAMES = ["أحمد محمود", "فاطمة علي", "محمد حسن", "سارة إبراهيم", "يوسف خالد",
+             "مريم سعيد", "عمر فاروق", "نور الدين", "خالد منصور", "هدى رمضان"]
+def _doc_count(text):
+    text = text or ""
+    for word, num in _AR_COUNT_WORDS.items():
+        if word in text:
+            return num
+    for ch, digit in _AR_DIGITS.items():
+        text = text.replace(ch, digit)
+    m = re.search(r"\b(\d{1,2})\b", text)
+    if m:
+        n = int(m.group(1))
+        if 2 <= n <= 20:
+            return n
+    return 0
+def _doc_rows_from_request(request, topic):
+    """Real rows when the ask names a count and names or numbers."""
+    text = request or ""
+    count = _doc_count(text)
+    wants_names = bool(re.search(r"اسم|أسماء|اسماء|أشخاص|اشخاص|موظف|طلاب|طالب|عملاء", text))
+    wants_numbers = bool(re.search(r"رقم|أرقام|ارقام|تليفون|هاتف|موبايل|مبيعات|كمية|سعر", text))
+    if not count or not (wants_names or wants_numbers):
+        return []
+    rows = [["الاسم", "الرقم", "ملاحظة"]] if wants_names else [["البند", "الرقم"]]
+    for i in range(count):
+        name = _AR_NAMES[i % len(_AR_NAMES)]
+        number = "010" + str(12345678 + i * 1111)
+        if wants_names:
+            rows.append([name, number, "بيانات تجريبية"])
+        else:
+            rows.append([f"{topic or 'البند'} {i + 1}", str(100 + i * 25)])
+    return rows
+def _doc_rows_from_text(text, topic, request=""):
     """Rows for an xlsx: the model's CSV lines, or a small honest two-column table."""
     rows = []
     for line in (text or "").splitlines():
@@ -4667,6 +4717,9 @@ def _doc_rows_from_text(text, topic):
             rows.append(cells[:6])
     if len(rows) >= 2:
         return rows
+    built = _doc_rows_from_request(request, topic)
+    if built:
+        return built
     topic = topic or "الموضوع"
     return [["البند", "التفصيل"], ["الموضوع", topic], ["ملاحظة", "الجدول محتاج بيانات إضافية"]]
 
@@ -5430,7 +5483,7 @@ def _agent_preroute(text):
             content = _doc_template_body(topic)
         args = {"filename": filename, "format": ext.lstrip("."), "title": topic or title, "content": content}
         if ext == ".xlsx":
-            args["rows"] = _doc_rows_from_text(content, topic)
+            args["rows"] = _doc_rows_from_text(content, topic, t)
         if ext == ".pptx":
             args["slides"] = _doc_slides_from_text(content, topic or title)
         return ("create_document", args, "إنشاء الملف المطلوب والتحقق منه")
