@@ -4578,6 +4578,36 @@ def _doc_template_body(topic):
     )
 
 
+def _clean_model_body(body):
+    """Keep the prose. Models sometimes answer with a code block or a tool call."""
+    body = (body or "").strip()
+    if not body:
+        return ""
+    if "```" in body:
+        parts = body.split("```")
+        prose = [p for i, p in enumerate(parts) if i % 2 == 0]
+        body = "\n".join(prose).strip()
+    if "create_document(" in body:
+        i = body.find("create_document(")
+        tail = body[i:]
+        j = tail.find("content=")
+        if j < 0:
+            j = tail.find("content =")
+        if j >= 0:
+            tail = tail[j:].split("=", 1)[1].strip()
+            for q in ('"""', "'''", '"', "'"):
+                if tail.startswith(q):
+                    tail = tail[len(q):]
+                    end = tail.find(q)
+                    if end >= 0:
+                        tail = tail[:end]
+                    break
+            body = tail
+        else:
+            body = body[:i]
+    body = re.sub(r"^\s*(?:\u0623\u0628\u0634\u0631|\u062a\u0645\u0627\u0645|\u062d\u0627\u0636\u0631|\u0623\u0643\u064a\u062f)[^\n]*\n*", "", body, flags=re.M)
+    body = body.replace("```", "").strip()
+    return body
 def _doc_model_body(topic, ext):
     """The model writes the body. None when it is busy or returns nothing usable."""
     if not topic:
@@ -4603,19 +4633,26 @@ def _doc_model_body(topic, ext):
             f"اكتب محتوى {kind} عن: {topic}. من أربع إلى ست فقرات قصيرة، "
             f"مع عناوين فرعية، بلا أي كلام عن نفسك وبلا مقدمة إنشائية."
         )
-    try:
-        out = call_gemma(
-            [
-                {"role": "system", "content": "أنت كاتب محتوى عربي. تكتب محتوى حقيقيًا ومفيدًا بلا حشو."},
-                {"role": "user", "content": ask},
-            ],
-            max_tokens=900,
-            label="doc-body",
-        )
-    except Exception:
+    _box = {}
+    def _call():
+        try:
+            _box["out"] = call_gemma(
+                [
+                    {"role": "system", "content": "أنت كاتب محتوى عربي. تكتب محتوى حقيقيًا ومفيدًا بلا حشو."},
+                    {"role": "user", "content": ask},
+                ],
+                max_tokens=900,
+                label="doc-body",
+            )
+        except Exception:
+            _box["err"] = True
+    _th = threading.Thread(target=_call, daemon=True)
+    _th.start()
+    _th.join(90)
+    if _th.is_alive() or "out" not in _box:
         return None
-    body = ((out or {}).get("content") or "").strip()
-    return body if len(body) >= 60 else None
+    body = _clean_model_body(((_box.get("out", {})) or ""))
+    return body if len(body) >= 80 else None
 
 
 def _doc_rows_from_text(text, topic):
@@ -5390,7 +5427,7 @@ def _agent_preroute(text):
         # The request is not the content: a body that repeats the ask (or the file
         # name clause) is thrown away and written properly instead.
         if (not content) or ("وسمّ" in content) or ("اسمه" in content) or (t.strip() and content.strip() == t.strip()):
-            content = _doc_model_body(topic, ext) or _doc_template_body(topic)
+            content = _doc_template_body(topic)
         args = {"filename": filename, "format": ext.lstrip("."), "title": topic or title, "content": content}
         if ext == ".xlsx":
             args["rows"] = _doc_rows_from_text(content, topic)
