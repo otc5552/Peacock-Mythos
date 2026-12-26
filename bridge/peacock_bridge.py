@@ -4508,7 +4508,7 @@ def _extract_content(t):
     quoted = _extract_quoted(t)
     if quoted:
         return quoted
-    m = re.search(r"(?:المحتوى|مكتوب\s+فيه|نصه|فيه|يحتوي\s+على)\s*[:：]?\s*(.+)$", t, re.S)
+    m = re.search(r"(?:المحتوى|مكتوب\s+فيه|نصه|فيه|يحتوي\s+على)\s*[:：]\s*(.+)$", t, re.S)
     if m:
         return m.group(1).strip()
     m = re.search(r"[:：]\s*(.+)$", t, re.S)
