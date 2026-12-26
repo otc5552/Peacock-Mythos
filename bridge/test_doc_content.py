@@ -38,6 +38,16 @@ class DocContentTests(unittest.TestCase):
         self.assertIn("فوائد القراءة", body)
         self.assertGreater(len(body), len("فوائد القراءة") + 40)
 
+    def test_word_body_is_not_a_fragment_of_the_request(self):
+        prompt = "اعمل ملف وورد عربي اسمه النيل.docx فيه فقرة عن النيل من سطرين"
+        args = self._args(prompt)
+        body = (args.get("content") or "").strip()
+        self.assertEqual(args["filename"], "النيل.docx")
+        self.assertNotIn(body, prompt)
+        self.assertNotIn("سطرين", body)
+        self.assertIn("النيل", body)
+        self.assertGreater(len(body), 60)
+
     def test_excel_gets_rows_not_a_paragraph(self):
         prompt = "اعمل ملف اكسل فيه جدول أسماء وأرقام تليفونات 5 أشخاص، اسمه contacts.xlsx"
         args = self._args(prompt)
