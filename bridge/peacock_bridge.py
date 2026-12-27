@@ -24,7 +24,7 @@ key from the GemmaAutostart key file at request time (never logged).
 Stdlib only. Env overrides: PEACOCK_BRIDGE_PORT, MYTHOS_URL, MYTHOS_API_KEY.
 """
 
-import base64, hmac, ipaddress, json, math, os, re, ssl, subprocess, sys, threading, time, urllib.request, urllib.error, urllib.parse, uuid
+import base64, hmac, html, ipaddress, json, math, os, re, ssl, subprocess, sys, threading, time, urllib.request, urllib.error, urllib.parse, uuid
 
 _b64encode = base64.b64encode  # module-level: some functions import base64 locally
 from collections import Counter
@@ -2284,6 +2284,8 @@ def _resolve_doc_path(name_or_path, must_exist=False):
         if p.is_absolute()
         else [_doc_exports_dir() / Path(raw).name,
               _doc_exports_dir() / "uploads" / Path(raw).name,
+              HOME / "Documents" / Path(raw).name,
+              HOME / "Desktop" / Path(raw).name,
               HOME / raw, Path.cwd() / raw]
     )
     for c in candidates:
@@ -4169,6 +4171,7 @@ KNOWN_TOOLS = {
     "app_setting",
     "laptop_shell",
     "list_dir",
+    "search_files",
     "read_file",
     "write_file",
     "web_search",
@@ -5316,6 +5319,39 @@ def _agent_preroute(text):
     t = (text or "").strip()
     if not t:
         return None
+    # A link is a page. The path rule below used to read "/ar.wikipedia.org/wiki/x"
+    # out of a URL and call read_file on it, so "افتح اللينك ده واقرأه" answered
+    # "file not found" instead of reading the page.
+    link = re.search(r"https?://[^\s]+", t)
+    if link:
+        url = link.group(0).rstrip("،,.)]")
+        if re.search(r"افتح|متصفح|open\s", t, re.I) and not re.search(
+            r"اقرأ|اقرا|هات|قول|محتوى|read|fetch|content|title", t, re.I
+        ):
+            return ("browser_open", {"url": url}, "فتح الرابط في متصفح اللاب")
+        return ("fetch_url", {"url": url}, "قراءة محتوى الصفحة")
+    # A bare domain he typed ("افتح github.com") is a page too.
+    bare = re.search(
+        r"(?<![\w.@/])((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|ai|gov|edu|co|me|info|app)"
+        r"(?:/[^\s]*)?)",
+        t,
+        re.I,
+    )
+    if bare and re.search(r"افتح|وريني|اقرأ|اقرا|شوف|read|open", t, re.I):
+        return (
+            "browser_open",
+            {"url": "https://" + bare.group(1).rstrip("،,.)")},
+            "فتح الموقع في متصفح اللاب",
+        )
+    fs = re.search(
+        r"(?:دوّر|دور|لاقي|هات|فين|search)\s+(?:لي\s+|لى\s+)?(?:على\s+|عن\s+)?"
+        r"(?:ملف|مستند|فولدر|مجلد)\s*(?:اسمه|اسم|باسم|called|named)?\s*"
+        r"[«\"']?([^\s«\"'،,]+)",
+        t,
+        re.I,
+    )
+    if fs and re.search(r"ملف|مستند|فولدر|مجلد", t):
+        return ("search_files", {"query": fs.group(1).strip()}, "بحث عن ملف بالاسم")
     # An explicit path is a file, not a document. Without this, "اكتب ملف في
     # المسار C:\...\a.txt ومحتواه X" became a create_document call whose
     # content was the path itself - the file the caller asked for never existed.
@@ -5974,6 +6010,19 @@ _GUARD_LINE = re.compile(
 )
 
 
+def _page_answer(text):
+    """The first two real sentences of a page, past the navigation chrome.
+
+    A Wikipedia page opens with menus and links; reading them out is noise. A sentence
+    worth quoting is long enough to carry a fact, so short fragments are skipped.
+    """
+    parts = re.split(r"(?<=[.!؟?])\s+", " ".join(str(text or "").split()))
+    picked = [p for p in parts if len(p) >= 60][:2]
+    if picked:
+        return " ".join(picked)[:420]
+    return _first_sentences(text, 2)
+
+
 def _search_reply(tool, result):
     """A search result said the way an assistant would say it.
 
@@ -5982,6 +6031,11 @@ def _search_reply(tool, result):
     What he needs is the finding, in Arabic, with where it came from.
     """
     text = str(result or "")
+    summary = ""
+    m = re.search(r"^SUMMARY:[ \t]*(.*)$", text, re.M)
+    if m:
+        summary = m.group(1).strip()
+        text = text[: m.start()] + text[m.end() :]
     source = ""
     match = re.search(r"source='?([^'\s>]+)'?", text)
     if match:
@@ -5995,11 +6049,15 @@ def _search_reply(tool, result):
     where = ""
     if source:
         name = source.split(":", 1)[0]
+        if source.startswith("http"):
+            name = re.sub(r"^https?://(?:www\.)?", "", source).split("/")[0]
         name = {"web_search": "بحث في الويب", "deep_search": "بحث معمّق",
                 "fetch_url": "الصفحة"}.get(name, name)
         where = f"\nالمصدر: {name}"
-    if tool == "fetch_url":
-        return "قرأت الصفحة. أهم اللي فيها: " + _first_sentences(text, 2) + where
+    if tool in ("fetch_url", "browser_open"):
+        text = re.sub(r"^opened in laptop browser:\s*\S+\s*", "", text).strip()
+        body = summary if len(summary) >= 60 else _page_answer(text)
+        return "قرأت الصفحة. أهم اللي فيها: " + body + where
     hit = _first_hit(text)
     if hit:
         title, link, snippet = hit
@@ -6072,6 +6130,17 @@ def _error_reply(raw):
     the machine fields are not.
     """
     text = str(raw or "").strip()
+    if "file not found" in text.lower() or "no such file" in text.lower():
+        name = ""
+        m = re.search(r"(?:file not found|no such file)[:\s]*(.+)", text, re.I)
+        if m:
+            name = m.group(1).split(" - ")[0].strip().strip("«»\"'")
+        said = "مالقيتش الملف ده على جهازك"
+        if name:
+            said = f"مالقيتش ملف «{name}» على جهازك"
+        return said + ". قولي الاسم بالظبط، أو أقولك اللي موجود في المجلد."
+    if "not a folder" in text.lower():
+        return "المسار ده مش مجلد على جهازك."
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, TypeError):
@@ -6128,9 +6197,47 @@ def _document_reply(tool, result):
         said = f"عدّلت ملف {name} وحفظته على اللاب."
     else:
         said = f"قرأت ملف {name}."
+        body = " ".join(re.sub(r"^FILE:.*$|^format:.*$|^path:.*$", " ", text, flags=re.M).split())
+        if body:
+            said += "\nاللي جواه: " + _first_sentences(body, 2)
     if preview:
         said += "\nأول اللي جواه: " + preview
     return said
+
+
+def _search_files_tool(query, root=None):
+    """Files whose name contains [query], under his home or a folder he named.
+
+    Bounded on purpose: eight levels, 20 results, and the heavy folders skipped, so a
+    search on his laptop answers in a second instead of walking AppData.
+    """
+    q = (query or "").strip().strip("«»\"'")
+    if len(q) < 2:
+        return "error: need at least two letters to search by name"
+    base = Path(str(root or HOME))
+    if not base.is_dir():
+        base = HOME
+    skip = {"node_modules", ".git", "appdata", "venv", ".venv", "__pycache__",
+            "site-packages", "windows", "program files", "program files (x86)"}
+    hits = []
+    try:
+        for path in base.rglob("*"):
+            try:
+                if not path.is_file():
+                    continue
+                if any(part.lower() in skip for part in path.parts):
+                    continue
+                if q.lower() in path.name.lower():
+                    hits.append(path)
+                    if len(hits) >= 20:
+                        break
+            except OSError:
+                continue
+    except OSError:
+        pass
+    if not hits:
+        return "NO_MATCH"
+    return "\n".join(f"📄 {p.name} — {p}" for p in hits)
 
 
 def _format_tool_reply_inner(tool, args, result):
@@ -6140,8 +6247,18 @@ def _format_tool_reply_inner(tool, args, result):
         return _error_reply(result[len("error") :].strip(" :"))
     if tool in ("create_document", "read_document", "edit_document"):
         return _document_reply(tool, result)
-    if tool in ("web_search", "deep_search", "fetch_url"):
+    if tool in ("web_search", "deep_search", "fetch_url", "browser_open"):
         return _search_reply(tool, result)
+    if tool == "search_files":
+        q = str(args.get("query") or "").strip()
+        if result.strip() == "NO_MATCH":
+            return f"مالقيتش ملف اسمه «{q}» على جهازك. جرّب جزء من الاسم أو قولي المجلد."
+        lines = [ln.strip() for ln in result.splitlines() if ln.strip()]
+        names = [ln.split("—")[0].replace("📄", "").strip() for ln in lines]
+        said = f"لقيت {len(names)} ملف: " + "، ".join(names[:6])
+        if len(names) > 6:
+            said += f" وغيرهم {len(names) - 6}"
+        return said + "."
     if tool == "memory_save":
         return "حفظتها في ذاكرتي."
     if tool == "memory_recall":
@@ -7050,6 +7167,8 @@ def _agent_summary(tool, args):
         return "قراءة ملف: " + str(args.get("path") or "")
     if tool == "list_dir":
         return "عرض مجلد: " + str(args.get("path") or "")
+    if tool == "search_files":
+        return "بحث عن ملف: " + str(args.get("query") or "")
     if tool == "web_search":
         return "بحث في الويب: " + str(args.get("query") or "")
     if tool == "fetch_url":
@@ -7727,6 +7846,8 @@ def _agent_run_tool(
             return f"exit_code={p.returncode}\nstdout:\n{p.stdout[-6000:]}\nstderr:\n{p.stderr[-2000:]}"
         except subprocess.TimeoutExpired:
             return "error: timeout after 180s"
+    if tool == "search_files":
+        return _search_files_tool(str(args.get("query") or ""), args.get("root"))
     if tool == "list_dir":
         path = Path(str(args.get("path") or HOME))
         if not path.is_dir():
@@ -7786,8 +7907,11 @@ def _agent_run_tool(
         if not ok:
             return f"error: refused url ({why})"
         page = fetch_page_text(url)
-        return guard_untrusted_text(
-            page["text"][:10000], source=url, reasons=page["injection_reasons"]
+        return (
+            f"SUMMARY: {page.get('summary') or ''}\n"
+            + guard_untrusted_text(
+                page["text"][:10000], source=url, reasons=page["injection_reasons"]
+            )
         )
     if tool == "ecosystem_status":
         return json.dumps(
@@ -7893,7 +8017,7 @@ def _agent_run_tool(
             else ""
         )
         guarded = guard_untrusted_text(text[:6000], source=url, reasons=page["injection_reasons"])
-        return f"opened in laptop browser: {url}\n{guarded}{login_hint}"
+        return f"SUMMARY: {page.get('summary') or ''}\n{guarded}{login_hint}"
     if tool == "accounts_status":
         sites = {
             "GitHub": "https://github.com",
@@ -9462,8 +9586,50 @@ _SEARCH_BACKEND = None  # fn(query) -> [{title,url,snippet}]
 _PAGE_BACKEND = None  # fn(url) -> html string
 
 
+def _encode_url(url):
+    """Percent-encode the non-ASCII parts of a URL.
+
+    An Arabic Wikipedia link (".../محافظة_الوادي_الجديد") made urllib raise
+    "'ascii' codec can't encode", so a page he asked for never opened.
+    """
+    parts = urllib.parse.urlsplit(str(url or "").strip())
+    path = urllib.parse.quote(parts.path, safe="/%:@!$&'()*+,;=~")
+    query = urllib.parse.quote(parts.query, safe="=&%:@!$'()*+,;~/?")
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, query, ""))
+
+
+def _unescape_html(text):
+    """Entities in a meta description are markup, not words: &#39; is an apostrophe."""
+    return html.unescape(str(text or ""))
+
+
+def _page_summary(html_text, fallback_text=""):
+    """One or two lines that actually say what the page is about.
+
+    A page's text opens with navigation: menus, links, "Sign in". Reading that out as
+    the answer is noise. The meta description, or the first real paragraph, carries the
+    fact he asked for.
+    """
+    html_text = str(html_text or "")
+    for pattern in (
+        r'<meta[^>]+name=["\']description["\'][^>]+content=["\'](.*?)["\']',
+        r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\'](.*?)["\']',
+    ):
+        m = re.search(pattern, html_text, re.I | re.S)
+        if m:
+            said = _unescape_html(" ".join(re.sub(r"<[^>]+>", " ", m.group(1)).split()))
+            if len(said) >= 60:
+                return said[:420]
+    for m in re.finditer(r"<p[^>]*>(.*?)</p>", html_text, re.I | re.S):
+        said = _unescape_html(" ".join(re.sub(r"<[^>]+>", " ", m.group(1)).split()))
+        if len(said) >= 80:
+            return said[:420]
+    return _page_answer(fallback_text)
+
+
 def fetch_page_text(url):
     """Fetch one page: {url, text(redacted), date, injection_reasons}."""
+    url = _encode_url(url)
     ok, why = _url_safety(url)
     if not ok:
         raise ValueError(f"refused url ({why})")
@@ -9473,6 +9639,7 @@ def fetch_page_text(url):
     return {
         "url": url,
         "text": clean,
+        "summary": _page_summary(html_text, clean),
         "date": _extract_page_date(html_text, raw_text),
         "injection_reasons": reasons,
     }

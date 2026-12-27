@@ -577,3 +577,93 @@
 2026-12-28 01:22:41 SCHEDULER created sched-784a4ee214 tool=notify level=B next_run=1798413881 interval=None
 2026-12-28 01:22:41 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
 2026-12-28 01:22:41 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:24:25 bridge starting on :18099
+2026-12-28 01:24:25 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:24:25 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:24:25 BG workers started n=2
+2026-12-28 01:24:25 COGNITIVE recover task=- recovered=0
+2026-12-28 01:24:25 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن أسعار الذهب النهاردة'
+2026-12-28 01:24:25 AGENT-TOOL web_search: "{'query': 'في النت عن أسعار الذهب النهاردة'}"
+2026-12-28 01:24:26 PERMISSION source=agent-preroute tool=read_file level=A decision=allow approved=False explicit=False summary='قراءة ملف: /ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:24:26 AGENT-TOOL read_file: "{'path': '/ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'}"
+2026-12-28 01:24:26 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: docx'
+2026-12-28 01:24:26 AGENT-TOOL create_document: "{'filename': '', 'format': 'docx', 'title': 'الذكاء الاصطناعي', 'content': 'الذكاء الاصطناعي\\n\\nالمقدمة\\nهذا المستند عن الذكاء الاصطناعي: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـالذكاء الاصطناعي وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة ع"
+2026-12-28 01:24:26 EVENT safe_write severity=info title='اتعمل ملف: peacock-docx-20261228-012426.docx'
+2026-12-28 01:24:26 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: ملف اسمه تقرير على اللاب'
+2026-12-28 01:24:26 AGENT-TOOL web_search: "{'query': 'ملف اسمه تقرير على اللاب'}"
+2026-12-28 01:24:26 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: peacock-md-20261228-012208.md'
+2026-12-28 01:24:26 AGENT-TOOL read_document: "{'filename': 'peacock-md-20261228-012208.md'}"
+2026-12-28 01:24:26 AGENT-CHAT-ERROR <urlopen error [Errno 111] Connection refused> | ma(messages, 900, "agent-chat") ~   File "/tmp/pm2/bridge/peacock_bridge.py", line 1011, in call_gemma ~     with urllib.request.urlopen(req, timeout=1800) as r: ~   File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen ~     return opener.open(url, data, timeout) ~   File "/usr/lib/python3.10/urllib/request.py", line 519, in open ~     response = self._open(req, data) ~   File "/usr/lib/python3.10/urllib/request.py", line 536, in _open ~     result = self._call_chain(self.handle_open, protocol, protocol + ~   File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain ~     result = func(*args) ~   File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open ~     return self.do_open(http.client.HTTPConnection, req) ~   File "/usr/lib/python3.10/urllib/request.py", line 1351, in do_open ~     raise URLError(err) ~ urllib.error.URLError: <urlopen error [Errno 111] Connection refused> ~ 
+2026-12-28 01:24:26 AGENT-CHAT-ERROR <urlopen error [Errno 111] Connection refused> | ma(messages, 900, "agent-chat") ~   File "/tmp/pm2/bridge/peacock_bridge.py", line 1011, in call_gemma ~     with urllib.request.urlopen(req, timeout=1800) as r: ~   File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen ~     return opener.open(url, data, timeout) ~   File "/usr/lib/python3.10/urllib/request.py", line 519, in open ~     response = self._open(req, data) ~   File "/usr/lib/python3.10/urllib/request.py", line 536, in _open ~     result = self._call_chain(self.handle_open, protocol, protocol + ~   File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain ~     result = func(*args) ~   File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open ~     return self.do_open(http.client.HTTPConnection, req) ~   File "/usr/lib/python3.10/urllib/request.py", line 1351, in do_open ~     raise URLError(err) ~ urllib.error.URLError: <urlopen error [Errno 111] Connection refused> ~ 
+2026-12-28 01:24:26 PERMISSION source=agent-preroute tool=integration_read level=A decision=allow approved=False explicit=False summary='قراءة عبر تكامل gmail: list_messages'
+2026-12-28 01:24:26 AGENT-TOOL integration_read: "{'integration': 'gmail', 'action': 'list_messages', 'args': {'query': '', 'limit': 10}}"
+2026-12-28 01:24:26 PERMISSION source=integration tool=integration:gmail:list_messages level=A decision=allow approved=False explicit=False summary='إجراء تكامل: integration:gmail:list_messages'
+2026-12-28 01:24:26 INTEGRATION gmail/list_messages level=A status=setup_required code=409
+2026-12-28 01:24:26 AGENT-CHAT-ERROR <urlopen error [Errno 111] Connection refused> | ma(messages, 900, "agent-chat") ~   File "/tmp/pm2/bridge/peacock_bridge.py", line 1011, in call_gemma ~     with urllib.request.urlopen(req, timeout=1800) as r: ~   File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen ~     return opener.open(url, data, timeout) ~   File "/usr/lib/python3.10/urllib/request.py", line 519, in open ~     response = self._open(req, data) ~   File "/usr/lib/python3.10/urllib/request.py", line 536, in _open ~     result = self._call_chain(self.handle_open, protocol, protocol + ~   File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain ~     result = func(*args) ~   File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open ~     return self.do_open(http.client.HTTPConnection, req) ~   File "/usr/lib/python3.10/urllib/request.py", line 1351, in do_open ~     raise URLError(err) ~ urllib.error.URLError: <urlopen error [Errno 111] Connection refused> ~ 
+2026-12-28 01:24:43 bridge starting on :18099
+2026-12-28 01:24:43 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:24:43 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:24:43 BG workers started n=2
+2026-12-28 01:24:43 COGNITIVE recover task=- recovered=0
+2026-12-28 01:24:43 PERMISSION source=agent-preroute tool=fetch_url level=A decision=allow approved=False explicit=False summary='فتح صفحة: https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:24:43 AGENT-TOOL fetch_url: "{'url': 'https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'}"
+2026-12-28 01:24:43 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: ملف اسمه تقرير'
+2026-12-28 01:24:43 AGENT-TOOL web_search: "{'query': 'ملف اسمه تقرير'}"
+2026-12-28 01:24:44 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: تقرير-الشهر.md'
+2026-12-28 01:24:44 AGENT-TOOL read_document: "{'filename': 'تقرير-الشهر.md'}"
+2026-12-28 01:24:44 PERMISSION source=agent-preroute tool=browser_open level=B decision=allow_notify approved=False explicit=False summary='فتح في متصفح اللاب: https://github.com'
+2026-12-28 01:24:44 AGENT-TOOL browser_open: "{'url': 'https://github.com'}"
+2026-12-28 01:24:45 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: مش-موجود.md'
+2026-12-28 01:24:45 AGENT-TOOL read_document: "{'filename': 'مش-موجود.md'}"
+2026-12-28 01:24:52 bridge starting on :18099
+2026-12-28 01:24:52 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:24:52 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:24:52 BG workers started n=2
+2026-12-28 01:24:52 COGNITIVE recover task=- recovered=0
+2026-12-28 01:24:52 PERMISSION source=agent-preroute tool=fetch_url level=A decision=allow approved=False explicit=False summary='فتح صفحة: https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:24:52 AGENT-TOOL fetch_url: "{'url': 'https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'}"
+2026-12-28 01:24:53 INJECTION-GUARD redacted ['ignore_instructions'] source='https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:24:53 PERMISSION source=agent-preroute tool=search_files level=C decision=allow_notify approved=False explicit=False summary='بحث عن ملف: تقرير'
+2026-12-28 01:24:53 AGENT-TOOL search_files: "{'query': 'تقرير'}"
+2026-12-28 01:24:53 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: تقرير-الشهر.md'
+2026-12-28 01:24:53 AGENT-TOOL read_document: "{'filename': 'تقرير-الشهر.md'}"
+2026-12-28 01:24:53 PERMISSION source=agent-preroute tool=browser_open level=B decision=allow_notify approved=False explicit=False summary='فتح في متصفح اللاب: https://github.com'
+2026-12-28 01:24:53 AGENT-TOOL browser_open: "{'url': 'https://github.com'}"
+2026-12-28 01:24:53 PERMISSION source=agent-preroute tool=integration_read level=A decision=allow approved=False explicit=False summary='قراءة عبر تكامل gmail: list_messages'
+2026-12-28 01:24:53 AGENT-TOOL integration_read: "{'integration': 'gmail', 'action': 'list_messages', 'args': {'query': '', 'limit': 10}}"
+2026-12-28 01:24:53 PERMISSION source=integration tool=integration:gmail:list_messages level=A decision=allow approved=False explicit=False summary='إجراء تكامل: integration:gmail:list_messages'
+2026-12-28 01:24:53 INTEGRATION gmail/list_messages level=A status=setup_required code=409
+2026-12-28 01:25:03 bridge starting on :18099
+2026-12-28 01:25:03 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:25:03 BG workers started n=2
+2026-12-28 01:25:03 COGNITIVE recover task=- recovered=0
+2026-12-28 01:25:03 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:25:03 PERMISSION source=agent-preroute tool=fetch_url level=A decision=allow approved=False explicit=False summary='فتح صفحة: https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:25:03 AGENT-TOOL fetch_url: "{'url': 'https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'}"
+2026-12-28 01:25:03 INJECTION-GUARD redacted ['ignore_instructions'] source='https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:25:03 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: تقرير-الشهر.md'
+2026-12-28 01:25:03 AGENT-TOOL read_document: "{'filename': 'تقرير-الشهر.md'}"
+2026-12-28 01:25:03 PERMISSION source=agent-preroute tool=browser_open level=B decision=allow_notify approved=False explicit=False summary='فتح في متصفح اللاب: https://github.com'
+2026-12-28 01:25:03 AGENT-TOOL browser_open: "{'url': 'https://github.com'}"
+2026-12-28 01:25:16 bridge starting on :18099
+2026-12-28 01:25:16 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:25:16 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:25:16 BG workers started n=2
+2026-12-28 01:25:16 COGNITIVE recover task=- recovered=0
+2026-12-28 01:25:16 PERMISSION source=agent-preroute tool=fetch_url level=A decision=allow approved=False explicit=False summary='فتح صفحة: https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:25:16 AGENT-TOOL fetch_url: "{'url': 'https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'}"
+2026-12-28 01:25:17 INJECTION-GUARD redacted ['ignore_instructions'] source='https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد'
+2026-12-28 01:25:17 PERMISSION source=agent-preroute tool=read_document level=A decision=allow approved=False explicit=False summary='قراءة ملف: تقرير-الشهر.md'
+2026-12-28 01:25:17 AGENT-TOOL read_document: "{'filename': 'تقرير-الشهر.md'}"
+2026-12-28 01:25:17 PERMISSION source=agent-preroute tool=browser_open level=B decision=allow_notify approved=False explicit=False summary='فتح في متصفح اللاب: https://github.com'
+2026-12-28 01:25:17 AGENT-TOOL browser_open: "{'url': 'https://github.com'}"
+2026-12-28 01:25:24 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 01:25:24 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 01:25:24 APP-SETTING 1.3
+2026-12-28 01:25:24 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 01:25:24 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 01:25:27 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 01:25:27 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 01:25:27 APP-SETTING 1.3
+2026-12-28 01:25:27 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 01:25:27 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"

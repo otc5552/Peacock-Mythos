@@ -3273,7 +3273,7 @@ class MainActivity : Activity() {
             val halo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat()
-            paint.color = Color.argb((40 + 90 * halo).toInt(), 212, 175, 55)
+            paint.color = Color.argb((70 + 130 * halo).toInt(), 212, 175, 55)
             canvas.drawCircle(cx, cy, r * (0.94f + 0.05f * halo), paint)
             // dark disc
             paint.style = Paint.Style.FILL
@@ -3294,13 +3294,13 @@ class MainActivity : Activity() {
                 canvas.drawBitmap(b, src, RectF(cx - r, cy - r, cx + r, cy + r), bitmapPaint)
                 canvas.restore()
             }
-            // three thought dots, lighting in turn
-            val dotR = dp(2).toFloat() * 1.1f
-            val dotY = cy + r * 0.62f
+            // three thought dots, low and to the right of the tail, lighting in turn
+            val dotR = dp(2).toFloat() * 1.15f
+            val dotY = cy + r * 0.50f
             for (i in 0 until 3) {
                 val lit = (kotlin.math.sin(phase * 1.8 - i * 0.9) + 1.0) / 2.0
-                paint.color = Color.argb((70 + 170 * lit).toInt(), 255, 214, 122)
-                canvas.drawCircle(cx + (i - 1) * dp(7), dotY, dotR, paint)
+                paint.color = Color.argb((90 + 165 * lit).toInt(), 255, 214, 122)
+                canvas.drawCircle(cx + r * 0.26f + i * dp(7), dotY, dotR, paint)
             }
             if (isShown) postInvalidateOnAnimation()
         }

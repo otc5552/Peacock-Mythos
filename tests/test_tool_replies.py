@@ -121,3 +121,45 @@ def test_a_laptop_model_failure_is_a_sentence_not_a_traceback():
     assert "Connection refused" not in said
     assert "Errno" not in said
     assert "اللاب" in said
+
+
+def test_a_link_is_read_as_a_page_not_as_a_file():
+    m = load()
+    tool, args, _ = m._agent_preroute(
+        "افتح اللينك ده واقرأه https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد"
+    )
+    assert tool == "fetch_url"
+    assert args["url"].startswith("https://ar.wikipedia.org/wiki/")
+
+
+def test_finding_a_file_by_name_is_not_a_web_search():
+    m = load()
+    tool, args, _ = m._agent_preroute("دوّر على ملف اسمه تقرير")
+    assert tool == "search_files"
+    assert args["query"] == "تقرير"
+
+
+def test_a_missing_file_is_said_in_arabic():
+    m = load()
+    said = m._error_reply("read_document failed: file not found: مش-موجود.md")
+    assert "مالقيتش" in said
+    assert "file not found" not in said
+
+
+def test_an_arabic_url_is_encoded_before_the_request():
+    m = load()
+    out = m._encode_url("https://ar.wikipedia.org/wiki/محافظة_الوادي_الجديد")
+    assert out.startswith("https://ar.wikipedia.org/wiki/")
+    assert "%D9%85" in out
+
+
+def test_a_page_answer_is_the_paragraph_not_the_menu():
+    m = load()
+    html_page = (
+        '<html><head><meta name="description" content="محافظة الوادي '
+        'الجديد أكبر محافظات مصر مساحة، وفيها واحات الخارجة والداخلة.">'
+        "</head><body><p>Sign in</p></body></html>"
+    )
+    said = m._page_summary(html_page, "Sign in Menu Navigation")
+    assert "أكبر محافظات مصر مساحة" in said
+    assert "Sign in" not in said
