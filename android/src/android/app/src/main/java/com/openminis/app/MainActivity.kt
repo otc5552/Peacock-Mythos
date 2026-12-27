@@ -296,9 +296,9 @@ class MainActivity : Activity() {
             minWidth = 0; minimumWidth = 0
             setPadding(dp(14), dp(4), dp(14), dp(4))
             setOnClickListener {
-                ecoMode = !ecoMode
-                toast(if (ecoMode) "وضع المشروع المعقد: المنظومة هتخطط وتنفذ وتختبر"
-                      else "رجعنا لوضع التنفيذ العادي")
+                ecoMode = true
+                toast("وضع المشروع المعقد: المنظومة هتخطط وتنفذ وتختبر")
+                sendText("شغّل المنظومة على مشروع معقد")
             }
         })
         root.addView(HorizontalScrollView(this).apply {
@@ -421,12 +421,6 @@ class MainActivity : Activity() {
         panel.addView(item("🧩", "المهام") { openSection("tasks") })
         panel.addView(item("🔌", "التكاملات") { openSection("integrations") })
         panel.addView(item("⚙️", "إعدادات الواجهة") { toggleSettings(true) })
-        panel.addView(TextView(this).apply {
-            text = "كل قسم هنا بيتنفذ فعلًا."
-            textSize = 14f
-            setTextColor(Color.rgb(170, 170, 180))
-            setPadding(0, dp(18), 0, dp(10))
-        })
         panel.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -442,17 +436,35 @@ class MainActivity : Activity() {
                 .apply { setMargins(dp(8), 0, dp(8), 0) }
             setOnClickListener {
                 toggleDrawer(false)
-                input.setText("ابحث في الويب عن: ")
-                input.setSelection(input.text.length)
-                input.requestFocus()
+                val box = EditText(this@MainActivity).apply {
+                    hint = "اكتب اللي عايز تبحث عنه"
+                    setSingleLine()
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("بحث في الويب")
+                    .setView(box)
+                    .setPositiveButton("ابحث") { _, _ ->
+                        val q = box.text.toString().trim()
+                        if (q.isNotEmpty()) sendText("ابحث في الويب عن: " + q)
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
             }
         })
         bottom.addView(circleButton("⚙️", 54) { toggleDrawer(false); toggleSettings(true) })
-        panel.addView(bottom)
-        return ScrollView(this).apply { setBackgroundColor(BLACK); addView(panel) }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BLACK)
+        }
+        wrap.addView(ScrollView(this).apply { setBackgroundColor(BLACK); addView(panel) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+        wrap.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+        return wrap
     }
 
+    // sticky drawer footer
     private fun toggleDrawer(open: Boolean) {
+        if (open) scrim.setBackgroundColor(Color.argb(235, 0, 0, 0))
         drawer.visibility = if (open) View.VISIBLE else View.GONE
         scrim.visibility = if (open) View.VISIBLE else View.GONE
     }
@@ -962,7 +974,7 @@ class MainActivity : Activity() {
     }
 
     private fun newChat() {
-        if (busy) return
+        if (busy) toast("الطلب اللي فات لسه شغال، والمحادثة الجديدة بتفتح برضه")
         persistActive()
         history.clear()
         prefs.edit().putString(KEY_ACTIVE_CONV, "c" + System.currentTimeMillis()).apply()
