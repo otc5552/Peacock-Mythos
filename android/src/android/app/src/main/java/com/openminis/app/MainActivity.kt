@@ -76,6 +76,7 @@ class MainActivity : Activity() {
         window.statusBarColor = BLACK
         window.navigationBarColor = BLACK
         setContentView(buildUi())
+        migrateHistoryOnce()
         loadHistory()
         if (history.isEmpty()) {
             addBubble("assistant",
@@ -399,7 +400,7 @@ class MainActivity : Activity() {
                 setPadding(dp(16), dp(13), dp(16), dp(13))
                 setOnClickListener { toggleDrawer(false); action() }
             }
-        panel.addView(item("💬", "دردشة أساسية", true) { })
+        panel.addView(item("💬", "المحادثات", true) { openSection("chats") })
         panel.addView(item("✏️", "محادثة جديدة") { newChat() })
         panel.addView(item("🧠", "الذاكرة") {
             sendText("استرجع من ذاكرتك أهم المعلومات المحفوظة عني وعن مشاريعي واعرضها") })
@@ -828,6 +829,119 @@ class MainActivity : Activity() {
 
     // ---------- history (small, local, window only) ----------
 
+    // ---------- conversations: every chat is kept, nothing is deleted ----------
+
+    private fun convsLoad(): JSONArray = try {
+        JSONArray(prefs.getString(KEY_CONVS, "[]"))
+    } catch (_: Exception) { JSONArray() }
+
+    private fun convsSave(arr: JSONArray) {
+        prefs.edit().putString(KEY_CONVS, arr.toString()).apply()
+    }
+
+    private fun convIndex(arr: JSONArray, id: String): Int {
+        for (i in 0 until arr.length()) {
+            if (arr.optJSONObject(i)?.optString("id") == id) return i
+        }
+        return -1
+    }
+
+    private fun activeConvId(): String {
+        val saved = prefs.getString(KEY_ACTIVE_CONV, "") ?: ""
+        if (saved.isNotEmpty()) return saved
+        val fresh = "c" + System.currentTimeMillis()
+        prefs.edit().putString(KEY_ACTIVE_CONV, fresh).apply()
+        return fresh
+    }
+
+    /** Write the in-memory conversation into its record; keeps every other one. */
+    private fun persistActive() {
+        if (history.isEmpty()) return
+        try {
+            val arr = convsLoad()
+            val id = activeConvId()
+            var i = convIndex(arr, id)
+            if (i < 0) {
+                arr.put(JSONObject().put("id", id).put("messages", JSONArray()))
+                i = arr.length() - 1
+            }
+            val rec = arr.getJSONObject(i)
+            val msgs = JSONArray()
+            history.takeLast(200).forEach { (role, text) ->
+                msgs.put(JSONObject().put("role", role).put("text", text.take(6000)))
+            }
+            val title = history.firstOrNull { it.first == "user" }?.second
+                ?.replace("\n", " ")?.trim()?.take(40).orEmpty()
+            rec.put("messages", msgs)
+            rec.put("title", if (title.isEmpty()) "محادثة" else title)
+            rec.put("updated", System.currentTimeMillis())
+            convsSave(arr)
+        } catch (_: Exception) { }
+    }
+
+    /** First run after the update: the old single history becomes conversation #1. */
+    private fun migrateHistoryOnce() {
+        try {
+            if (convsLoad().length() > 0) return
+            val old = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
+            if (old.length() == 0) return
+            val arr = JSONArray()
+            arr.put(JSONObject().put("id", activeConvId()).put("messages", old)
+                .put("title", "المحادثة السابقة").put("updated", System.currentTimeMillis()))
+            convsSave(arr)
+        } catch (_: Exception) { }
+    }
+
+    private fun openConv(id: String) {
+        persistActive()
+        val arr = convsLoad()
+        val i = convIndex(arr, id)
+        if (i < 0) return
+        prefs.edit().putString(KEY_ACTIVE_CONV, id).apply()
+        history.clear()
+        val msgs = arr.getJSONObject(i).optJSONArray("messages") ?: JSONArray()
+        for (k in 0 until msgs.length()) {
+            val o = msgs.optJSONObject(k) ?: continue
+            history.add(o.optString("role") to o.optString("text"))
+        }
+        toggleSection(null)
+        messagesBox.removeAllViews()
+        if (history.isEmpty()) {
+            addBubble("assistant", "محادثة جديدة  🦚 اكتب طلبك وهنفّذ.")
+        } else {
+            history.forEach { (r, t) -> addBubble(r, t) }
+        }
+        saveHistory()
+    }
+
+    private fun openChats() {
+        sectionBody.removeAllViews()
+        sectionCard("محادثة جديدة", "بتفتح محادثة نضيفة وكل اللي فات بيفضل محفوظ",
+            "✏️ محادثة جديدة") {
+            newChat()
+            toggleSection(null)
+        }
+        val arr = convsLoad()
+        val active = activeConvId()
+        if (arr.length() == 0) {
+            sectionCard("مفيش محادثات محفوظة", "أول رسالة تبعتها هتتحفظ هنا.")
+            return
+        }
+        val order = (0 until arr.length()).sortedByDescending {
+            arr.optJSONObject(it)?.optLong("updated") ?: 0L
+        }
+        val fmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("ar"))
+        for (i in order) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            val title = o.optString("title").ifBlank { "محادثة" }
+            val n = o.optJSONArray("messages")?.length() ?: 0
+            val when_ = try { fmt.format(java.util.Date(o.optLong("updated"))) } catch (_: Exception) { "" }
+            val mark = if (id == active) "▶ " else ""
+            sectionCard("$mark$title", "$n رسالة · $when_", "افتح") { openConv(id) }
+        }
+    }
+
     private fun loadHistory() {
         try {
             val arr = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
@@ -844,11 +958,15 @@ class MainActivity : Activity() {
             arr.put(JSONObject().put("role", role).put("text", text.take(6000)))
         }
         prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
+        persistActive()
     }
 
     private fun newChat() {
         if (busy) return
-        history.clear(); saveHistory()
+        persistActive()
+        history.clear()
+        prefs.edit().putString(KEY_ACTIVE_CONV, "c" + System.currentTimeMillis()).apply()
+        saveHistory()
         messagesBox.removeAllViews()
         addBubble("assistant", "محادثة جديدة  🦚 اكتب طلبك وهنفّذ.")
     }
@@ -939,12 +1057,14 @@ class MainActivity : Activity() {
             "library" -> "🗂 المكتبة"
             "tasks" -> "🧩 المهام"
             "integrations" -> "🔌 التكاملات"
+            "chats" -> "💬 المحادثات"
             else -> "🧾 سجل النشاط"
         }
         sectionBody.removeAllViews()
         sectionCard("بيحمّل…", "")
         if (section == "tasks") { openTasks(); return }
         if (section == "integrations") { openIntegrations(); return }
+        if (section == "chats") { openChats(); return }
         io.execute {
             try {
                 val o = JSONObject(httpGet("$server/app/$section", 15_000))
@@ -2284,6 +2404,8 @@ class MainActivity : Activity() {
     companion object {
         private const val KEY_SERVER = "server"
         private const val KEY_HISTORY = "history"
+    private const val KEY_CONVS = "convs"
+    private const val KEY_ACTIVE_CONV = "active_conv"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
         private const val KEY_APPROVAL = "approval_mode"
         private const val KEY_TOKEN = "access_token"
