@@ -152,7 +152,8 @@ android {
             "proot-aarch64", "alpine-minirootfs.tar.gz", "alpine-minirootfs.tar",
             "jieba", "jieba/**", "katex", "katex/**", "nanomuse", "nanomuse/**",
             "default_mount", "default_mount/**", "bashism", "bashism/**",
-            "models-dev-api.json", "debug-skill", "debug-skill/**"
+            "models-dev-api.json", "debug-skill", "debug-skill/**",
+            "peacock_mythos", "peacock_mythos/**"
         )
         noCompress += listOf("tar.gz", "proot-aarch64")
         // Peacock Mythos: a warm arm64 build leaves sandbox payloads in the shared assets directory.

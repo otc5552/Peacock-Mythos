@@ -3,6 +3,7 @@ package com.openminis.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,6 +18,11 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.OpenableColumns
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.speech.RecognizerIntent
 import android.text.InputType
 import android.view.Gravity
@@ -31,7 +37,15 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.security.KeyStore
+import java.time.Instant
+import java.time.OffsetDateTime
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.net.URL
 import java.util.concurrent.Executors
 
@@ -62,9 +76,97 @@ class MainActivity : Activity() {
     private var ecoMode = false
     @Volatile private var eventsRunning = false
     private var eventsThread: Thread? = null
+    @Volatile private var reconnectRunning = false
+    private var reconnectThread: Thread? = null
+    @Volatile private var connected = false
+    @Volatile private var agentState = "جاهز"
+    @Volatile private var modelReady = false
+    @Volatile private var queueDraining = false
 
+    // Peacock Mythos: connection is user-configured and paired, never
+    // embedded. A saved device (name + address) is selected in
+    // settings; its token lives only as Keystore-encrypted text.
     private val server: String
-        get() = normalizeServer(prefs.getString(KEY_SERVER, DEFAULT_SERVER) ?: DEFAULT_SERVER)
+        get() = normalizeServer(activeDevice()?.optString("address").orEmpty()
+            .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+
+    private fun activeDevice(): JSONObject? {
+        val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
+        val devices = savedDevices()
+        for (i in 0 until devices.length()) {
+            val d = devices.optJSONObject(i) ?: continue
+            if (d.optString("id") == id) return d
+        }
+        return if (devices.length() > 0) devices.optJSONObject(0) else null
+    }
+
+    private fun savedDevices(): JSONArray = try {
+        JSONArray(prefs.getString(KEY_DEVICES, "[]"))
+    } catch (_: Exception) { JSONArray() }
+
+    private fun saveDevices(devices: JSONArray, activeId: String) {
+        prefs.edit().putString(KEY_DEVICES, devices.toString())
+            .putString(KEY_ACTIVE_DEVICE, activeId)
+            .putString(KEY_SERVER,
+                normalizeServer(devices.let {
+                    for (i in 0 until it.length()) {
+                        val d = it.optJSONObject(i) ?: continue
+                        if (d.optString("id") == activeId)
+                            return@let d.optString("address")
+                    }
+                    ""
+                }))
+            .apply()
+    }
+
+    /** Device token, decrypted with an AndroidKeystore key. Null when
+     *  unpaired or when secure storage is unavailable: never plain. */
+    private fun deviceToken(): String? {
+        val id = activeDevice()?.optString("id").orEmpty()
+        if (id.isBlank()) return null
+        val stored = prefs.getString(KEY_TOKEN_PREFIX + id, null) ?: return null
+        return decryptToken(stored)
+    }
+
+    private fun storeDeviceToken(deviceId: String, token: String): Boolean {
+        val encrypted = encryptToken(token) ?: return false
+        prefs.edit().putString(KEY_TOKEN_PREFIX + deviceId, encrypted).apply()
+        return true
+    }
+
+    private fun keystoreKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry)
+            ?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(
+            KEYSTORE_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).build())
+        return gen.generateKey()
+    }
+
+    private fun encryptToken(token: String): String? = try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
+        val body = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(body, Base64.NO_WRAP)
+    } catch (_: Exception) { null }
+
+    private fun decryptToken(stored: String): String? = try {
+        val parts = stored.split(":", limit = 2)
+        if (parts.size != 2) null else {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, keystoreKey(),
+                GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            String(cipher.doFinal(
+                Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
+        }
+    } catch (_: Exception) { null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,9 +185,16 @@ class MainActivity : Activity() {
         createNotificationChannel()
         requestPhonePermissions()
         explainNotificationsOnce()
+        restorePendingState()
         startEventPolling()
+        startReconnectLoop()
         checkHealth()
         checkUpdate(silent = true)
+        if (server.isBlank()) {
+            addBubble("assistant",
+                "محتاج إعداد الاتصال مرة واحدة: افتح الإعدادات، " +
+                "اكتب العنوان والمنفذ، وبعدين اعمل اقتران بالرمز المؤقت.")
+        }
         // Automation hook, for the emulator run that proves the phone reaches
         // the laptop: `adb shell am start -n com.peacockai.mythos/.MainActivity
         // --es prompt "..."` types that request and sends it. Only an intent
@@ -127,7 +236,120 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         eventsRunning = false
         eventsThread?.interrupt()
+        reconnectRunning = false
+        reconnectThread?.interrupt()
         super.onDestroy()
+    }
+
+    /** Restore a pending approval card / unfinished task note and any
+     *  queued messages after the process was killed. */
+    private fun restorePendingState() {
+        try {
+            val raw = prefs.getString(KEY_PENDING_APPROVAL, "") ?: ""
+            if (raw.isNotBlank()) {
+                val saved = JSONObject(raw)
+                val age = System.currentTimeMillis() - saved.optLong("saved_at")
+                val approval = saved.optJSONObject("approval")
+                if (approval != null && age in 0..1_800_000L &&
+                    !isApprovalDecided(approval.optString("id"),
+                        prefs.getString(KEY_DECIDED_APPROVALS, "") ?: "")) {
+                    addBubble("assistant", "في موافقة كانت مستنياك:")
+                    addApprovalCard(approval, saved.optString("why"))
+                } else {
+                    prefs.edit().remove(KEY_PENDING_APPROVAL).apply()
+                }
+            }
+        } catch (_: Exception) {
+            prefs.edit().remove(KEY_PENDING_APPROVAL).apply()
+        }
+        try {
+            val raw = prefs.getString(KEY_PENDING_TASK, "") ?: ""
+            if (raw.isNotBlank()) {
+                val task = JSONObject(raw)
+                addBubble("assistant",
+                    "في مهمة كانت شغالة قبل ما التطبيق يقفل: " +
+                    sanitizeUiText(task.optString("goal").take(160)) +
+                    "\nهتابع حالتها أول ما الاتصال يرجع.")
+            }
+        } catch (_: Exception) { }
+        try {
+            val rawDecision = prefs.getString(KEY_PENDING_DECISION, "") ?: ""
+            if (rawDecision.isNotBlank()) {
+                val d = JSONObject(rawDecision)
+                addBubble("assistant", "في قرار موافقة كان مستني الاتصال، هبعته دلوقتي.")
+                decideApproval(d.optString("id"), d.optBoolean("approved"),
+                    d.optBoolean("explicit"))
+            }
+        } catch (_: Exception) { }
+        val queued = pendingQueue().length()
+        if (queued > 0) addBubble("assistant",
+            "في $queued رسالة في الانتظار، هتتبعت أول ما الاتصال يرجع.")
+    }
+
+    private fun pendingQueue(): JSONArray = try {
+        JSONArray(prefs.getString(KEY_PENDING_QUEUE, "[]"))
+    } catch (_: Exception) { JSONArray() }
+
+    private fun saveQueue(queue: JSONArray) {
+        prefs.edit().putString(KEY_PENDING_QUEUE, queue.toString()).apply()
+    }
+
+    private fun enqueueMessage(text: String, eco: Boolean) {
+        val queue = pendingQueue()
+        queue.put(JSONObject()
+            .put("id", System.currentTimeMillis().toString() + "-" + queue.length())
+            .put("text", text).put("eco", eco)
+            .put("ts", System.currentTimeMillis()).put("attempts", 0))
+        // Bounded queue: oldest beyond 50 are dropped, never unbounded.
+        val capped = JSONArray()
+        for (i in maxOf(0, queue.length() - 50) until queue.length())
+            capped.put(queue.optJSONObject(i))
+        saveQueue(capped)
+    }
+
+    /** Automatic reconnect with capped exponential backoff. Probes
+     *  /discover (falling back to /health), then flushes the queue. */
+    private fun startReconnectLoop() {
+        if (reconnectRunning) return
+        reconnectRunning = true
+        reconnectThread = Thread {
+            var attempt = 0
+            while (reconnectRunning) {
+                val ok = probeConnection()
+                if (ok) {
+                    if (!connected) {
+                        connected = true
+                        runOnUiThread { checkHealth() }
+                        io.execute { pollEventsOnce() }
+                        drainQueue()
+                    }
+                    attempt = 0
+                    try { Thread.sleep(30_000L) }
+                    catch (_: InterruptedException) { break }
+                } else {
+                    connected = false
+                    attempt++
+                    try { Thread.sleep(backoffMs(attempt)) }
+                    catch (_: InterruptedException) { break }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    private fun probeConnection(): Boolean {
+        val base = server
+        if (base.isBlank()) return false
+        return try {
+            val (code, body) = httpGetWithCode("$base/discover", 6_000)
+            if (code in 200..299) {
+                val o = JSONObject(body)
+                o.optBoolean("ok", true)
+            } else {
+                // Older bridge without /discover: /health decides.
+                JSONObject(httpGet("$base/health", 6_000))
+                    .optBoolean("ok", false)
+            }
+        } catch (_: Exception) { false }
     }
 
     private fun requestPhonePermissions() {
@@ -473,7 +695,7 @@ class MainActivity : Activity() {
 
     private fun plusMenu() {
         val labels = arrayOf(
-            "📄 إرفاق ملف نصي", "📍 إرسال موقعي",
+            "📄 إرفاق ملف", "📍 إرسال موقعي",
             "👤 جهة اتصال", "📅 حدث في التقويم", "⚙️ تنفيذ")
         AlertDialog.Builder(this)
             .setTitle("إضافة")
@@ -481,7 +703,7 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val intent = Intent(Intent.ACTION_GET_CONTENT)
-                            .setType("text/*")
+                            .setType("*/*")
                             .addCategory(Intent.CATEGORY_OPENABLE)
                         @Suppress("DEPRECATION")
                         startActivityForResult(intent, 43)
@@ -564,25 +786,7 @@ class MainActivity : Activity() {
         }
         if (resultCode == RESULT_OK && requestCode == 43) {
             val uri = data?.data
-            if (uri != null) {
-                // Real attach: the file's text goes into the composer so
-                // the agent actually receives it with the next message.
-                io.execute {
-                    val text = try {
-                        contentResolver.openInputStream(uri)?.bufferedReader()
-                            ?.use { it.readText().take(8000) }
-                    } catch (_: Exception) { null }
-                    runOnUiThread {
-                        if (text.isNullOrBlank()) {
-                            toast("مش قادر أقرأ الملف ده كنص")
-                        } else {
-                            input.setText("حلّل الملف ده وقولي أهم ما فيه:\n" + text)
-                            input.setSelection(input.text.length)
-                            toast("اترفق محتوى الملف، ابعته لما تجهز")
-                        }
-                    }
-                }
-            }
+            if (uri != null) uploadAttachment(uri)
         }
         if (resultCode == RESULT_OK && requestCode == 45) {
             val uri = data?.data
@@ -601,6 +805,95 @@ class MainActivity : Activity() {
             input.setText("جهة الاتصال اللي اخترتها: $name — ")
             input.setSelection(input.text.length)
         }
+    }
+
+    /** Real attachment upload: multipart to the bridge upload point
+     *  with the paired device token and honest percent progress.
+     *  Falls back to /upload only when /agent/upload is absent. */
+    private fun uploadAttachment(uri: Uri) {
+        if (server.isBlank()) { toast("اعمل إعداد الاتصال الأول من الإعدادات"); return }
+        var name = "ملف"
+        var size = -1L
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (ni >= 0) c.getString(ni)?.let { name = it }
+                    val si = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                }
+            }
+        } catch (_: Exception) { }
+        if (size > 100L * 1024 * 1024) {
+            toast("الملف أكبر من ١٠٠ ميجا، مش هقدر أرفعه"); return
+        }
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        val bubble = addBubble("assistant", "بيرفع المرفق… ٠٪")
+        io.execute {
+            try {
+                var lastPct = -1
+                fun sendTo(path: String): Pair<Int, String> {
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: throw IOException("unreadable")
+                    return stream.use {
+                        httpUpload("$server$path", name, mime, it, size) { pct ->
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            runOnUiThread {
+                                bubble.text = "بيرفع المرفق… $pct٪"
+                            }
+                        }
+                        }
+                    }
+                }
+                var (code, body) = sendTo("/agent/upload")
+                if (code == 404) {
+                    val retry = sendTo("/upload"); code = retry.first; body = retry.second
+                }
+                if (code !in 200..299) throw IOException("HTTP $code")
+                val o = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+                val stored = o.optString("name")
+                    .ifBlank { o.optString("file_name") }
+                    .ifBlank { o.optString("filename") }.ifBlank { name }
+                val ref = o.optString("id").ifBlank { o.optString("file_id") }
+                runOnUiThread {
+                    bubble.text = "اترفع المرفق ✅ " + sanitizeUiText(stored)
+                    val prefix = "المرفق المرفوع: " + stored +
+                        (if (ref.isNotBlank()) " (مرجع: $ref)" else "") +
+                        "\nحلّل المرفق ده وقولي أهم ما فيه: "
+                    input.setText(prefix + input.text.toString())
+                    input.setSelection(input.text.length)
+                    input.requestFocus()
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    bubble.text = "مش قادر أرفع المرفق دلوقتي. " +
+                        "اتأكد إنك متصل وجرّب تاني."
+                }
+            }
+        }
+    }
+
+    /** Authenticated download through the system download manager:
+     *  the token travels in a header, never in the visible address. */
+    private fun downloadFile(fname: String) {
+        if (server.isBlank()) { toast("اعمل إعداد الاتصال الأول من الإعدادات"); return }
+        try {
+            val request = DownloadManager.Request(
+                Uri.parse("$server/agent/file?name=" + Uri.encode(fname)))
+                .setTitle(sanitizeUiText(fname))
+                .setDescription("Peacock Mythos 4.5")
+                .setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS, fname.substringAfterLast('/'))
+            deviceToken()?.let {
+                request.addRequestHeader("Authorization", "Bearer $it")
+            }
+            (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager)
+                .enqueue(request)
+            toast("بدأ التنزيل")
+        } catch (_: Exception) { toast("مش قادر أبدأ التنزيل دلوقتي") }
     }
 
     private fun addBubble(role: String, text: String): TextView {
@@ -663,11 +956,7 @@ class MainActivity : Activity() {
                     background = rounded(MUSTARD, 16)
                     layoutParams = LinearLayout.LayoutParams(-1, -2)
                         .apply { setMargins(0, dp(6), 0, dp(2)) }
-                    setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW,
-                            Uri.parse("$server/agent/file?name=" +
-                                Uri.encode(fname))))
-                    }
+                    setOnClickListener { downloadFile(fname) }
                 })
             }
             if (out.contains("SOURCES:")) {
@@ -726,6 +1015,13 @@ class MainActivity : Activity() {
             return
         val explicit = isExplicitApproval(
             approval.optString("level"), approval.optBoolean("requires_explicit"))
+        // Persist the pending card so a killed process can restore it
+        // (bridge-side it expires after 30 minutes either way).
+        try {
+            prefs.edit().putString(KEY_PENDING_APPROVAL, JSONObject()
+                .put("approval", approval).put("why", why)
+                .put("saved_at", System.currentTimeMillis()).toString()).apply()
+        } catch (_: Exception) { }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = if (explicit)
@@ -789,6 +1085,7 @@ class MainActivity : Activity() {
             approveBtn.isEnabled = false; rejectBtn.isEnabled = false
             approveBtn.setOnClickListener(null)
             rejectBtn.setOnClickListener(null)
+            prefs.edit().remove(KEY_PENDING_APPROVAL).apply()
             if (id.isNotBlank()) prefs.edit().putString(
                 KEY_DECIDED_APPROVALS,
                 withApprovalDecided(
@@ -843,6 +1140,7 @@ class MainActivity : Activity() {
 
     private fun newChat() {
         if (busy) return
+        saveQueue(JSONArray())
         history.clear(); saveHistory()
         messagesBox.removeAllViews()
         addBubble("assistant", "محادثة جديدة  🦚 اكتب طلبك وهنفّذ.")
@@ -980,9 +1278,7 @@ class MainActivity : Activity() {
                             "library" -> sectionCard(item.optString("name"),
                                 "الحجم: ${item.optLong("size")} بايت",
                                 "⬇️ فتح / تحميل") {
-                                startActivity(Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("$server/agent/file?name=" +
-                                        Uri.encode(item.optString("name")))))
+                                downloadFile(item.optString("name"))
                             }
                             else -> sectionCard(item.optString("title"),
                                 item.optString("detail"))
@@ -1257,6 +1553,12 @@ class MainActivity : Activity() {
 
     private lateinit var settingsPanel: View
     private lateinit var settingsStatus: TextView
+    private lateinit var connDetailView: TextView
+    private lateinit var addressField: EditText
+    private lateinit var portField: EditText
+    private lateinit var deviceNameField: EditText
+    private lateinit var pairCodeField: EditText
+    private lateinit var devicesBox: LinearLayout
     private lateinit var approvalModeView: TextView
     private lateinit var notifView: TextView
 
@@ -1275,16 +1577,239 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED)
             "الإشعارات: مفعّلة" else "الإشعارات: مش مفعّلة"
+        if (::addressField.isInitialized && addressField.text.isBlank()) {
+            val (host, port) = splitAddress(server)
+            addressField.setText(host); portField.setText(port)
+        }
+        if (::deviceNameField.isInitialized && deviceNameField.text.isBlank())
+            deviceNameField.setText(activeDevice()?.optString("name").orEmpty())
+        refreshDevicesBox()
         settingsStatus.text = "بيتحقق…"
         io.execute {
             val text = try {
-                val o = JSONObject(httpGet("$server/health", 8_000))
-                val loaded = o.optBoolean("gemma_loaded", false)
-                if (o.optBoolean("ok", false) && loaded)
-                    "متصل ✅"
-                else "متصل، بيجهّز…"
-            } catch (_: Exception) { "غير متصل ❌" }
-            runOnUiThread { settingsStatus.text = text }
+                if (server.isBlank()) "غير متصل ❌"
+                else {
+                    val o = JSONObject(httpGet("$server/health", 8_000))
+                    connected = o.optBoolean("ok", false)
+                    val loaded = o.optBoolean("gemma_loaded", false) ||
+                        o.optBoolean("model_ready", false) ||
+                        o.optString("model_state") == "ready"
+                    val running = o.optJSONObject("queue")
+                        ?.optBoolean("running", false) == true ||
+                        o.optString("agent_state") == "running"
+                    val owner = o.optBoolean("owner_mode", false)
+                    modelReady = loaded
+                    agentState = statusWord(connected, busy, running)
+                    when {
+                        !connected -> "غير متصل ❌"
+                        running -> "بينفّذ…"
+                        loaded -> "متصل ✅ جاهز"
+                        else -> "متصل ✅"
+                    }
+                }
+            } catch (_: Exception) { connected = false; "غير متصل ❌" }
+            runOnUiThread {
+                settingsStatus.text = text
+                if (::connDetailView.isInitialized) {
+                    val paired = deviceToken() != null
+                    connDetailView.text =
+                        "الاتصال: " + if (connected) "متصل" else "غير متصل" +
+                        "\nالنموذج: " + if (connected && modelReady) "جاهز"
+                            else if (connected) "يفكر…" else "—" +
+                        "\nالوكيل: " + agentState +
+                        "\nالاقتران: " + if (paired) "مقترن ✅" else "مش مقترن" +
+                        "\nفي الانتظار: " + pendingQueue().length() + " رسالة"
+                }
+            }
+        }
+    }
+
+    private fun fieldHint(parent: LinearLayout, hint: String,
+                          numeric: Boolean = false): EditText {
+        val field = EditText(this).apply {
+            this.hint = hint
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(160, 160, 170))
+            background = rounded(Color.rgb(24, 24, 28), 14)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+                .apply { setMargins(0, dp(8), 0, 0) }
+        }
+        parent.addView(field)
+        return field
+    }
+
+    private fun enteredAddress(): String = joinAddress(
+        addressField.text.toString(), portField.text.toString())
+
+    /** Probe GET /discover on the entered address before saving. */
+    private fun discoverEntered() {
+        val base = enteredAddress()
+        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
+        toast("بيفحص…")
+        io.execute {
+            val msg = try {
+                val (code, body) = httpGetWithCode("$base/discover", 8_000)
+                when {
+                    code in 200..299 -> {
+                        val o = JSONObject(body)
+                        val name = sanitizeUiText(
+                            o.optString("name").ifBlank { "Peacock" })
+                        "لقيناه ✅ $name" +
+                            if (o.optBoolean("pairing", true))
+                                " — جاهز للاقتران" else ""
+                    }
+                    code == 404 -> "وصلنا، بس الاكتشاف مش متاح لسه. " +
+                        "جرّب الاقتران أو احفظ العنوان."
+                    else -> "مش متصل ❌ اتأكد من العنوان والمنفذ"
+                }
+            } catch (_: Exception) {
+                "مش متصل ❌ اتأكد من العنوان والمنفذ"
+            }
+            runOnUiThread { toast(msg) }
+        }
+    }
+
+    private fun saveEnteredAddress(pairedToken: String? = null,
+                                   pairedId: String = "") {
+        val base = enteredAddress()
+        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
+        val name = deviceNameField.text.toString().trim()
+            .ifBlank { "جهازي" }
+        val devices = savedDevices()
+        var id = pairedId
+        var found = -1
+        for (i in 0 until devices.length()) {
+            val d = devices.optJSONObject(i) ?: continue
+            if (d.optString("address") == base ||
+                (id.isNotBlank() && d.optString("id") == id)) { found = i; break }
+        }
+        if (id.isBlank()) id = if (found >= 0)
+            devices.optJSONObject(found).optString("id")
+            else "dev-" + System.currentTimeMillis()
+        val entry = JSONObject().put("id", id).put("name", name)
+            .put("address", base)
+        if (found >= 0) devices.put(found, entry) else devices.put(entry)
+        if (pairedToken != null && !storeDeviceToken(id, pairedToken)) {
+            toast("مش قادر أحفظ الاقتران بأمان على الجهاز ده")
+            return
+        }
+        saveDevices(devices, id)
+        connected = false
+        refreshSettings(); checkHealth()
+        io.execute { pollEventsOnce() }
+        drainQueue()
+    }
+
+    /** Pair with the temporary code shown on the desktop panel.
+     *  POST /pair {code, device_name} -> {token, device_id}. */
+    private fun pairEntered() {
+        val base = enteredAddress()
+        val code = pairCodeField.text.toString().trim()
+        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
+        if (code.isBlank()) { toast("اكتب رمز الاقتران المؤقت"); return }
+        val name = deviceNameField.text.toString().trim().ifBlank { "موبايلي" }
+        toast("بيقترن…")
+        io.execute {
+            try {
+                val payload = JSONObject().put("code", code)
+                    .put("pairing_code", code)
+                    .put("device_name", name).put("name", name).toString()
+                var (status, body) = httpPostWithCode("$base/pair", payload, 15_000)
+                if (status == 404) {
+                    val retry = httpPostWithCode(
+                        "$base/pairing/claim", payload, 15_000)
+                    status = retry.first; body = retry.second
+                }
+                if (status !in 200..299) throw IOException("HTTP $status")
+                val o = JSONObject(body)
+                val token = o.optString("token")
+                    .ifBlank { o.optString("device_token") }
+                    .ifBlank { o.optString("access_token") }
+                if (token.isBlank()) throw IOException("no token")
+                val id = o.optString("device_id").ifBlank { o.optString("id") }
+                runOnUiThread {
+                    pairCodeField.setText("")
+                    saveEnteredAddress(pairedToken = token, pairedId = id)
+                    toast("تم الاقتران ✅ متصل")
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    toast("الاقتران ما تمش. اتأكد من الرمز والعنوان وجرّب تاني.")
+                }
+            }
+        }
+    }
+
+    private fun refreshDevicesBox() {
+        if (!::devicesBox.isInitialized) return
+        devicesBox.removeAllViews()
+        val devices = savedDevices()
+        if (devices.length() == 0) {
+            devicesBox.addView(TextView(this).apply {
+                text = "مفيش أجهزة محفوظة لسه."
+                textSize = 13.5f
+                setTextColor(Color.rgb(190, 190, 200))
+                setPadding(0, dp(8), 0, 0)
+            })
+            return
+        }
+        val activeId = activeDevice()?.optString("id").orEmpty()
+        for (i in 0 until devices.length()) {
+            val d = devices.optJSONObject(i) ?: continue
+            val id = d.optString("id")
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(8), 0, 0)
+            }
+            row.addView(TextView(this).apply {
+                text = (if (id == activeId) "✅ " else "") +
+                    sanitizeUiText(d.optString("name").ifBlank { "جهاز" })
+                textSize = 15f
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (id != activeId) row.addView(Button(this).apply {
+                text = "تبديل"; textSize = 13f
+                setTextColor(Color.WHITE)
+                background = rounded(MUSTARD, 14)
+                setOnClickListener {
+                    saveDevices(savedDevices(), id)
+                    addressField.setText(""); portField.setText("")
+                    connected = false
+                    refreshSettings(); checkHealth(); drainQueue()
+                }
+            })
+            row.addView(Button(this).apply {
+                text = "حذف"; textSize = 13f
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(70, 70, 78), 14)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("حذف الجهاز المحفوظ؟")
+                        .setMessage("هيتمسح من التطبيق ده بس، " +
+                            "وهتحتاج اقتران جديد لو رجعتله.")
+                        .setPositiveButton("احذف") { _, _ ->
+                            val kept = JSONArray()
+                            val all = savedDevices()
+                            for (j in 0 until all.length()) {
+                                val e = all.optJSONObject(j) ?: continue
+                                if (e.optString("id") != id) kept.put(e)
+                            }
+                            prefs.edit().remove(KEY_TOKEN_PREFIX + id).apply()
+                            val next = if (kept.length() > 0)
+                                kept.optJSONObject(0).optString("id") else ""
+                            saveDevices(kept, next)
+                            addressField.setText(""); portField.setText("")
+                            connected = false
+                            refreshSettings(); checkHealth()
+                        }
+                        .setNegativeButton("إلغاء", null).show()
+                }
+            })
+            devicesBox.addView(row)
         }
     }
 
@@ -1352,7 +1877,43 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, 0)
         }
         conn.addView(settingsStatus)
+        connDetailView = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(200, 200, 210))
+            setPadding(0, dp(6), 0, 0)
+        }
+        conn.addView(connDetailView)
         action(conn, "تحديث الحالة", true) { refreshSettings(); checkHealth() }
+
+        val pairing = card("الاتصال والاقتران")
+        pairing.addView(TextView(this).apply {
+            text = "اكتب العنوان والمنفذ، واعمل اقتران بالرمز " +
+                "المؤقت اللي بيظهر عندك. الاقتران بيتحفظ بأمان " +
+                "على الموبايل ده بس."
+            textSize = 13.5f
+            setTextColor(Color.rgb(190, 190, 200))
+            setPadding(0, dp(6), 0, 0)
+        })
+        addressField = fieldHint(pairing, "العنوان")
+        portField = fieldHint(pairing, "المنفذ", numeric = true)
+        deviceNameField = fieldHint(pairing, "اسم الجهاز")
+        pairCodeField = fieldHint(pairing, "رمز الاقتران المؤقت")
+        action(pairing, "🔍 فحص الاكتشاف") { discoverEntered() }
+        action(pairing, "🔗 اقتران", true) { pairEntered() }
+        action(pairing, "حفظ العنوان") {
+            saveEnteredAddress(); toast("اتحفظ ✅")
+        }
+        pairing.addView(TextView(this).apply {
+            text = "الأجهزة المحفوظة"
+            textSize = 15f
+            setTextColor(GOLD_LIGHT)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(14), 0, 0)
+        })
+        devicesBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        pairing.addView(devicesBox)
 
         val notif = card("الإشعارات")
         notif.addView(TextView(this).apply {
@@ -1446,52 +2007,6 @@ class MainActivity : Activity() {
         perm("التقويم", "إضافة حدث لما تطلب من زر +",
             Manifest.permission.WRITE_CALENDAR)
 
-        val srv = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(DARK, 18)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        srv.addView(TextView(this).apply {
-            text = "🖥 عنوان اللابتوب"
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        srv.addView(TextView(this).apply {
-            text = server
-            textSize = 14f
-            setTextColor(Color.rgb(170, 170, 180))
-            setPadding(0, dp(6), 0, dp(10))
-        })
-        srv.addView(Button(this).apply {
-            text = "تغيير العنوان"
-            setTextColor(Color.WHITE)
-            background = rounded(DARK, 16)
-            setOnClickListener {
-                val field = EditText(this@MainActivity).apply {
-                    hint = "http://100.x.x.x:8080"
-                    inputType = InputType.TYPE_TEXT_VARIATION_URI
-                    setText(server)
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("عنوان اللابتوب")
-                    .setMessage("العنوان اللي البريدج شغال عليه. لو الـIP اتغير على الشبكة، غيّره هنا.")
-                    .setView(field)
-                    .setPositiveButton("حفظ") { _, _ ->
-                        // normalizeServer fills in http:// and drops a trailing /v1;
-                        // an empty field falls back to the default address.
-                        val v = normalizeServer(field.text.toString())
-                        prefs.edit().putString(KEY_SERVER, v).apply()
-                        toast("اتحفظ. بعيد الاتصال.")
-                        toggleSettings(true)
-                        checkHealth()
-                    }
-                    .setNegativeButton("إلغاء", null)
-                    .show()
-            }
-        })
-        panel.addView(srv, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(12)) })
-
         val tok = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(DARK, 18)
@@ -1525,8 +2040,9 @@ class MainActivity : Activity() {
                     .setTitle("رمز الاتصال")
                     .setView(field)
                     .setPositiveButton("حفظ") { _, _ ->
+                        val raw = field.text.toString().trim()
                         prefs.edit()
-                            .putString(KEY_TOKEN, field.text.toString().trim())
+                            .putString(KEY_TOKEN, encryptToken(raw) ?: raw)
                             .apply()
                         toast("اتحفظ الرمز")
                         toggleSettings(true)
@@ -1589,7 +2105,7 @@ class MainActivity : Activity() {
         // Deterministic runner: no model in the loop. One command, one result,
         // exactly as typed. Deployments and fixes must not depend on the model
         // deciding to cooperate.
-        val tools = card("🛠 تشغيل أمر على اللابتوب")
+        val tools = card("🛠 تشغيل أمر")
         tools.addView(TextView(this).apply {
             text = "بينفّذ الأمر زي ما هو، من غير ما الموديل يتدخل."
             textSize = 13f
@@ -1605,7 +2121,7 @@ class MainActivity : Activity() {
                 minLines = 2
             }
             AlertDialog.Builder(this)
-                .setTitle("تشغيل أمر على اللابتوب")
+                .setTitle("تشغيل أمر")
                 .setView(field)
                 .setPositiveButton("شغّل") { _, _ ->
                     val cmd = field.text.toString().trim()
@@ -1690,8 +2206,12 @@ class MainActivity : Activity() {
     /** Returns the delay before the next poll. */
     @Synchronized
     private fun pollEventsOnce(): Long {
-        val cursor = prefs.getString(KEY_EVENTS_CURSOR, "") ?: ""
-        val url = "$server/agent/events?limit=30" +
+        if (server.isBlank()) return 120_000L
+        // Cursor is epoch seconds: the bridge parses since= as a
+        // float, so an ISO stamp would be silently ignored and the
+        // same last events would repeat (and older ones be lost).
+        val cursor = epochCursor(prefs.getString(KEY_EVENTS_CURSOR, "") ?: "")
+        val url = "$server/agent/events?limit=100" +
             if (cursor.isNotBlank()) "&since=" + Uri.encode(cursor) else ""
         val (code, body) = try {
             httpGetWithCode(url, 10_000)
@@ -1715,6 +2235,17 @@ class MainActivity : Activity() {
             for (i in 0 until arr.length()) seen.add(arr.optString(i))
         } catch (_: Exception) { }
         var newestCursor = cursor
+        // Prefer an explicit cursor from the bridge when it sends one.
+        try {
+            val root = JSONObject(body.trim())
+            val explicit = root.optString("next_cursor")
+                .ifBlank { root.optString("cursor") }
+            val asEpoch = epochCursor(explicit)
+            if (asEpoch.isNotBlank() &&
+                (newestCursor.isBlank() ||
+                    asEpoch.toDouble() > newestCursor.toDouble()))
+                newestCursor = asEpoch
+        } catch (_: Exception) { }
         for (i in 0 until events.length()) {
             val e = events.optJSONObject(i) ?: continue
             val key = eventKey(
@@ -1722,9 +2253,11 @@ class MainActivity : Activity() {
                 e.optString("type").ifBlank { e.optString("kind") },
                 e.optString("title"),
                 e.optString("ts").ifBlank { e.optString("created_at") })
-            val stamp = e.optString("ts")
-                .ifBlank { e.optString("created_at") }
-            if (stamp > newestCursor) newestCursor = stamp
+            val stamp = epochCursor(e.optString("ts")
+                .ifBlank { e.optString("created_at") })
+            if (stamp.isNotBlank() && (newestCursor.isBlank() ||
+                    stamp.toDouble() > newestCursor.toDouble()))
+                newestCursor = stamp
             if (key in seen) continue
             seen.add(key)
             if (!seeded) continue
@@ -1785,24 +2318,32 @@ class MainActivity : Activity() {
     private fun checkHealth() {
         io.execute {
             val text = try {
-                val o = JSONObject(httpGet("$server/health", 8_000))
-                val loaded = o.optBoolean("gemma_loaded", false)
-                val running = o.optJSONObject("queue")?.optBoolean("running", false) == true
-                // owner_mode is the laptop's own switch: it runs his orders
-                // without asking. Show it, so he can see at a glance that the
-                // direct-execution mode he asked for is the one answering.
-                val owner = o.optBoolean("owner_mode", false)
-                when {
-                    !o.optBoolean("ok", false) -> "⚠️ فيه مشكلة، جرّب تاني"
-                    !loaded -> "بيجهّز…"
-                    running -> "بينفّذ دلوقتي"
-                    owner -> "متصل وجاهز · تنفيذ مباشر"
-                    else -> "متصل وجاهز"
+                if (server.isBlank()) "غير متصل"
+                else {
+                    val o = JSONObject(httpGet("$server/health", 8_000))
+                    connected = o.optBoolean("ok", false)
+                    val loaded = o.optBoolean("gemma_loaded", false) ||
+                        o.optBoolean("model_ready", false) ||
+                        o.optString("model_state") == "ready"
+                    val running = o.optJSONObject("queue")
+                        ?.optBoolean("running", false) == true ||
+                        o.optString("agent_state") == "running"
+                    modelReady = loaded
+                    agentState = statusWord(connected, busy, running)
+                    when {
+                        !connected -> "غير متصل"
+                        busy || running -> agentState
+                        loaded && owner -> "متصل · جاهز · تنفيذ مباشر"
+                        loaded -> "متصل · جاهز"
+                        else -> "متصل"
+                    }
                 }
             } catch (_: Exception) {
-                "غير متصل دلوقتي"
+                connected = false
+                "غير متصل"
             }
             runOnUiThread { statusView.text = text }
+            if (connected) drainQueue()
         }
     }
 
@@ -1813,14 +2354,55 @@ class MainActivity : Activity() {
         sendText(text)
     }
 
+    /** Messages are never refused: while busy or offline they wait
+     *  in a persisted queue and send in order when connection returns. */
     private fun sendText(text: String) {
-        if (busy) { toast("استنى الرد الحالي يخلص "); return }
-        busy = true
-        sendButton.isEnabled = false
+        val eco = ecoMode; ecoMode = false
         history.add("user" to text)
         addBubble("user", text)
         saveHistory()
-        if (ecoMode) { ecoMode = false; runEcosystem(text) } else runAgent()
+        enqueueMessage(text, eco)
+        if (busy || !connected)
+            toast("في الانتظار، هتتبعت أول ما يفضى الاتصال")
+        drainQueue()
+    }
+
+    private fun drainQueue() {
+        if (server.isBlank()) return
+        if (queueDraining || busy) return
+        if (pendingQueue().length() == 0) return
+        queueDraining = true
+        io.execute {
+            try {
+                while (true) {
+                    val queue = pendingQueue()
+                    if (queue.length() == 0) break
+                    val item = queue.optJSONObject(0) ?: break
+                    val text = item.optString("text")
+                    val eco = item.optBoolean("eco")
+                    val ok = if (eco) runEcosystem(text)
+                        else runAgent(text, item.optString("id"))
+                    if (!ok) break  // stays queued; reconnect retries
+                    // runAgent may already have dequeued this item when
+                    // its async job was safely persisted; remove by id
+                    // only, never the next message by position.
+                    removeFromQueue(item.optString("id"))
+                }
+            } finally {
+                queueDraining = false
+            }
+        }
+    }
+
+    private fun removeFromQueue(id: String) {
+        if (id.isBlank()) return
+        val queue = pendingQueue()
+        val kept = JSONArray()
+        for (i in 0 until queue.length()) {
+            val item = queue.optJSONObject(i) ?: continue
+            if (item.optString("id") != id) kept.put(item)
+        }
+        saveQueue(kept)
     }
 
     /** Poll a chat job until it is done. Shared by the send path and by a
@@ -1875,60 +2457,87 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Agent chat: the model decides tools and executes them;
-     *  sensitive actions come back as an approval card. */
-    private fun runAgent() {
-        // The answer can take 30-50s on his laptop, so the bubble counts the
-        // seconds from the first frame: a still "thinking" looks hung.
-        val bubble = addBubble("assistant", "بيفكر… 0ث")
+    /** Agent chat on the queue thread. Starts an async job and polls
+     *  it: a long reply survives tunnels and the app being killed
+     *  (the job id is persisted before waiting, and the queued
+     *  message is dequeued at that same moment so it never sends
+     *  twice). Elapsed seconds are shown honestly while waiting.
+     *  Returns false only for a connection failure worth requeueing. */
+    private fun runAgent(text: String, queueId: String = ""): Boolean {
+        busy = true
+        agentState = "يفكر…"
+        var bubbleRef: TextView? = null
+        val bubbleLatch = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread {
+            bubbleRef = addBubble("assistant", "يفكر…")
+            statusView.text = "يفكر…"
+            bubbleLatch.countDown()
+        }
+        bubbleLatch.await()
+        val bubble = bubbleRef!!
         val startedAt = System.currentTimeMillis()
-        val ticker = object : Runnable {
-            override fun run() {
-                if (!busy) return
-                val secs = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                bubble.text = "بيفكر… " + secs + "ث"
-                mainHandler.postDelayed(this, 1000)
+        val ticker = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                try { Thread.sleep(5_000) } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                val secs = (System.currentTimeMillis() - startedAt) / 1000
+                runOnUiThread {
+                    bubble.text = "$agentState ($secs ثانية)"
+                    statusView.text = agentState
+                }
             }
-        }
-        mainHandler.post(ticker)
-        io.execute {
-            var reply = ""
-            try {
-                val messages = JSONArray()
-                history.takeLast(16).forEach { (role, text) ->
-                    messages.put(JSONObject().put("role", role).put("content", text))
-                }
-                // Async chat: a real reply can take 100+ seconds, and a
-                // quick tunnel gives up long before that, which showed up as
-                // "HTTP 502". Start the job, then poll until it is done.
-                android.util.Log.i("PeacockChat", "POST " + server + "/agent/chat?async=1")
-                val startBody = httpPost("$server/agent/chat?async=1",
-                    JSONObject().put("messages", messages)
-                        .put("approval_mode",
-                            prefs.getString(KEY_APPROVAL, "sensitive"))
-                        .toString(), 30_000)
-                val startJson = JSONObject(startBody)
-                val job = startJson.optString("job")
-                var resultJson: JSONObject? = null
-                if (job.isEmpty()) {
-                    // Old backend, or a deterministic answer: use it as is.
-                    resultJson = startJson
-                } else {
-                    // Remember the job before waiting: if Android kills the app
-                    // while the model is thinking, the answer must not be lost.
-                    prefs.edit().putString(KEY_PENDING_JOB, job).apply()
-                    resultJson = awaitChatJob(job)
-                    prefs.edit().remove(KEY_PENDING_JOB).apply()
-                }
-                if (resultJson == null) throw RuntimeException("chat job timed out")
-                reply = renderAgentResult(resultJson, bubble)
-            } catch (e: Exception) {
-                android.util.Log.i("PeacockChat", "send failed: " + e)
-                reply = "مش متصل دلوقتي. جرّب تاني بعد شوية."
+        }.apply { isDaemon = true; start() }
+        var reply = ""
+        var ok = true
+        try {
+            prefs.edit().putString(KEY_PENDING_TASK, JSONObject()
+                .put("kind", "agent").put("goal", text.take(300))
+                .put("started_at", startedAt).toString()).apply()
+            val messages = JSONArray()
+            history.takeLast(16).forEach { (role, msg) ->
+                messages.put(JSONObject().put("role", role).put("content", msg))
+            }
+            val payload = JSONObject().put("messages", messages)
+                .put("approval_mode",
+                    prefs.getString(KEY_APPROVAL, "sensitive")).toString()
+            val startJson = JSONObject(
+                httpPost("$server/agent/chat?async=1", payload, 30_000))
+            val job = startJson.optString("job")
+            val result: JSONObject? = if (job.isEmpty()) {
+                // Older bridge, or a deterministic answer: use as is.
+                startJson
+            } else {
+                prefs.edit().putString(KEY_PENDING_JOB, job).apply()
+                removeFromQueue(queueId)
+                val done = awaitChatJob(job)
+                prefs.edit().remove(KEY_PENDING_JOB).apply()
+                done
+            }
+            if (result == null) {
+                reply = "الطلب خد وقت أطول من المعتاد. جرّب تسألني النتيجة."
                 runOnUiThread { bubble.text = reply }
+            } else {
+                reply = renderAgentResult(result, bubble)
             }
-            finishBusy(reply)
+            connected = true
+        } catch (e: IOException) {
+            ok = false
+            connected = false
+            runOnUiThread {
+                bubble.text = "غير متصل دلوقتي. رسالتك في الانتظار " +
+                    "وهتتبعت أول ما الاتصال يرجع."
+                statusView.text = "غير متصل"
+            }
+        } catch (_: Exception) {
+            reply = "حصلت مشكلة في الرد. جرّب تاني."
+            runOnUiThread { bubble.text = reply }
+        } finally {
+            ticker.interrupt()
+            if (ok) prefs.edit().remove(KEY_PENDING_TASK).apply()
         }
+        finishBusy(if (ok) reply else "")
+        return ok
     }
 
     private fun decideApproval(id: String, approved: Boolean,
@@ -1936,25 +2545,39 @@ class MainActivity : Activity() {
         // Never drop a decision: the single-thread io queue runs it
         // after any in-flight work instead of losing the tap.
         busy = true
-        sendButton.isEnabled = false
+        agentState = "بينفّذ…"
+        // Persist until the bridge confirms, so a killed process or
+        // a dropped connection can retry the same decision once.
+        prefs.edit().putString(KEY_PENDING_DECISION, JSONObject()
+            .put("id", id).put("approved", approved)
+            .put("explicit", explicit).toString()).apply()
         val bubble = addBubble("assistant",
-            if (approved) "تمام، بينفّذ…" else "تمام، بوقف التنفيذ…")
+            if (approved) "بينفّذ…" else "بيوقف التنفيذ…")
         io.execute {
             var reply = ""
             try {
                 val payload = JSONObject().put("id", id)
                     .put("approved", approved)
                 if (approved && explicit) {
-                    // Level D: separate explicit approval, as the
-                    // backend consent engine expects.
                     payload.put("explicit_approved", true)
                     payload.put("confirm_level", "D")
                 }
-                val body = httpPost("$server/agent/approve",
-                    payload.toString(), 1_800_000)
-                reply = renderAgentResult(JSONObject(body), bubble)
+                var streamedApproval = ""
+                val result = httpPostAgent("$server/agent/approve",
+                    payload.toString()) { delta ->
+                    streamedApproval += delta
+                    val shown = streamedApproval
+                    runOnUiThread { bubble.text = sanitizeUiText(shown) }
+                }
+                if (streamedApproval.isNotBlank() &&
+                    result.optString("reply").isBlank())
+                    result.put("reply", streamedApproval)
+                reply = renderAgentResult(result, bubble)
+                prefs.edit().remove(KEY_PENDING_DECISION).apply()
+                connected = true
             } catch (_: Exception) {
-                reply = "مش متصل عشان أكمل القرار. جرّب تاني."
+                connected = false
+                reply = "غير متصل عشان أكمل القرار. جرّب تاني."
                 runOnUiThread { bubble.text = reply }
             }
             finishBusy(reply)
@@ -1971,8 +2594,9 @@ class MainActivity : Activity() {
         val reply = clean.ifBlank { "مفيش رد من الأداة. جرّب تاني." }
         val steps = o.optJSONArray("steps")
         val approval = o.optJSONObject("approval")
+        if (steps != null && steps.length() > 0) agentState = "بينفّذ…"
         runOnUiThread {
-            bubble.text = reply
+            bubble.text = sanitizeUiText(reply)
             addStepsCard(steps)
             if (approval != null) addApprovalCard(approval, approval.optString("why"))
         }
@@ -1980,53 +2604,74 @@ class MainActivity : Activity() {
     }
 
     /** Complex project: the ecosystem plans/executes/tests. */
-    private fun runEcosystem(goal: String) {
-        val bubble = addBubble("assistant", "المنظومة بدأت: تخطيط وتنفيذ واختبار ومراجعة…")
-        io.execute {
-            var finalText = ""
-            try {
-                val startedAt = System.currentTimeMillis()
-                val poller = Thread {
-                    while (!Thread.currentThread().isInterrupted) {
-                        try {
-                            Thread.sleep(15_000)
-                            val status = JSONObject(httpGet("$server/eco/status", 10_000))
-                            val tasks = status.optJSONArray("eco_tasks")
-                            val last = if (tasks != null && tasks.length() > 0)
-                                tasks.getJSONObject(tasks.length() - 1) else null
-                            val progress = last?.optJSONObject("progress")?.toString() ?: ""
-                            val mins = (System.currentTimeMillis() - startedAt) / 60_000
-                            runOnUiThread {
-                                bubble.text = sanitizeUiText(
-                                    "المنظومة شغالة… عدّى $mins دقيقة" +
-                                    if (progress.isNotBlank() && progress != "{}")
-                                        "\nالتقدم: $progress" else "")
-                            }
-                        } catch (_: InterruptedException) { return@Thread }
-                        catch (_: Exception) { }
-                    }
-                }
-                poller.isDaemon = true
-                poller.start()
-                try {
-                    val payload = JSONObject().put("goal", goal)
-                        .put("force_complex", true).put("max_slices", 6)
-                    val body = httpPost("$server/eco/run", payload.toString(), 7_200_000)
-                    val task = JSONObject(body).optJSONObject("task")
-                    val summary = task?.optString("summary")?.trim().orEmpty()
-                    val status = task?.optString("status").orEmpty()
-                    finalText = when {
-                        summary.isNotBlank() -> summary
-                        status == "done" -> "المنظومة خلّصت من غير ملخص."
-                        else -> "المنظومة وقفت بحالة: $status — تقدر تكملها."
-                    }
-                } finally { poller.interrupt() }
-            } catch (_: Exception) {
-                finalText = "مش متصل دلوقتي. جرّب تاني بعد شوية."
-            }
-            runOnUiThread { bubble.text = sanitizeUiText(finalText) }
-            finishBusy(finalText)
+    private fun runEcosystem(goal: String): Boolean {
+        busy = true
+        agentState = "بينفّذ…"
+        var bubbleRef: TextView? = null
+        val bubbleLatch = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread {
+            bubbleRef = addBubble("assistant",
+                "بينفّذ… تخطيط وتنفيذ واختبار ومراجعة")
+            statusView.text = "بينفّذ…"
+            bubbleLatch.countDown()
         }
+        bubbleLatch.await()
+        val bubble = bubbleRef!!
+        var finalText = ""
+        var ok = true
+        try {
+            val startedAt = System.currentTimeMillis()
+            prefs.edit().putString(KEY_PENDING_TASK, JSONObject()
+                .put("kind", "eco").put("goal", goal.take(300))
+                .put("started_at", startedAt).toString()).apply()
+            val poller = Thread {
+                while (!Thread.currentThread().isInterrupted) {
+                    try {
+                        Thread.sleep(15_000)
+                        val status = JSONObject(httpGet("$server/eco/status", 10_000))
+                        val tasks = status.optJSONArray("eco_tasks")
+                        val last = if (tasks != null && tasks.length() > 0)
+                            tasks.getJSONObject(tasks.length() - 1) else null
+                        val progress = last?.optJSONObject("progress")?.toString() ?: ""
+                        val mins = (System.currentTimeMillis() - startedAt) / 60_000
+                        runOnUiThread {
+                            bubble.text = sanitizeUiText(
+                                "بينفّذ… عدّى $mins دقيقة" +
+                                if (progress.isNotBlank() && progress != "{}")
+                                    "\nالتقدم: $progress" else "")
+                        }
+                    } catch (_: InterruptedException) { return@Thread }
+                    catch (_: Exception) { }
+                }
+            }
+            poller.isDaemon = true
+            poller.start()
+            try {
+                val payload = JSONObject().put("goal", goal)
+                    .put("force_complex", true).put("max_slices", 6)
+                val body = httpPost("$server/eco/run", payload.toString(), 7_200_000)
+                val task = JSONObject(body).optJSONObject("task")
+                val summary = task?.optString("summary")?.trim().orEmpty()
+                val status = task?.optString("status").orEmpty()
+                finalText = when {
+                    summary.isNotBlank() -> summary
+                    status == "done" -> "المنظومة خلّصت من غير ملخص."
+                    else -> "المنظومة وقفت بحالة: $status — تقدر تكملها."
+                }
+                connected = true
+            } finally { poller.interrupt() }
+        } catch (e: IOException) {
+            ok = false
+            connected = false
+            finalText = "غير متصل دلوقتي. المشروع في الانتظار " +
+                "وهيبدأ أول ما الاتصال يرجع."
+        } catch (_: Exception) {
+            finalText = "حصلت مشكلة. جرّب تاني."
+        }
+        if (ok) prefs.edit().remove(KEY_PENDING_TASK).apply()
+        runOnUiThread { bubble.text = sanitizeUiText(finalText) }
+        finishBusy(if (ok) finalText else "")
+        return ok
     }
 
     /** ينزّل الـAPK بنفسه ويسلّمه لشاشة التثبيت لما يخلص.
@@ -2142,10 +2787,29 @@ class MainActivity : Activity() {
 
     // ---------- tiny HTTP helpers ----------
 
+    /** Authorization goes only to the configured bridge address.
+     *  Update checks and any other host never see the device token. */
+    private fun authorize(conn: HttpURLConnection, url: String) {
+        val base = server
+        if (base.isNotBlank() && url.startsWith(base)) {
+            deviceToken()?.let {
+                conn.setRequestProperty("Authorization", "Bearer $it")
+            }
+            // A manually saved connection token (older builds) still
+            // works as a fallback, and also only to this address.
+            val manual = accessToken()
+            if (manual.isNotEmpty())
+                conn.setRequestProperty("X-Peacock-Token", manual)
+        }
+    }
+
     /** Access token, when one has been entered. Sent as X-Peacock-Token;
      *  empty means no token header is sent. */
-    private fun accessToken(): String =
-        (prefs.getString(KEY_TOKEN, "") ?: "").trim()
+    private fun accessToken(): String {
+        val stored = (prefs.getString(KEY_TOKEN, "") ?: "").trim()
+        if (stored.isEmpty()) return ""
+        return decryptToken(stored) ?: stored  // legacy plain value
+    }
 
     private fun applyAuth(conn: HttpURLConnection) {
         val token = accessToken()
@@ -2159,28 +2823,27 @@ class MainActivity : Activity() {
             requestMethod = "POST"
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Authorization", "Bearer peacock-frontend")
-            applyAuth(this)
+            authorize(this, url)
         }
 
     private fun httpGet(url: String, timeoutMs: Int): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = timeoutMs
-            applyAuth(this)
+            authorize(this, url)
         }
         if (conn.responseCode !in 200..299)
-            throw RuntimeException("HTTP ${conn.responseCode}")
+            throw IOException("HTTP ${conn.responseCode}")
         return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
 
     /** GET that reports the status code instead of throwing on 4xx,
-     *  so optional endpoints (events/integrations) can 404 quietly. */
+     *  so optional endpoints (events/discover) can 404 quietly. */
     private fun httpGetWithCode(url: String, timeoutMs: Int): Pair<Int, String> {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = timeoutMs
-            applyAuth(this)
+            authorize(this, url)
         }
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -2190,13 +2853,120 @@ class MainActivity : Activity() {
     }
 
     private fun httpPost(url: String, json: String, readTimeoutMs: Int): String {
+        val (code, body) = httpPostWithCode(url, json, readTimeoutMs)
+        if (code !in 200..299) throw IOException("HTTP $code")
+        return body
+    }
+
+    private fun httpPostWithCode(url: String, json: String,
+                                 readTimeoutMs: Int): Pair<Int, String> {
         val conn = open(url, readTimeoutMs)
         conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        if (conn.responseCode !in 200..299)
-            throw RuntimeException("HTTP ${conn.responseCode}: $body")
-        return body
+        return code to body
+    }
+
+    /** Agent POST that accepts either the classic JSON reply or an
+     *  SSE stream on the same path. SSE deltas (delta/text/reply
+     *  chunks, OpenAI-style choices, and a final object carrying
+     *  steps/approval) render incrementally; tools and approval
+     *  cards keep working because it is still the agent endpoint. */
+    private fun httpPostAgent(url: String, json: String,
+                              onDelta: (String) -> Unit): JSONObject {
+        val conn = open(url, 1_800_000)
+        conn.setRequestProperty("Accept", "text/event-stream, application/json")
+        conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() } ?: ""
+            throw IOException("HTTP $code $err")
+        }
+        val type = conn.contentType.orEmpty().lowercase()
+        if (!type.contains("text/event-stream")) {
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            return JSONObject(body)
+        }
+        var finalObj = JSONObject()
+        val acc = StringBuilder()
+        conn.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            for (line in lines) {
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) continue
+                val data = trimmed.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") continue
+                val obj = try { JSONObject(data) } catch (_: Exception) {
+                    continue
+                }
+                val delta = obj.optString("delta")
+                    .ifBlank { obj.optString("text") }
+                    .ifBlank { parseSseDelta(line).orEmpty() }
+                if (delta.isNotBlank()) {
+                    acc.append(delta); onDelta(delta)
+                    agentState = "يفكر…"
+                }
+                if (obj.has("steps") || obj.has("approval") ||
+                    obj.optBoolean("done") || obj.has("reply")) {
+                    finalObj = obj
+                    if (obj.optJSONArray("steps")?.length()?.let { it > 0 } == true)
+                        agentState = "بينفّذ…"
+                }
+            }
+        }
+        if (finalObj.optString("reply").isBlank() && acc.isNotEmpty())
+            finalObj.put("reply", acc.toString())
+        return finalObj
+    }
+
+    /** Multipart upload streamed from the picked file (never fully
+     *  in memory) with percent progress when the size is known. */
+    private fun httpUpload(url: String, name: String, mime: String,
+                           input: java.io.InputStream, size: Long,
+                           onProgress: (Int) -> Unit): Pair<Int, String> {
+        val boundary = "peacock-" + System.currentTimeMillis()
+        val safeName = name.replace("\"", "").replace("\r", "")
+            .replace("\n", "")
+        val head = ("--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"file\"; " +
+            "filename=\"$safeName\"\r\n" +
+            "Content-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val tail = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 600_000
+            requestMethod = "POST"
+            doOutput = true
+            if (size >= 0)
+                setFixedLengthStreamingMode(head.size + size + tail.size)
+            else setChunkedStreamingMode(64 * 1024)
+            setRequestProperty("Content-Type",
+                "multipart/form-data; boundary=$boundary")
+            authorize(this, url)
+        }
+        conn.outputStream.use { out ->
+            out.write(head)
+            val buffer = ByteArray(64 * 1024)
+            var sent = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                sent += read
+                if (sent > 100L * 1024 * 1024)
+                    throw IOException("too large")
+                if (size > 0) onProgress((sent * 100 / size).toInt())
+            }
+            out.write(tail)
+            onProgress(100)
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?: ""
+        return code to body
     }
 
     companion object {
@@ -2212,20 +2982,90 @@ class MainActivity : Activity() {
         private const val KEY_EVENTS_SEEDED = "events_seeded"
         private const val KEY_EVENTS_CURSOR = "events_cursor"
         private const val KEY_DECIDED_APPROVALS = "decided_approvals"
+        private const val KEY_DEVICES = "saved_devices"
+        private const val KEY_ACTIVE_DEVICE = "active_device"
+        private const val KEY_TOKEN_PREFIX = "device_token_"
+        private const val KEY_PENDING_QUEUE = "pending_queue"
+        private const val KEY_PENDING_APPROVAL = "pending_approval"
+        private const val KEY_PENDING_TASK = "pending_task"
+        private const val KEY_PENDING_DECISION = "pending_decision"
+        private const val KEYSTORE_ALIAS = "peacock_device_token"
         private const val CHANNEL_EVENTS = "peacock_events"
-        const val DEFAULT_SERVER = "http://100.111.86.87:8080"
         private val BLACK = Color.rgb(5, 5, 5)
         private val DARK = Color.rgb(38, 38, 38)
         private val MUSTARD = Color.rgb(176, 132, 10)
         private val GOLD = Color.rgb(212, 160, 32)
         private val GOLD_LIGHT = Color.rgb(240, 200, 90)
 
+        /** Empty stays empty: no address is embedded in the app. */
         fun normalizeServer(raw: String): String {
             var s = raw.trim().trimEnd('/')
-            if (s.isEmpty()) return DEFAULT_SERVER
+            if (s.isEmpty()) return ""
             if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
             if (s.endsWith("/v1")) s = s.removeSuffix("/v1")
             return s
+        }
+
+        /** Address + port fields -> one base URL (blank if no host). */
+        fun joinAddress(hostRaw: String, portRaw: String): String {
+            var host = hostRaw.trim().trimEnd('/')
+            if (host.isEmpty()) return ""
+            if (!host.startsWith("http://") && !host.startsWith("https://"))
+                host = "http://$host"
+            val port = portRaw.trim().toIntOrNull()
+            val hasPort = Regex(":\\d+$").containsMatchIn(
+                host.removePrefix("http://").removePrefix("https://")
+                    .substringBefore('/'))
+            return if (port != null && port in 1..65535 && !hasPort)
+                "$host:$port" else host
+        }
+
+        /** Base URL -> (host field, port field) for the settings form.
+         *  The address itself is only ever shown back to its owner in
+         *  the field they typed it into, never in status text. */
+        fun splitAddress(base: String): Pair<String, String> {
+            if (base.isBlank()) return "" to ""
+            val noScheme = base.removePrefix("http://")
+                .removePrefix("https://").substringBefore('/')
+            val idx = noScheme.lastIndexOf(':')
+            return if (idx > 0 && noScheme.substring(idx + 1)
+                    .all { it.isDigit() })
+                noScheme.substring(0, idx) to noScheme.substring(idx + 1)
+            else noScheme to ""
+        }
+
+        /** Capped exponential backoff for reconnect: 5s..60s. */
+        fun backoffMs(attempt: Int): Long {
+            val shift = attempt.coerceIn(1, 5) - 1
+            return minOf(60_000L, 5_000L shl shift)
+        }
+
+        /** Any event stamp -> epoch-seconds string the bridge can
+         *  parse as float. Accepts epoch s/ms and ISO-8601. */
+        fun epochCursor(raw: String): String {
+            val t = raw.trim()
+            if (t.isEmpty()) return ""
+            t.toDoubleOrNull()?.let { v ->
+                val seconds = if (v > 10_000_000_000.0) v / 1000.0 else v
+                return seconds.toString()
+            }
+            return try {
+                (Instant.parse(t).toEpochMilli() / 1000.0).toString()
+            } catch (_: Exception) {
+                try {
+                    (OffsetDateTime.parse(t).toInstant()
+                        .toEpochMilli() / 1000.0).toString()
+                } catch (_: Exception) { "" }
+            }
+        }
+
+        /** Status words allowed in the UI, nothing internal. */
+        fun statusWord(connected: Boolean, busy: Boolean,
+                       running: Boolean): String = when {
+            !connected -> "غير متصل"
+            running -> "بينفّذ…"
+            busy -> "يفكر…"
+            else -> "جاهز"
         }
 
         /** Kept for the existing unit tests. */

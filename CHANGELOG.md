@@ -18,6 +18,9 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ### Android
 
+- Removed the embedded bridge address and token from the phone app: connection is now configured in settings (address and port), probed through discovery, and paired with a temporary code; the device token is stored encrypted with the Android Keystore, saved devices can be switched or deleted, and messages queue offline and send in order after reconnect with backoff.
+- Added real attachment upload with progress and authenticated downloads, async chat jobs that survive the app being killed and resume on relaunch, with honest elapsed progress while polling (the bridge also offers an SSE progress stream on the agent path), persisted pending approval and task state, and an epoch-seconds event cursor so notifications are not lost between polls.
+
 - Added a same-WiFi path for a remote computer: when the relay cannot be reached, the phone finds the computer on the local network and sends the turn to it directly, with a token.
 - Added a status line for a remote computer's tool runtime: while a tool runs, the card's title says what the model is doing (choosing a tool, writing the arguments, rewriting them), and a turn with no tool shows one line that updates in place.
 ### iOS

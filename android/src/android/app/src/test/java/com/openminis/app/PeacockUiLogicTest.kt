@@ -83,16 +83,64 @@ class PeacockUiLogicTest {
     @Test fun sanitizeStripsEveryInternalWordForm() {
         for (raw in listOf(
                 "شغال على اللابتوب", "من اللاب", "لاب", "على السيرفرات",
-                "the laptop and the Server", "backend at 100.111.86.87:8080",
+                "the laptop and the Server", "backend at 10.0.0.5:8080",
                 "خوادم Peacock")) {
             val out = MainActivity.sanitizeUiText(raw)
             assertFalse(raw, out.contains("لاب"))
             assertFalse(raw, out.contains("سيرفر"))
             assertFalse(raw, out.lowercase().contains("laptop"))
             assertFalse(raw, out.lowercase().contains("server"))
-            assertFalse(raw, out.contains("100.111"))
+            assertFalse(raw, out.contains("10.0.0.5"))
         }
         // A word merely containing the letters is left alone.
         assertEquals("قلاب", MainActivity.sanitizeUiText("قلاب"))
+    }
+
+    @Test fun noEmbeddedAddressAndEditableConnection() {
+        // Empty stays empty: nothing is baked into the app.
+        assertEquals("", MainActivity.normalizeServer(""))
+        assertEquals("", MainActivity.normalizeServer("  "))
+        assertEquals("http://192.168.1.5:8080",
+            MainActivity.joinAddress("192.168.1.5", "8080"))
+        assertEquals("http://host.local:9000",
+            MainActivity.joinAddress("host.local:9000", "8080"))
+        assertEquals("", MainActivity.joinAddress("", "8080"))
+        assertEquals("192.168.1.5" to "8080",
+            MainActivity.splitAddress("http://192.168.1.5:8080"))
+        assertEquals("" to "", MainActivity.splitAddress(""))
+    }
+
+    @Test fun reconnectBackoffIsCapped() {
+        assertEquals(5_000L, MainActivity.backoffMs(1))
+        assertEquals(10_000L, MainActivity.backoffMs(2))
+        assertEquals(60_000L, MainActivity.backoffMs(20))
+        assertTrue(MainActivity.backoffMs(3) > MainActivity.backoffMs(2))
+    }
+
+    @Test fun eventCursorIsEpochSeconds() {
+        // ISO stamps become epoch seconds the bridge can float-parse.
+        assertEquals("1767225600.0",
+            MainActivity.epochCursor("2026-01-01T00:00:00Z"))
+        assertEquals("1767225600.0",
+            MainActivity.epochCursor("1767225600"))
+        assertEquals("1767225600.0",
+            MainActivity.epochCursor("1767225600000"))
+        assertEquals("", MainActivity.epochCursor(""))
+        assertEquals("", MainActivity.epochCursor("not-a-date"))
+    }
+
+    @Test fun statusWordsAreOnlyTheAllowedOnes() {
+        assertEquals("غير متصل", MainActivity.statusWord(false, false, false))
+        assertEquals("بينفّذ…", MainActivity.statusWord(true, true, true))
+        assertEquals("يفكر…", MainActivity.statusWord(true, true, false))
+        assertEquals("جاهز", MainActivity.statusWord(true, false, false))
+    }
+
+    @Test fun sseDeltaParsesAgentStreamChunks() {
+        assertEquals("أهلا",
+            MainActivity.parseSseDelta(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"أهلا\"}}]}"))
+        assertNull(MainActivity.parseSseDelta("data: [DONE]"))
+        assertNull(MainActivity.parseSseDelta(": keepalive"))
     }
 }

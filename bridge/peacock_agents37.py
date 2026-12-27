@@ -502,7 +502,7 @@ def _handler(kind, ctx):
         return {"schedule": str(ctx.tool("schedule_list", {}))[:3000]}
     if kind == "facebook":
         draft = (f"من شركة بيكوك ايه اي: {text}\n"
-                 "للتواصل واتساب: 01226660053") if text else ""
+                 "للتواصل واتساب الشركة") if text else ""
         return {"post_draft": draft, "note": "مسودة بس؛ النشر بموافقة صاحب الصفحة"}
     if kind == "messaging":
         return {"draft": str(ctx.tool("integration_draft", {
@@ -515,7 +515,7 @@ def _handler(kind, ctx):
         return {"source": text, "glossary_translation": " ".join(mapped),
                 "note": "مصطلحات حتمية؛ النصوص الطويلة تترجم بالنموذج (use_model)"}
     if kind == "marketing":
-        return {"post_draft": f"شركة بيكوك ايه اي — {text}\nبوتات واتساب وتيليجرام وتطبيقات ومواقع. واتساب: 01226660053",
+        return {"post_draft": f"شركة بيكوك ايه اي — {text}\nبوتات واتساب وتيليجرام وتطبيقات ومواقع. واتساب الشركة",
                 "rule": "بلا أسعار أو نتائج مخترعة"}
     if kind == "jobs":
         return {"search": str(ctx.tool("web_search", {"query": text or "remote AI engineer jobs EMEA"}))[:4000],
@@ -741,14 +741,19 @@ class Coordinator:
             "agent": agent_id,
             "title": _redact(str(payload.get("title") or payload.get("input") or agent_id))[:200],
             "input": _redact(str(payload.get("input") or ""))[:8000],
-            "args": _redact(payload.get("args")) if isinstance(payload.get("args"), dict) else {},
+            "args": {k: v for k, v in
+                     (_redact(payload.get("args")) or {}).items()
+                     if k not in ("approved", "explicit_approved", "source")}
+                    if isinstance(payload.get("args"), dict) else {},
             "project_id": str(payload.get("project_id") or "default")[:80],
             "priority": max(-5, min(10, int(payload.get("priority") or 0))),
             "depends_on": [str(x) for x in (payload.get("depends_on") or [])],
             "write_paths": [str(x) for x in (payload.get("write_paths") or [])],
             "use_model": bool(payload.get("use_model")),
-            "approved": bool(payload.get("approved")),
-            "explicit_approved": bool(payload.get("explicit_approved")),
+            # A client can never pre-approve its own task: approval is
+            # only ever set by approve() on a blocked_approval task.
+            "approved": False,
+            "explicit_approved": False,
             "status": "queued",
             "created_at": time.time(), "updated_at": time.time(),
             "started_at": None, "finished_at": None,
