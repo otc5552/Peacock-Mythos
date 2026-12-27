@@ -4374,6 +4374,8 @@ _TOOL_DOCS = {
     "memory_update": 'memory_update {"id":"...","text":"..."} - use when he corrects something saved. Example: {"id":"5b51e328","text":"أنا في الجيزة"}.',
     "memory_delete": 'memory_delete {"id":"..."} - use when he asks to forget something. Example: {"id":"5b51e328"}.',
     "browser_open": 'browser_open {"url":"https://..."} - use when he says open this link in the browser. Example: {"url":"https://example.com"}.',
+    "search_files": 'search_files {"query":"تقرير"} - find a file on his laptop by part of its name. Use before read_document when he does not give the exact name.',
+    "opencode_task": 'opencode_task {"task":"<what he asked for>"} - hand programming work (code, a script, a fix, a feature) to OpenCode on his laptop. Do not write code yourself and do not claim it was done: report what OpenCode returned.', 
     "accounts_status": "accounts_status {} - use when he asks which accounts or sites are reachable. Example: {}.",
     "integrations_status": "integrations_status {} - use when he asks what integrations are connected. Example: {}.",
     "integration_read": 'integration_read {"integration":"gmail|calendar|drive|github","action":"list_messages|list_events|list_files|account|my_repos|repo","args":{}} - use to READ from a connected service. Example: {"integration":"github","action":"repo","args":{"owner":"otc5552","repo":"laptop-bridge"}}.',
@@ -4443,6 +4445,7 @@ _INTENT_TOOLS = {
         "agents37_status",
     ],
     "phone": ["phone_do", "notify", "computer", "laptop_shell"],
+    "code": ["opencode_task", "laptop_shell", "read_file", "write_file"],
     "apk": ["android_reverse", "read_file", "laptop_shell", "install_program"],
     "general": [
         "create_document",
