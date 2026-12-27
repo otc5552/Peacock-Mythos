@@ -8,6 +8,7 @@ lost on the way.
 
 import importlib.util
 import pathlib
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -183,3 +184,35 @@ def test_no_opencode_on_the_laptop_is_said_in_arabic():
     said = m._error_reply("opencode not installed")
     assert "OpenCode" in said
     assert "not installed" not in said
+
+
+def test_an_approval_is_for_one_action_once():
+    m = load()
+    args = {"command": "echo hello"}
+    m._record_approval("laptop_shell", args)
+    assert m._consume_approval("laptop_shell", args) is True
+    # Single use: the same record cannot open a second run.
+    assert m._consume_approval("laptop_shell", args) is False
+
+
+def test_an_approval_for_one_command_does_not_cover_another():
+    m = load()
+    m._record_approval("laptop_shell", {"command": "echo a"})
+    assert m._consume_approval("laptop_shell", {"command": "rm -rf /"}) is False
+
+
+def test_an_old_approval_expires():
+    m = load()
+    args = {"command": "echo hello"}
+    m._record_approval("laptop_shell", args)
+    key = m._approval_key("laptop_shell", args)
+    with m._APPROVALS_LOCK:
+        m._APPROVALS[key] = time.time() - (m._APPROVAL_TTL + 5)
+    assert m._consume_approval("laptop_shell", args) is False
+
+
+def test_a_payload_flag_cannot_authorise_a_shell_delete():
+    m = load()
+    code, out = m.eco_tool({"command": "Remove-Item C:\\temp\\x", "approved": True,
+                            "explicit_approved": True})
+    assert code == 403

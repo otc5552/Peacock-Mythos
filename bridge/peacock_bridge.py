@@ -2133,13 +2133,16 @@ def eco_tool(payload):
     cmd = str(payload.get("command") or "").strip()
     if not cmd:
         return 400, {"error": "command is required"}
-    explicit = bool(
-        payload.get("explicit_approved") or str(payload.get("confirm_level") or "").upper() == "D"
-    )
+    # Same rule as the phone's path: a developer shell endpoint that trusts a payload
+    # flag is the worst version of the hole. Approval comes from the record a card tap
+    # wrote, keyed to this exact command, single use.
+    human = _consume_approval("laptop_shell", {"command": cmd})
+    approved = human
+    explicit = human
     gate = permission_check(
         "laptop_shell",
         {"command": cmd},
-        approved=bool(payload.get("approved")),
+        approved=approved,
         explicit_approved=explicit,
         source="eco-tool",
     )
@@ -2158,15 +2161,14 @@ def eco_tool(payload):
             "error": f"action needs user approval first (level {gate['level']})",
         }
     denied = hard_deny("laptop_shell", {"command": cmd}, source="eco-tool",
-                       approved=bool(payload.get("approved")),
+                       approved=approved,
                        explicit_approved=explicit)
     if denied:
         audit(f"ECO-TOOL HARD-DENY: {denied}")
         return 403, {"error": "refused - " + denied}
     audit(
         f"ECO-TOOL run level={gate['level']} "
-        f"approved={bool(payload.get('approved'))} "
-        f"explicit={explicit}: {cmd!r}"
+        f"approved={approved} explicit={explicit}: {cmd!r}"
     )
     if sys.platform.startswith("win"):
         argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd]
