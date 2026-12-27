@@ -163,3 +163,23 @@ def test_a_page_answer_is_the_paragraph_not_the_menu():
     said = m._page_summary(html_page, "Sign in Menu Navigation")
     assert "أكبر محافظات مصر مساحة" in said
     assert "Sign in" not in said
+
+
+def test_a_programming_request_goes_to_opencode_not_the_model():
+    m = load()
+    tool, args, _ = m._agent_preroute("برمج لي سكريبت بايثون يرتب ملفات الداونلود")
+    assert tool == "opencode_task"
+    assert "سكريبت" in args["task"]
+
+
+def test_a_word_document_is_not_a_programming_task():
+    m = load()
+    tool, _, _ = m._agent_preroute("اعمل لي ملف وورد فيه ملخص")
+    assert tool != "opencode_task"
+
+
+def test_no_opencode_on_the_laptop_is_said_in_arabic():
+    m = load()
+    said = m._error_reply("opencode not installed")
+    assert "OpenCode" in said
+    assert "not installed" not in said

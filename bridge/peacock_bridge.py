@@ -24,7 +24,7 @@ key from the GemmaAutostart key file at request time (never logged).
 Stdlib only. Env overrides: PEACOCK_BRIDGE_PORT, MYTHOS_URL, MYTHOS_API_KEY.
 """
 
-import base64, hmac, html, ipaddress, json, math, os, re, ssl, subprocess, sys, threading, time, urllib.request, urllib.error, urllib.parse, uuid
+import base64, hmac, html, ipaddress, json, math, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.request, urllib.error, urllib.parse, uuid
 
 _b64encode = base64.b64encode  # module-level: some functions import base64 locally
 from collections import Counter
@@ -4186,6 +4186,7 @@ KNOWN_TOOLS = {
     "memory_update",
     "memory_delete",
     "browser_open",
+    "opencode_task",
     "accounts_status",
     "integrations_status",
     "integration_read",
@@ -5395,6 +5396,16 @@ def _agent_preroute(text):
             {"goal": t, "title": t[:60]},
             "بدء مشروع: سبيكة صفحة واحدة الأول، وبعدها شرائح بكود واختبار",
         )
+    # Programming is OpenCode's job on the laptop, not the model's: he said laptop
+    # work goes through OpenCode, and the phone only shows what came back.
+    if re.search(
+        r"برمج|برمجة|كود|سكريبت|script|codebase|صلّح\s+(?:الكود|المشروع|الباج)|"
+        r"اصلح\s+(?:الكود|المشروع)|bug|دالة|function|ريفاكتور|refactor|"
+        r"عدّل\s+(?:المشروع|الكود|الملف البرمجي)|ضيف\s+(?:ميزة|فيتشر)|feature",
+        t,
+        re.I,
+    ) and not re.search(r"ملف\s+(?:وورد|إكسل|اكسل|بوربوينت)|docx|xlsx|pptx", t, re.I):
+        return ("opencode_task", {"task": t}, "تسليم الشغل لـ OpenCode على اللاب")
     # A reminder is a scheduled notify, not a document. "اعمل تذكير" matches the
     # document rule below, and creating a file instead of a task is the exact
     # bug the parity check for capability 6 would find on his machine.
@@ -6141,6 +6152,12 @@ def _error_reply(raw):
         return said + ". قولي الاسم بالظبط، أو أقولك اللي موجود في المجلد."
     if "not a folder" in text.lower():
         return "المسار ده مش مجلد على جهازك."
+    if "opencode not installed" in text.lower():
+        return "OpenCode مش متسطّب على جهازك، فمش هقدر أسلمه الشغل ده."
+    if "opencode timed out" in text.lower():
+        return "OpenCode اشتغل أكتر من ربع ساعة من غير ما يخلص، فوقفته. قسّم الطلب لأجزاء أصغر."
+    if "opencode failed" in text.lower():
+        return "OpenCode اشتغل ورجع بخطأ، فالشغل ما خلصش. جرّب تاني أو قسّم الطلب."
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, TypeError):
@@ -6205,6 +6222,40 @@ def _document_reply(tool, result):
     return said
 
 
+def _opencode_task(args):
+    """Hand one request to OpenCode on the laptop and bring back what it did.
+
+    The phone shows the result; the work happens on the machine. Nothing is invented:
+    if OpenCode is not installed, or it fails, the reply says so in Arabic.
+    """
+    task = str(args.get("task") or "").strip()
+    if not task:
+        return "error: task required"
+    exe = shutil.which("opencode")
+    if not exe:
+        return "error: opencode not installed"
+    cwd = str(args.get("cwd") or HOME)
+    if not Path(cwd).is_dir():
+        cwd = str(HOME)
+    try:
+        proc = subprocess.run(
+            [exe, "run", task],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=900,
+        )
+    except subprocess.TimeoutExpired:
+        return "error: opencode timed out"
+    except OSError as e:
+        return f"error: opencode failed: {e}"
+    out = (proc.stdout or "").strip()
+    err = (proc.stderr or "").strip()
+    if proc.returncode != 0 and not out:
+        return "error: opencode failed: " + (err or "no output")[:400]
+    return out[:8000] or "error: opencode finished with no output"
+
+
 def _search_files_tool(query, root=None):
     """Files whose name contains [query], under his home or a folder he named.
 
@@ -6249,6 +6300,12 @@ def _format_tool_reply_inner(tool, args, result):
         return _document_reply(tool, result)
     if tool in ("web_search", "deep_search", "fetch_url", "browser_open"):
         return _search_reply(tool, result)
+    if tool == "opencode_task":
+        said = "سلّمت الشغل لـ OpenCode على جهازك."
+        body = " ".join(result.split())
+        if body:
+            said += "\nاللي عمله: " + _first_sentences(body, 3)
+        return said
     if tool == "search_files":
         q = str(args.get("query") or "").strip()
         if result.strip() == "NO_MATCH":
@@ -6629,6 +6686,7 @@ _TOOL_LEVELS = {
     "memory_save": "B",
     "create_document": "B",
     "browser_open": "B",
+    "opencode_task": "C",
     "read_document": "A",
     "edit_document": "C",
     "integration_draft": "B",
@@ -7846,6 +7904,8 @@ def _agent_run_tool(
             return f"exit_code={p.returncode}\nstdout:\n{p.stdout[-6000:]}\nstderr:\n{p.stderr[-2000:]}"
         except subprocess.TimeoutExpired:
             return "error: timeout after 180s"
+    if tool == "opencode_task":
+        return _opencode_task(args)
     if tool == "search_files":
         return _search_files_tool(str(args.get("query") or ""), args.get("root"))
     if tool == "list_dir":
