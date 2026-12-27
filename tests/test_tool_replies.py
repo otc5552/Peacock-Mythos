@@ -96,3 +96,28 @@ def test_a_search_answer_is_arabic_and_has_no_guard_or_wrapper():
     assert "UNTRUSTED_WEB_CONTENT" not in said
     assert "https://" not in said
     assert "المصدر" in said
+
+
+def test_a_mail_request_with_no_gmail_says_it_was_not_sent():
+    m = load()
+    said = m.deterministic_chat_reply("ابعت إيميل لسارة أقولها إن الميتنج اتأجل لبكرة")
+    assert said is not None
+    assert "مافيش إيميل اتبعت" in said["reply"]
+    assert said["steps"] == []
+    assert "{" not in said["reply"] and "setup_required" not in said["reply"]
+
+
+def test_a_greeting_with_a_follow_up_is_still_a_greeting():
+    m = load()
+    for text in ("صباح الخير، عامل ايه؟", "ازيك عامل ايه", "أهلاً"):
+        said = m.deterministic_chat_reply(text)
+        assert said is not None, text
+        assert said["steps"] == []
+
+
+def test_a_laptop_model_failure_is_a_sentence_not_a_traceback():
+    m = load()
+    said = m._laptop_down_reply(OSError("[Errno 111] Connection refused"))
+    assert "Connection refused" not in said
+    assert "Errno" not in said
+    assert "اللاب" in said

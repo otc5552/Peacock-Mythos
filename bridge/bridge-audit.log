@@ -531,3 +531,49 @@
 2026-12-28 01:21:55 APP-SETTING 1.3
 2026-12-28 01:21:55 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
 2026-12-28 01:21:55 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 01:22:07 bridge starting on :18099
+2026-12-28 01:22:07 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:22:07 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:22:07 BG workers started n=2
+2026-12-28 01:22:07 COGNITIVE recover task=- recovered=0
+2026-12-28 01:22:08 AGENT-CHAT-ERROR <urlopen error [Errno 111] Connection refused> | ma(messages, 900, "agent-chat") ~   File "/tmp/pm2/bridge/peacock_bridge.py", line 1011, in call_gemma ~     with urllib.request.urlopen(req, timeout=1800) as r: ~   File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen ~     return opener.open(url, data, timeout) ~   File "/usr/lib/python3.10/urllib/request.py", line 519, in open ~     response = self._open(req, data) ~   File "/usr/lib/python3.10/urllib/request.py", line 536, in _open ~     result = self._call_chain(self.handle_open, protocol, protocol + ~   File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain ~     result = func(*args) ~   File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open ~     return self.do_open(http.client.HTTPConnection, req) ~   File "/usr/lib/python3.10/urllib/request.py", line 1351, in do_open ~     raise URLError(err) ~ urllib.error.URLError: <urlopen error [Errno 111] Connection refused> ~ 
+2026-12-28 01:22:08 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: md'
+2026-12-28 01:22:08 AGENT-TOOL create_document: "{'filename': '', 'format': 'md', 'title': 'خطة الأسبوع', 'content': 'خطة الأسبوع\\n\\nالمقدمة\\nهذا المستند عن خطة الأسبوع: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـخطة الأسبوع وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة عملية وتوصيات قابلة للت"
+2026-12-28 01:22:08 EVENT safe_write severity=info title='اتعمل ملف: peacock-md-20261228-012208.md'
+2026-12-28 01:22:08 PERMISSION source=agent-preroute tool=scheduler_create level=B decision=allow_notify approved=False explicit=False summary='scheduler_create'
+2026-12-28 01:22:08 AGENT-TOOL scheduler_create: "{'tool': 'notify', 'args': {'kind': 'reminder', 'title': 'فكرني بكرة الساعة 9 أروح للدكتور', 'detail': 'تذكير من بيكوك'}, 'delay_seconds': 120, 'name': 'فكرني بكرة الساعة 9 أروح للدكتور'}"
+2026-12-28 01:22:08 SCHEDULER created sched-d337c2db01 tool=notify level=B next_run=1798413848 interval=None
+2026-12-28 01:22:08 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:22:08 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:22:08 AGENT-CHAT-ERROR <urlopen error [Errno 111] Connection refused> | ma(messages, 900, "agent-chat") ~   File "/tmp/pm2/bridge/peacock_bridge.py", line 1011, in call_gemma ~     with urllib.request.urlopen(req, timeout=1800) as r: ~   File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen ~     return opener.open(url, data, timeout) ~   File "/usr/lib/python3.10/urllib/request.py", line 519, in open ~     response = self._open(req, data) ~   File "/usr/lib/python3.10/urllib/request.py", line 536, in _open ~     result = self._call_chain(self.handle_open, protocol, protocol + ~   File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain ~     result = func(*args) ~   File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open ~     return self.do_open(http.client.HTTPConnection, req) ~   File "/usr/lib/python3.10/urllib/request.py", line 1351, in do_open ~     raise URLError(err) ~ urllib.error.URLError: <urlopen error [Errno 111] Connection refused> ~ 
+2026-12-28 01:22:32 bridge starting on :18099
+2026-12-28 01:22:32 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:22:32 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:22:32 BG workers started n=2
+2026-12-28 01:22:32 COGNITIVE recover task=- recovered=0
+2026-12-28 01:22:32 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: md'
+2026-12-28 01:22:32 AGENT-TOOL create_document: "{'filename': '', 'format': 'md', 'title': 'خطة الأسبوع', 'content': 'خطة الأسبوع\\n\\nالمقدمة\\nهذا المستند عن خطة الأسبوع: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـخطة الأسبوع وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة عملية وتوصيات قابلة للت"
+2026-12-28 01:22:32 EVENT safe_write severity=info title='اتعمل ملف: peacock-md-20261228-012232.md'
+2026-12-28 01:22:32 PERMISSION source=agent-preroute tool=scheduler_create level=B decision=allow_notify approved=False explicit=False summary='scheduler_create'
+2026-12-28 01:22:32 AGENT-TOOL scheduler_create: "{'tool': 'notify', 'args': {'kind': 'reminder', 'title': 'فكرني بكرة الساعة 9 أروح للدكتور', 'detail': 'تذكير من بيكوك'}, 'delay_seconds': 120, 'name': 'فكرني بكرة الساعة 9 أروح للدكتور'}"
+2026-12-28 01:22:32 SCHEDULER created sched-70c74faa0b tool=notify level=B next_run=1798413873 interval=None
+2026-12-28 01:22:32 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:22:32 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:22:39 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 01:22:39 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 01:22:39 APP-SETTING 1.3
+2026-12-28 01:22:39 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 01:22:39 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 01:22:40 bridge starting on :18099
+2026-12-28 01:22:40 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:22:40 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:22:40 BG workers started n=2
+2026-12-28 01:22:40 COGNITIVE recover task=- recovered=0
+2026-12-28 01:22:41 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: md'
+2026-12-28 01:22:41 AGENT-TOOL create_document: "{'filename': '', 'format': 'md', 'title': 'خطة الأسبوع', 'content': 'خطة الأسبوع\\n\\nالمقدمة\\nهذا المستند عن خطة الأسبوع: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـخطة الأسبوع وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة عملية وتوصيات قابلة للت"
+2026-12-28 01:22:41 EVENT safe_write severity=info title='اتعمل ملف: peacock-md-20261228-012241.md'
+2026-12-28 01:22:41 PERMISSION source=agent-preroute tool=scheduler_create level=B decision=allow_notify approved=False explicit=False summary='scheduler_create'
+2026-12-28 01:22:41 AGENT-TOOL scheduler_create: "{'tool': 'notify', 'args': {'kind': 'reminder', 'title': 'فكرني بكرة الساعة 9 أروح للدكتور', 'detail': 'تذكير من بيكوك'}, 'delay_seconds': 120, 'name': 'فكرني بكرة الساعة 9 أروح للدكتور'}"
+2026-12-28 01:22:41 SCHEDULER created sched-784a4ee214 tool=notify level=B next_run=1798413881 interval=None
+2026-12-28 01:22:41 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:22:41 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"

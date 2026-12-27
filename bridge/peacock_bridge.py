@@ -3991,11 +3991,13 @@ def deterministic_chat_reply(text):
     # A greeting costs nothing: answering it through the model costs a full
     # prefill plus generation (measured 68-165s on his laptop) for a line that
     # is the same every time.
-    if len(t.split()) <= 4 and re.fullmatch(
+    if len(t.split()) <= 6 and re.fullmatch(
         r"\s*(?:مرحبا|مرحباً|أهلا|أهلاً|اهلا|هاي|هلا|هالو|السلام عليكم|ازيك|إزيك|"
         r"اخبارك|أخبارك|"
         r"صباح الخير|صباح النور|مساء الخير|مساء النور|hi|hello|hey|yo)"
-        r"[\s!.,،؟?]*",
+        r"[\s!.,،؟?]*"
+        r"(?:(?:يا\s+\S+|عامل(?:ة)?\s*(?:ايه|إيه)|اخبارك|أخبارك|"
+        r"شغال\s*(?:ايه|إيه)|ازيك|إزيك)[\s!.,،؟?]*)*",
         t,
         re.I,
     ):
@@ -4004,6 +4006,23 @@ def deterministic_chat_reply(text):
             "ملف، بحث، أمر على اللاب، أو افتكر معلومة.",
             "steps": [],
         }
+    # Mail he asked to send, with no Gmail linked: the honest answer is that it was
+    # not sent. Without this branch the sentence went to the model, which had no tool
+    # and answered with a proxy traceback - the machine block, in his chat.
+    if re.search(r"ابعت|بعت|ارسل|أرسل|send|رد\s+على", t, re.I) and re.search(
+        r"ايميل|إيميل|ايميلو|جيميل|ميل|email|gmail", t, re.I
+    ):
+        try:
+            st = integration_status("gmail") or {}
+        except Exception:
+            st = {}
+        if st.get("status") != "ready":
+            return {
+                "reply": "الجيميل مش متوصل على اللاب لسه، فمافيش إيميل اتبعت. "
+                "وصّله من صفحة التكاملات في التطبيق، وبعدها اطلب تاني وأنا "
+                "أجهّز الرسالة وتوافق عليها قبل ما تخرج.",
+                "steps": [],
+            }
     # Settings of the app itself, in his own words. Answered here so the change is
     # immediate and never depends on the model picking the right tool: the reply carries
     # the tool step, and the app applies it and re-renders.
@@ -6019,6 +6038,26 @@ def _first_hit(text):
     return title, link, snippet
 
 
+def _dedupe_repeats(text):
+    """Drop a phrase repeated immediately after itself.
+
+    The document preview opens with the title, and the body template repeats it, so the
+    line he read started "خطة الأسبوع خطة الأسبوع ...". A reader stumbles there.
+    """
+    words = str(text or "").split()
+    out = []
+    i = 0
+    while i < len(words):
+        for n in range(min(12, (len(words) - i) // 2), 1, -1):
+            if words[i - n : i] == words[i : i + n]:
+                i += n
+                break
+        else:
+            out.append(words[i])
+            i += 1
+    return " ".join(out)
+
+
 def _first_sentences(text, count):
     """The first [count] sentences of text, so a snippet reads as an answer."""
     parts = re.split(r"(?<=[.!؟?])\s+", " ".join(text.split()))
@@ -6077,7 +6116,7 @@ def _document_reply(tool, result):
     preview = ""
     match = re.search(r"preview:\s*(.*)", text, re.S)
     if match:
-        preview = " ".join(match.group(1).split())[:200]
+        preview = _dedupe_repeats(" ".join(match.group(1).split()))[:200]
     if not name:
         return text[:800]
     if tool == "create_document":
@@ -8203,7 +8242,11 @@ def chat_job_start(payload):
                 + " | "
                 + _tb.format_exc()[-900:].replace("\n", " ~ ")
             )
-            code, out = 502, {"status": "error", "reply": f"خطأ في وكيل اللاب: {e}", "steps": []}
+            code, out = 502, {
+                "status": "error",
+                "reply": _laptop_down_reply(e),
+                "steps": [],
+            }
         body = out if isinstance(out, dict) else {"reply": str(out)}
         with _CHAT_JOBS_LOCK:
             rec.update(
@@ -8237,6 +8280,20 @@ _ASKING_RE = re.compile(
     r"do you want me to|would you like me to)",
     re.I,
 )
+
+def _laptop_down_reply(exc):
+    """What he reads when the laptop's model did not answer.
+
+    The traceback is for the log and the audit view; in chat it is a machine block,
+    and "Connection refused" is not a sentence anyone can act on.
+    """
+    print(f"[agent-chat] laptop model failed: {exc!r}", file=sys.stderr, flush=True)
+    return (
+        "اللاب مش رادّ على الطلب ده دلوقتي، فمافيش حاجة اتنفذت. "
+        "التطبيق وصل للجسر لكن الوكيل اللي جوّاه ماردّش. جرّب تاني، "
+        "ولو اتكرر افتح صفحة الحالة في التطبيق."
+    )
+
 
 def agent_chat(payload):
     if agents_stopped():
@@ -15044,7 +15101,11 @@ class H(BaseHTTPRequestHandler):
             # traceback in the audit log so the cause is one grep away.
             import traceback as _tb
             audit("AGENT-CHAT-ERROR " + str(e)[:200] + " | " + _tb.format_exc()[-900:].replace("\n", " ~ "))
-            code, out = 502, {"status": "error", "reply": f"خطأ في وكيل اللاب: {e}", "steps": []}
+            code, out = 502, {
+                "status": "error",
+                "reply": _laptop_down_reply(e),
+                "steps": [],
+            }
         self._send(code, out)
 
     def _agent_sse(self, payload):
