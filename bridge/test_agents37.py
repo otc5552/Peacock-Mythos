@@ -185,3 +185,62 @@ class CoordinatorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WiringTest(unittest.TestCase):
+    """Model<->agents wiring: ids, atomic plans, dependency evidence."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def test_normalize_agent_id(self):
+        self.assertEqual(a37.normalize_agent_id("github"), "github")
+        self.assertEqual(a37.normalize_agent_id("مسؤول جيت هب"), "github")
+        self.assertEqual(a37.normalize_agent_id("app-builder"), "app_builder")
+        self.assertEqual(a37.normalize_agent_id("files"), "file_inspector")
+        self.assertEqual(a37.normalize_agent_id("Data Analyst"), "data_analyst")
+        self.assertEqual(a37.normalize_agent_id("nope-agent"), "")
+
+    def test_unknown_agent_error_guides_retry(self):
+        coord, _ = make_coord(self.tmp)
+        code, out = coord.submit({"agent": "githb", "input": "x"})
+        self.assertEqual(code, 400)
+        self.assertIn("github", out["did_you_mean"])
+        self.assertIn("retry", out["hint"])
+
+    def test_plan_is_atomic_on_bad_step(self):
+        coord, _ = make_coord(self.tmp)
+        code, out = coord.submit_plan({"steps": [
+            {"ref": "a", "agent": "github", "input": "x"},
+            {"ref": "b", "agent": "nope", "depends_on": ["a"]}]},
+            run_now=True)
+        self.assertEqual(code, 400)
+        self.assertEqual(coord.list_tasks(), [])
+
+    def test_plan_rejects_unknown_dependency_ref(self):
+        coord, _ = make_coord(self.tmp)
+        code, _ = coord.submit_plan({"steps": [
+            {"ref": "a", "agent": "summarizer", "depends_on": ["zzz"]}]})
+        self.assertEqual(code, 400)
+        self.assertEqual(coord.list_tasks(), [])
+
+    def test_dependent_step_receives_evidence(self):
+        coord, _ = make_coord(
+            self.tmp,
+            tool_out=lambda name, args: "repo-count-30 evidence")
+        code, out = coord.submit_plan({"steps": [
+            {"ref": "a", "agent": "github", "input": "مستودعاتي"},
+            {"ref": "b", "agent": "summarizer", "input": "",
+             "depends_on": ["a"]}]}, run_now=True)
+        self.assertEqual(code, 201)
+        self.assertEqual(out["status"], "done")
+        summary = out["tasks"][1]
+        self.assertEqual(summary["status"], "done")
+        self.assertIn("github", summary["result"]["based_on"])
+        self.assertIn("repo-count-30", summary["result"]["summary"])
+
+    def test_compact_task_is_model_sized(self):
+        c = a37.compact_task({"id": "x", "agent": "github",
+                              "status": "done", "result": {"a": 1},
+                              "args": {"big": "y" * 5000}})
+        self.assertEqual(set(c), {"id", "agent", "status", "result"})

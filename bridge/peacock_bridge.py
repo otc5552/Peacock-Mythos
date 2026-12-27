@@ -4311,9 +4311,9 @@ _TOOL_DOCS = {
     "proactive_digest": "proactive_digest {} - use when he asks what needs his attention today. Example: {}.",
     "bg_task_create": 'bg_task_create {"kind":"deep_search|tool|eco|digest","title":"...","payload":{...}} - use when he wants a long job queued in the background. Example: {"kind":"deep_search","title":"ملخص أخبار","payload":{"query":"أخبار التكنولوجيا"}}.',
     "specialists_status": "specialists_status {} - use when he asks about the specialist agents or the queue. Example: {}.",
-    "agents37_status": "agents37_status {} - the 37 specialist agents (gmail, github, internet, files, review, debug, app builder, tester, drive, calendar, word/excel/powerpoint/pdf, android, desktop, frontend, backend, database, devops, security, memory, scheduler, facebook, messaging, translator, marketing, jobs, finance, support, researcher, planner, architect, data, rag, summarizer, executor) and their queue. Example: {}.",
-    "agents37_run": 'agents37_run {"agent":"gmail|github|internet|file_inspector|reviewer|debugger|app_builder|tester|...","input":"...","args":{},"priority":0,"use_model":false} - delegate one task to one of the 37 specialists; the coordinator handles dependencies, priorities, write conflicts and the single model slot. Example: {"agent":"github","input":"مستودعاتي"}.',
-    "agents37_plan": 'agents37_plan {"steps":[{"ref":"a","agent":"file_inspector","args":{"path":"."}},{"ref":"b","agent":"tester","depends_on":["a"]}]} - delegate a multi-agent plan with dependencies. Example: {"steps":[{"agent":"researcher","input":"x"}]}.', 
+    "agents37_status": "agents37_status {} - who the 37 specialists are and their queue state. Use when he asks about the team/agents. Example: {}.",
+    "agents37_run": 'agents37_run {"agent":"EXACT_ID","input":"the task in Arabic","args":{}} - delegate ONE task to ONE of the 37 specialists and get its real result back in this turn. Example: {"agent":"github","input":"افحص مستودعاتي وقولي حالتها"}.',
+    "agents37_plan": 'agents37_plan {"steps":[{"ref":"a","agent":"github","input":"افحص المستودعات"},{"ref":"b","agent":"summarizer","input":"","depends_on":["a"]}]} - delegate a MULTI-step task: each step is one specialist, depends_on lists step refs that must finish first, and a dependent step RECEIVES the earlier results as evidence. Use for any task with 2+ domains or a sequence (inspect then test then summarise).', 
     "ecosystem_status": "ecosystem_status {} - use when he asks about the system state (memory, tasks, projects). Example: {}.",
     "computer": 'computer {"action":"screenshot|click|move|type|key|clipboard_get|clipboard_set|windows","x":0,"y":0,"text":"...","keys":"{ENTER}"} - use when he asks about the SCREEN or to use the mouse/keyboard/clipboard. Example: {"action":"screenshot"}.',
     "android_reverse": 'android_reverse {"action":"info|search|diff|decompile","path":"C:\\\\...\\\\app.apk","query":"...","other":"C:\\\\...\\\\old.apk"} - use when he asks to analyse or decompile an APK. Example: {"action":"info","path":"C:\\\\Users\\\\Public\\\\app.apk"}.',
@@ -4362,6 +4362,9 @@ _INTENT_TOOLS = {
         "project_list",
         "proactive_digest",
         "specialists_status",
+        "agents37_plan",
+        "agents37_run",
+        "agents37_status",
     ],
     "phone": ["phone_do", "notify", "computer", "laptop_shell"],
     "apk": ["android_reverse", "read_file", "laptop_shell", "install_program"],
@@ -4374,6 +4377,8 @@ _INTENT_TOOLS = {
         "laptop_shell",
         "read_file",
         "scheduler_create",
+        "agents37_plan",
+        "agents37_run",
     ],
 }
 
@@ -4441,6 +4446,48 @@ def classify_intent(text):
         return "shell"
     return "general"
 
+
+_AGENTS37_BLOCK = (
+    "\nYOUR 37 SPECIALISTS (you manage them; delegate, do not do their "
+    "work yourself when a specialist fits):\n"
+    "gmail=جيميل github=جيت هب internet=إنترنت/تصفح "
+    "file_inspector=فحص ملفات reviewer=مراجعة debugger=تصحيح أخطاء "
+    "app_builder=بناء تطبيقات tester=اختبارات drive=درايف "
+    "calendar=تقويم word/excel/powerpoint/pdf=مستندات "
+    "android=أندرويد desktop=ديسكتوب frontend=فرونت backend=باك "
+    "database=قواعد بيانات devops=نشر سيرفر security=أمان "
+    "memory=ذاكرة scheduler=جدولة facebook=فيسبوك/صفحات "
+    "messaging=واتساب/تيليجرام translator=ترجمة marketing=تسويق "
+    "jobs=وظائف finance=مالية customer_support=دعم عملاء "
+    "researcher=بحث عميق planner=تخطيط architect=معمارية "
+    "data_analyst=تحليل بيانات rag_curator=معرفة RAG "
+    "summarizer=تلخيص executor=منفذ عام.\n"
+    "ROUTING: one domain/step -> agents37_run with the EXACT id above. "
+    "Two or more domains, or a sequence (افحص ثم اختبر ثم لخّص) -> "
+    "agents37_plan, one step per specialist, depends_on = refs that "
+    "must finish first; a dependent step receives the earlier results "
+    "as evidence, so leave its input empty or short. Simple chat or a "
+    "single direct tool the user named -> answer/direct tool, no "
+    "delegation. If the user says وكيل/كلّف/وزّع/الفريق you MUST "
+    "delegate via agents37_run/plan, never a direct tool. Wrong "
+    "picks: github task to internet, summarising "
+    "before the inspection it depends on, inventing an agent id, or "
+    "using a TOOL name as agent (create_document is a tool; the "
+    "agent is word).\n"
+    "EXAMPLES: {\"type\":\"tool\",\"tool\":\"agents37_plan\","
+    "\"args\":{\"steps\":[{\"ref\":\"a\",\"agent\":\"github\","
+    "\"input\":\"افحص مستودعاتي\"},{\"ref\":\"b\","
+    "\"agent\":\"tester\",\"input\":\"شغّل الاختبارات\","
+    "\"depends_on\":[\"a\"]},{\"ref\":\"c\","
+    "\"agent\":\"summarizer\",\"input\":\"\","
+    "\"depends_on\":[\"a\",\"b\"]}]},\"why\":\"توزيع على الفريق\"}\n"
+    "RESULTS: TOOL_RESULT agents37_* is the real evidence - build your "
+    "final on it, name which agents ran and their status. If it says "
+    "error/unknown agent, fix the id from did_you_mean and retry ONCE; "
+    "never claim an agent ran or finished without that result. "
+    "blocked_approval/setup_required = say so honestly, do not invent "
+    "the outcome.\n"
+)
 
 _SLIM_CACHE = {}
 MINIMAL_PROFILE_BLOCK = (
@@ -4519,6 +4566,8 @@ def _agent_system_for(text):
             "that nothing was scheduled."
         )
     prompt = _SLIM_CACHE[cache_key]
+    if any(n.startswith("agents37") for n in names):
+        prompt += _AGENTS37_BLOCK
     if profile:
         prompt = MINIMAL_PROFILE_BLOCK + prompt
     # Tool RAG: only the most relevant tool guidance, small budget.
@@ -4972,6 +5021,9 @@ _TOOL_KEYWORDS = {
     "project_next": r"الخطوه الجايه|كمّل اللي بعده",
     "project_plan": r"خطط.*مشروع|خطه.*(مشروع|بروجكت)",
     "specialists_status": r"متخصصين|شغال ايه في الفريق",
+    "agents37_status": r"الوكلاء|وكلاء|الفريق|agents37|حاله الوكلاء",
+    "agents37_run": r"وكيل|وزع|كلف|متخصص|agents37",
+    "agents37_plan": r"وزع.*(وكلاء|فريق|مهام)|الوكلاء|الفريق يشتغل|مهام متعدده|خطوات.*(ثم|بعدها)|agents37",
     "bg_task_create": r"في الخلفيه|باك جراوند|background",
     "android_reverse": r"apk|اندرويد|فكك|decompile",
     "install_program": r"نزل برنامج|سطب|install",
@@ -5001,6 +5053,8 @@ _TOOL_OVERRIDES = (
     (r"احداث.*تطبيق|سجل الاحداث|حصل في التطبيق", "events_list", "سجل أحداث التطبيق"),
     (r"الخطوه الجايه|اللي بعده في المشروع|كمّل اللي بعده", "project_next", "الخطوة التالية"),
     (r"ايه الجديد|اقتراحات|مفروض اعمله", "proactive_digest", "ملخص مقترحات"),
+    (r"حاله الوكلاء|الوكلاء.*(شغالين|حاله)|مين الوكلاء|قائمه الوكلاء", "agents37_status", "حالة الـ37 وكيلًا"),
+    (r"وزع|الوكلاء|الفريق|agents37", "agents37_plan", "توزيع على الـ37 وكيلًا"),
     (r"متخصصين|شغال ايه في الفريق|شغال.*الفريق|الفريق.*شغال", "specialists_status", "حالة المتخصصين"),
     (r"\bapk\b|اندرويد|فكك|decompile", "android_reverse", "تحليل APK"),
     (r"نزل برنامج|سطب|\binstall\b", "install_program", "تثبيت برنامج"),
@@ -5099,6 +5153,44 @@ def select_tools_detail(prompt):
         if len(picks) >= 8:
             break
         picks.append({"tool": tool, "reason": "مطابقة نصية (%d)" % hits})
+    # Delegation wiring: a multi-domain or sequenced request must OFFER
+    # the 37 specialists to the model, or it can never choose them (they
+    # were in no shortlist at all before 27 Dec - measured).
+    domains = sum(
+        1 for pat in (
+            r"جيت\s*هب|ريبو|github", r"جيميل|ايميل|gmail",
+            r"ابحث|بحث|النت|search", r"ملف|مجلد|فحص",
+            r"اختبر|اختبار|test", r"لخص|ملخص|تقرير|مستند|وورد",
+            r"صلح|صحح|خطأ|debug", r"راجع|مراجعه",
+            r"تطبيق|اندرويد|موقع|فرونت|باك")
+        if re.search(pat, t))
+    sequenced = bool(re.search(r"ثم|بعدها|وبعدين|بعد ما|وبعد كده", t))
+    explicit = bool(re.search(r"وزع|الوكلاء|وكيل|كلف|الفريق|agents37", t))
+    if domains >= 2 or sequenced or explicit:
+        have = [p["tool"] for p in picks]
+        # Explicit delegation ("كلّف وكيل...") puts the specialists
+        # FIRST: measured live, the model otherwise takes the direct
+        # tool (list_dir) and never delegates despite the instruction.
+        at = 0 if explicit else (1 if picks else 0)
+        order = (
+            ("agents37_plan",
+             "مهمة متعددة المجالات/الخطوات: وزّعها على الوكلاء"),
+            ("agents37_run", "أو وكيل واحد لو خطوة واحدة"))
+        if explicit and domains < 2 and not sequenced:
+            order = (order[1], order[0])  # one named agent: run first
+        for tool, why in order:
+            if tool not in have:
+                picks.insert(at, {"tool": tool, "reason": why})
+                at += 1
+        if explicit:
+            # Keyword scoring may already have placed them mid-list;
+            # explicit delegation means they lead, in order.
+            front = []
+            for tool, _why in order:
+                front += [p for p in picks if p["tool"] == tool]
+            picks = front + [p for p in picks
+                             if p["tool"] not in
+                             ("agents37_plan", "agents37_run")]
     return picks[:8]
 
 
@@ -6012,7 +6104,9 @@ Tools:
 - project_plan {"id":"..."} : write the plan/spec of a project.
 - project_next {"id":"..."} : the next step of a project.
 - specialists_status {} : the specialist agents available on this machine.
-- agents37_run/agents37_plan : delegate to the 37 specialists (gmail/github/internet/files/review/debug/app-builder/tester/drive/calendar/documents/android/desktop/frontend/backend/database/devops/security/memory/scheduler/facebook/messaging/translate/marketing/jobs/finance/support/research/plan/architect/data/rag/summary/executor); coordinator serialises the single model and guards write conflicts.
+- agents37_status {} : the 37 specialists + queue.
+- agents37_run {"agent":"EXACT_ID","input":"...","args":{}} : delegate ONE step to ONE specialist (gmail, github, internet, file_inspector, reviewer, debugger, app_builder, tester, drive, calendar, word, excel, powerpoint, pdf, android, desktop, frontend, backend, database, devops, security, memory, scheduler, facebook, messaging, translator, marketing, jobs, finance, customer_support, researcher, planner, architect, data_analyst, rag_curator, summarizer, executor) and get its real result back.
+- agents37_plan {"steps":[{"ref":"a","agent":"github","input":"..."},{"ref":"b","agent":"summarizer","input":"","depends_on":["a"]}]} : multi-domain/sequenced task, one step per specialist; depends_on refs finish first and their results reach the dependent step as evidence. On error/unknown agent fix the id from did_you_mean and retry once; never claim an agent ran without its TOOL_RESULT.
 - proactive_digest {} : what is waiting for his attention (events, tasks, projects).
 - phone_do {"action":"open_app|share|notify","args":{...}} : act on the phone itself.
 - install_program {"url":"https://...","name":"..."} : download and install a program on the laptop.
@@ -7453,12 +7547,17 @@ def _agent_run_tool(
             return "error: agents37 module missing"
         if tool == "agents37_run":
             code, out = coord.submit(args, run_now=True)
-        else:
-            code, out = coord.submit_plan(args)
             if code < 400:
-                coord.tick()
-                out = {"tasks": [coord.get(t["id"]) for t in out["tasks"]]}
-        return json.dumps(out, ensure_ascii=False, default=str)[:6000]
+                out = {"task": _agents37.compact_task(out.get("task"))}
+        else:
+            # Synchronous plan: the model gets finished results (or an
+            # honest blocked/error state) in this same turn.
+            code, out = coord.submit_plan(args, run_now=True)
+            if code < 400:
+                out = {"status": out.get("status"),
+                       "tasks": [_agents37.compact_task(t)
+                                 for t in out.get("tasks") or []]}
+        return json.dumps(out, ensure_ascii=False, default=str)[:7000]
     return f"error: unknown tool {tool}"
 
 
@@ -7588,6 +7687,12 @@ def _agent_loop(messages, steps, approval_mode="sensitive"):
                 and "memory_save" not in done_tools
             ):
                 claim = "memory"
+            elif (
+                re.search(r"وزعت.*(الوكلاء|الفريق)|الوكلاء (خلصوا|نفذوا|اشتغلوا)|"
+                          r"agents? (ran|finished|completed)", text, re.I)
+                and not (done_tools & {"agents37_run", "agents37_plan"})
+            ):
+                claim = "agents37 delegation"
             elif re.search(
                 r"هفكرك|هفكّرك|هذكرك|فكرتك|remind\s+you|"
                 r"i will remind|تم\s+الجدولة|scheduled\s+it",

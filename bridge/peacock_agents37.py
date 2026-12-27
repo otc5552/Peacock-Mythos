@@ -15,6 +15,7 @@ the bridge and never touches model weights/settings.
 
 import ast
 import csv
+import difflib
 import hashlib
 import io
 import json
@@ -26,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 LEVEL_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
 
 # id, name_ar, ceiling, tools, description, handler kind
@@ -165,6 +166,76 @@ assert len(AGENTS) == 37, len(AGENTS)
 # Backward-compatible aliases for the old 8-specialist surface (not counted).
 ALIASES = {"browser": "internet", "integrator": "executor"}
 
+# The model does not always emit the exact id: Arabic role names, dashes,
+# spaces and near-synonyms must land on the right specialist instead of
+# failing the whole delegation.
+_SYNONYMS = {
+    "files": "file_inspector", "file": "file_inspector",
+    "inspector": "file_inspector", "review": "reviewer",
+    "debug": "debugger", "appbuilder": "app_builder",
+    "builder": "app_builder", "test": "tester", "tests": "tester",
+    "research": "researcher", "plan": "planner", "summary": "summarizer",
+    "summarize": "summarizer", "data": "data_analyst",
+    "rag": "rag_curator", "support": "customer_support",
+    "translate": "translator", "translation": "translator",
+    "message": "messaging", "messages": "messaging",
+    "whatsapp": "messaging", "telegram": "messaging",
+    "web": "internet", "search": "researcher", "exec": "executor",
+    "general": "executor", "deploy": "devops", "server": "devops",
+    "db": "database", "sql": "database", "pptx": "powerpoint",
+    "docx": "word", "xlsx": "excel", "mail": "gmail", "email": "gmail",
+    "repo": "github", "repos": "github", "front": "frontend",
+    "back": "backend", "arch": "architect", "architecture": "architect",
+    # Tool names the model mistakes for agents (measured live 27 Dec:
+    # it emitted agent="create_document" instead of "word").
+    "createdocument": "word", "document": "word", "doc": "word",
+    "websearch": "internet", "deepsearch": "researcher",
+    "fetchurl": "internet", "browseropen": "internet",
+    "listdir": "file_inspector", "readfile": "file_inspector",
+    "readdocument": "word", "editdocument": "word",
+    "laptopshell": "executor", "writefile": "executor",
+    "memorysave": "memory", "memoryrecall": "memory",
+    "schedulercreate": "scheduler", "integrationread": "executor",
+    "androidreverse": "android",
+}
+_AR_NAME_TO_ID = {a["name_ar"]: aid for aid, a in AGENTS.items()}
+_AR_NAME_TO_ID.update({
+    a["name_ar"].replace("مسؤول ", ""): aid for aid, a in AGENTS.items()})
+
+
+def normalize_agent_id(raw):
+    """Best-effort id for whatever the model emitted; '' if unknown."""
+    t = str(raw or "").strip()
+    if t in AGENTS:
+        return t
+    if t in _AR_NAME_TO_ID:
+        return _AR_NAME_TO_ID[t]
+    key = re.sub(r"[\s\-]+", "_", t.lower())
+    if key in AGENTS:
+        return key
+    if key in ALIASES:
+        return ALIASES[key]
+    squashed = key.replace("_", "")
+    if squashed in _SYNONYMS:
+        return _SYNONYMS[squashed]
+    if key in _SYNONYMS:
+        return _SYNONYMS[key]
+    return ""
+
+
+def compact_task(task):
+    """Model-facing result: status + evidence only, no bookkeeping bulk,
+    so the result fits the context and the model can build on it."""
+    if not isinstance(task, dict):
+        return {"status": "unknown"}
+    out = {"id": task.get("id"), "agent": task.get("agent"),
+           "status": task.get("status")}
+    if task.get("error"):
+        out["error"] = str(task["error"])[:500]
+    if task.get("result") is not None:
+        out["result"] = task["result"]
+    return out
+
 
 def specialists_dict():
     """Registry in the bridge's old SPECIALISTS shape (+ aliases)."""
@@ -184,10 +255,30 @@ def specialists_dict():
 
 # ---------------------------------------------------------------- handlers
 class Ctx:
-    def __init__(self, coord, agent, task):
+    def __init__(self, coord, agent, task, deps=None):
         self.coord = coord
         self.agent = agent
         self.task = task
+        # Evidence from finished dependencies: a dependent agent works on
+        # what the previous agents actually found, not on a blank input.
+        self.deps = deps or []
+
+    def dep_text(self, limit=4000):
+        parts = []
+        for d in self.deps:
+            res = d.get("result")
+            if isinstance(res, dict):
+                # Prefer the human-readable evidence field over raw JSON.
+                for key in ("summary", "model_reply", "search",
+                            "deep_search", "read", "listing", "recall"):
+                    if res.get(key):
+                        res = res[key]
+                        break
+            parts.append("[%s] %s" % (
+                d.get("agent"),
+                (res if isinstance(res, str) else json.dumps(
+                    res, ensure_ascii=False, default=str))[:limit]))
+        return "\n".join(parts)
 
     def tool(self, name, args=None):
         return self.coord.call_tool(self.agent, self.task, name, args or {})
@@ -276,6 +367,10 @@ _GLOSSARY = {
 
 def _handler(kind, ctx):
     task, text, args = ctx.task, _txt(ctx.task), _args(ctx.task)
+    if ctx.deps and not str(task.get("input") or "").strip():
+        # Dependent step with no own input works on prior evidence;
+        # the auto title (agent id) must not shadow it.
+        text = ctx.dep_text()
     if kind == "gmail":
         if args.get("draft"):
             return {"draft": str(ctx.tool("integration_draft", {
@@ -301,7 +396,13 @@ def _handler(kind, ctx):
     if kind == "research":
         return {"deep_search": str(ctx.tool("deep_search", {"query": text}))[:5000]}
     if kind == "files":
-        path = args.get("path") or "."
+        # The model often puts the path in input, not args (measured
+        # live: it delegated file_inspector with the path in the
+        # sentence and the handler silently listed ".").
+        path = args.get("path")
+        if not path:
+            m = re.search(r"[A-Za-z]:\\[^\s\"']*", text)
+            path = m.group(0).rstrip(".,،") if m else "."
         listing = str(ctx.tool("list_dir", {"path": path}))
         cats = {}
         for name in re.findall(r"[\w.\- ]+\.[A-Za-z0-9]{1,8}", listing):
@@ -340,6 +441,12 @@ def _handler(kind, ctx):
         stamp = int(time.time())
         fname = args.get("filename") or f"agents37-{fmt}-{stamp}.{fmt}"
         body = args.get("body") or text or "مستند من فريق بيكوك"
+        if ctx.deps:
+            # A document step after research/summary must contain the
+            # evidence, not only the model's placeholder sentence.
+            evidence = ctx.dep_text(3000)
+            if evidence and evidence[:80] not in body:
+                body = body + "\n\n" + evidence
         return {"created": str(ctx.tool("create_document", {
             "filename": fname, "format": fmt, "title": args.get("title") or "بيكوك",
             "content": body}))[:2000]}
@@ -619,11 +726,16 @@ class Coordinator:
     # -- submission ------------------------------------------------------
     def submit(self, payload, run_now=False, schedule=False):
         payload = payload if isinstance(payload, dict) else {}
-        agent_id = ALIASES.get(str(payload.get("agent") or ""),
-                               str(payload.get("agent") or ""))
+        agent_id = normalize_agent_id(payload.get("agent"))
         if agent_id not in AGENTS:
-            return 400, {"error": f"unknown agent {agent_id!r}",
-                         "agents": sorted(AGENTS)}
+            near = difflib.get_close_matches(
+                str(payload.get("agent") or "").lower(), sorted(AGENTS),
+                n=3, cutoff=0.4)
+            return 400, {
+                "error": f"unknown agent {payload.get('agent')!r}",
+                "did_you_mean": near,
+                "hint": "retry once with an exact agent id from agents",
+                "agents": sorted(AGENTS)}
         task = {
             "id": "a37-" + uuid.uuid4().hex[:10],
             "agent": agent_id,
@@ -658,12 +770,36 @@ class Coordinator:
             self._pool.submit(self.tick)
         return 201, {"status": task["status"], "task": task}
 
-    def submit_plan(self, payload):
-        """Multi-agent plan: steps with local refs -> dependency ids."""
+    def submit_plan(self, payload, run_now=False):
+        """Multi-agent plan: steps with local refs -> dependency ids.
+
+        Validated as a whole before anything is queued: one bad step
+        rejects the plan instead of half-running it.
+        """
         payload = payload if isinstance(payload, dict) else {}
         steps = payload.get("steps") or []
         if not isinstance(steps, list) or not steps:
-            return 400, {"error": "steps required"}
+            return 400, {"error": "steps required",
+                         "hint": 'steps:[{"ref":"a","agent":"github",'
+                                 '"input":"..."},{"ref":"b",'
+                                 '"agent":"summarizer",'
+                                 '"depends_on":["a"]}]'}
+        refs = {str(st.get("ref") or i) for i, st in enumerate(steps)
+                if isinstance(st, dict)}
+        for i, st in enumerate(steps):
+            if not isinstance(st, dict) or not normalize_agent_id(
+                    st.get("agent")):
+                near = difflib.get_close_matches(
+                    str((st or {}).get("agent") or "").lower(),
+                    sorted(AGENTS), n=3, cutoff=0.4)
+                return 400, {"error": f"step {i}: unknown agent "
+                                      f"{(st or {}).get('agent')!r}",
+                             "did_you_mean": near,
+                             "agents": sorted(AGENTS)}
+            for d in st.get("depends_on") or []:
+                if str(d) not in refs and self.get(str(d)) is None:
+                    return 400, {"error": f"step {i}: depends_on {d!r} "
+                                          "is not a step ref in this plan"}
         ref_to_id, created = {}, []
         for i, step in enumerate(steps):
             step = dict(step) if isinstance(step, dict) else {}
@@ -678,6 +814,22 @@ class Coordinator:
             ref = str(step.get("ref") or i)
             ref_to_id[ref] = out["task"]["id"]
             created.append(out["task"])
+        if run_now:
+            # Synchronous: tick until every plan task is terminal or
+            # parked for approval, so the caller (the model) receives
+            # real results in this same turn and can build on them.
+            ids = [t["id"] for t in created]
+            for _ in range(64):
+                self.tick()
+                states = [(self.get(i) or {}).get("status") for i in ids]
+                if all(st in ("done", "error", "cancelled",
+                              "blocked_approval") for st in states):
+                    break
+            created = [self.get(i) or t for i, t in zip(ids, created)]
+            status = ("done" if all(t.get("status") == "done"
+                                    for t in created) else "partial")
+            return 201, {"status": status, "tasks": created,
+                         "refs": ref_to_id}
         self._pool.submit(self.tick)
         return 201, {"status": "queued", "tasks": created,
                      "refs": ref_to_id}
@@ -808,7 +960,17 @@ class Coordinator:
             if self._stopped():
                 self._update(task["id"], status="queued")
                 return {"id": task["id"], "status": "queued"}
-            result = _handler(agent["handler"], Ctx(self, agent, task))
+            deps = []
+            for dep_id in task.get("depends_on") or []:
+                dep = self.get(dep_id)
+                if dep and dep.get("status") == "done":
+                    deps.append({"agent": dep.get("agent"),
+                                 "result": dep.get("result")})
+            result = _handler(agent["handler"],
+                              Ctx(self, agent, task, deps=deps))
+            if deps and isinstance(result, dict):
+                result = dict(result)
+                result["based_on"] = [d["agent"] for d in deps]
             if task.get("use_model"):
                 with self._model_lock:  # single model slot
                     reply = self._call_model(
@@ -816,7 +978,10 @@ class Coordinator:
                             {"role": "system", "content": agent["role_prompt"]},
                             {"role": "user", "content": (
                                 f"المهمة: {task['input'] or task['title']}\n"
-                                f"أدلة الأدوات الحتمية:\n"
+                                + (f"نتائج الوكلاء السابقين:\n"
+                                 f"{json.dumps(deps, ensure_ascii=False, default=str)[:4000]}\n"
+                                 if deps else "")
+                                + f"أدلة الأدوات الحتمية:\n"
                                 f"{json.dumps(result, ensure_ascii=False, default=str)[:6000]}\n"
                                 "لخّص النتيجة والخطوة التالية بالأدلة بس، بلا اختراع.")},
                         ],
