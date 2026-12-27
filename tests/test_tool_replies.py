@@ -213,6 +213,7 @@ def test_an_old_approval_expires():
 
 def test_a_payload_flag_cannot_authorise_a_shell_delete():
     m = load()
-    code, out = m.eco_tool({"command": "Remove-Item C:\\temp\\x", "approved": True,
-                            "explicit_approved": True})
+    code, out = m.eco_tool(
+        {"command": "Remove-Item C:\\temp\\x", "approved": True, "explicit_approved": True}
+    )
     assert code == 403
