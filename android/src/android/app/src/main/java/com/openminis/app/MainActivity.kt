@@ -97,8 +97,12 @@ class MainActivity : Activity() {
     // embedded. A saved device (name + address) is selected in
     // settings; its token lives only as Keystore-encrypted text.
     private val server: String
-        get() = normalizeServer(activeDevice()?.optString("address").orEmpty()
-            .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+        get() {
+            val tunnel = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
+            if (tunnel.isNotBlank()) return normalizeServer(tunnel)
+            return normalizeServer(activeDevice()?.optString("address").orEmpty()
+                .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+        }
 
     private fun activeDevice(): JSONObject? {
         val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
@@ -198,6 +202,7 @@ class MainActivity : Activity() {
         restorePendingState()
         startEventPolling()
         startReconnectLoop()
+        startAutoPair()
         checkHealth()
         checkUpdate(silent = true)
         if (server.isBlank()) showOfflineNoticeOnce()
@@ -2331,8 +2336,106 @@ class MainActivity : Activity() {
 
     // ---------- network ----------
 
+    @Volatile private var autoPairRunning = false
+
+    /** Zero-step pairing: fetch the laptop's published tunnel address,
+     *  request pairing, and wait for the owner's local approval on the
+     *  laptop. The claim secret is generated here, stored encrypted,
+     *  and only its hash is sent; the device token comes back once. */
+    private fun startAutoPair() {
+        if (autoPairRunning) return
+        autoPairRunning = true
+        Thread {
+            try {
+                while (deviceToken() == null) {
+                    val base = fetchTunnelAddress()
+                        ?: server.ifBlank { "http://100.111.86.87:8080" }
+                    val secret = claimSecret()
+                    val hash = java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(secret.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    runCatching {
+                        httpPostWithCode("$base/pair/request",
+                            JSONObject().put("device_name", "موبايلي")
+                                .put("claim_hash", hash).toString(), 15_000)
+                    }
+                    var paired = false
+                    for (i in 0 until 36) {
+                        if (deviceToken() != null) { paired = true; break }
+                        val (code, body) = runCatching {
+                            httpPostWithCode("$base/pair/claim",
+                                JSONObject().put("claim_secret", secret)
+                                    .toString(), 15_000)
+                        }.getOrElse { 0 to "" }
+                        if (code in 200..299 && code != 202) {
+                            val o = runCatching { JSONObject(body) }
+                                .getOrNull()
+                            val token = o?.optString("token").orEmpty()
+                                .ifBlank { o?.optString("device_token").orEmpty() }
+                            if (token.isNotBlank()) {
+                                val id = o?.optString("device_id").orEmpty()
+                                    .ifBlank { "dev-" + System.currentTimeMillis() }
+                                val devices = savedDevices()
+                                devices.put(JSONObject().put("id", id)
+                                    .put("name", "موبايلي").put("address", base))
+                                if (storeDeviceToken(id, token)) {
+                                    saveDevices(devices, id)
+                                    prefs.edit().remove(KEY_CLAIM).apply()
+                                    paired = true
+                                    runOnUiThread {
+                                        clearOfflineNotice(); checkHealth()
+                                    }
+                                    drainQueue()
+                                }
+                            }
+                            break
+                        }
+                        Thread.sleep(5_000)
+                    }
+                    if (paired) break
+                    Thread.sleep(15_000)
+                }
+            } catch (_: InterruptedException) {
+            } finally { autoPairRunning = false }
+        }.apply { isDaemon = true; start() }
+    }
+
+    private fun claimSecret(): String {
+        val stored = prefs.getString(KEY_CLAIM, null)
+        stored?.let { decryptToken(it)?.let { v -> return v } }
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        val secret = Base64.encodeToString(bytes,
+            Base64.URL_SAFE or Base64.NO_WRAP)
+        encryptToken(secret)?.let {
+            prefs.edit().putString(KEY_CLAIM, it).apply()
+        }
+        return secret
+    }
+
+    /** The laptop publishes its current tunnel address to a public
+     *  topic; newest line wins. Cached so reconnects need no typing. */
+    private fun fetchTunnelAddress(): String? {
+        return try {
+            val text = httpGet(TUNNEL_TOPIC, 10_000)
+            val newest = text.lineSequence().map { it.trim() }
+                .lastOrNull {
+                    it.startsWith("https://") &&
+                        it.contains(".trycloudflare.com")
+                }?.trimEnd('/')
+            if (newest != null)
+                prefs.edit().putString(KEY_TUNNEL_ADDR, newest).apply()
+            newest ?: (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "")
+                .ifBlank { null }
+        } catch (_: Exception) {
+            (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "").ifBlank { null }
+        }
+    }
+
     private fun checkHealth() {
         io.execute {
+            fetchTunnelAddress()
             val text = try {
                 if (server.isBlank()) "غير متصل"
                 else {
@@ -2393,8 +2496,7 @@ class MainActivity : Activity() {
         val existing = offlineNotice
         if (existing != null && existing.parent != null) return
         offlineNotice = addBubble("assistant",
-            "غير متصل. رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع. " +
-            "لو دي أول مرة: الإعدادات ← الاتصال والاقتران.")
+            "جاري الاتصال تلقائيًا… رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع.")
     }
 
     private fun clearOfflineNotice() {
@@ -3113,6 +3215,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val KEY_SERVER = "server"
+        private const val KEY_TUNNEL_ADDR = "tunnel_addr"
+        private const val KEY_CLAIM = "pair_claim"
+        private const val TUNNEL_TOPIC =
+            "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
         private const val KEY_LAST_UPDATE_CHECK = "update_last_check"

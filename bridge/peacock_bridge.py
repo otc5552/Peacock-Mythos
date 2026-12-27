@@ -13804,11 +13804,19 @@ class H(BaseHTTPRequestHandler):
         _route = self.path.split("?")[0].rstrip("/")
         if not self._guard(exempt=_route in (
                 "/health", "/discover", "/desktop", "/desktop/state",
-                "/pair/devices", "/agent/download",
+                "/pair/devices", "/pair/pending", "/agent/download",
                 "/integrations/google/callback")):
             return
         if _route == "/discover":
             self._send(200, discover_info())
+            return
+        if _route == "/pair/pending":
+            if not self._is_loopback():
+                self._send(403, {"error": "local only"})
+                return
+            store = device_store()
+            self._send(200, {"pending": store.pending_request()
+                             if store else None})
             return
         if _route in ("/desktop", "/desktop/state", "/pair/devices",
                       "/agent/download"):
@@ -14304,6 +14312,8 @@ class H(BaseHTTPRequestHandler):
         _route = self.path.split("?")[0].rstrip("/")
         if not self._guard(exempt=_route in ("/pair", "/pairing/claim",
                                               "/pair/confirm", "/pair/start",
+                                              "/pair/request", "/pair/claim",
+                                              "/pair/approve-request",
                                               "/pair/revoke")):
             return
         try:
@@ -14324,7 +14334,8 @@ class H(BaseHTTPRequestHandler):
             return
         raw = self.rfile.read(length) if length else b""
         if _route in ("/pair", "/pairing/claim", "/pair/start",
-                      "/pair/confirm", "/pair/revoke",
+                      "/pair/confirm", "/pair/revoke", "/pair/request",
+                      "/pair/claim", "/pair/approve-request",
                       "/agent/upload", "/upload") or _route.startswith("/memory/"):
             self._pair_upload_memory(_route, raw)
             return
@@ -14476,6 +14487,24 @@ class H(BaseHTTPRequestHandler):
             out = store.start_pairing()
             audit("PAIR code created (value not logged)")
             self._send(201, out)
+        elif route == "/pair/request":
+            code, out = store.request_pairing(
+                payload.get("device_name") or payload.get("name") or "",
+                payload.get("claim_hash") or "")
+            audit(f"PAIR request code={code}")
+            self._send(code, out)
+        elif route == "/pair/claim":
+            code, out = store.claim_pairing(payload.get("claim_secret") or "")
+            audit(f"PAIR claim code={code}")
+            self._send(code, out)
+        elif route == "/pair/approve-request":
+            if not self._is_loopback():
+                audit("PAIR approve refused: non-loopback")
+                self._send(403, {"error": "approval is local only"})
+                return
+            code, out = store.approve_request(payload.get("id") or "")
+            audit(f"PAIR approve code={code}")
+            self._send(code, out)
         elif route in ("/pair", "/pairing/claim", "/pair/confirm"):
             code, out = store.confirm_pairing(
                 payload.get("code") or payload.get("pairing_code"),

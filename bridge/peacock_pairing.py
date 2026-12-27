@@ -138,6 +138,109 @@ class DeviceStore:
             "detail_ar": "تم الاقتران؛ الرمز ده يتحفظ في التطبيق ومش هيظهر تاني.",
         }
 
+    # -- auto pairing: app requests, owner approves locally --------------
+    def request_pairing(self, device_name="", claim_hash="", now=None):
+        """App asks to pair; nothing is granted until local approval.
+
+        The app generates a claim secret, keeps it, and sends only its
+        SHA-256. One pending request at a time, 30-minute expiry."""
+        now = time.time() if now is None else now
+        claim_hash = str(claim_hash or "").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", claim_hash):
+            return 400, {"error": "claim_hash required"}
+        with self._lock:
+            data = self._load()
+            cur = data.get("pair_request")
+            if cur and now <= float(cur.get("expires_at") or 0):
+                if hmac.compare_digest(claim_hash,
+                                       str(cur.get("claim_hash") or "")):
+                    return 200, {"status": "pending",
+                                 "approved": bool(cur.get("approved")),
+                                 "expires_in": int(cur["expires_at"] - now)}
+                return 409, {"error": "another pairing request is pending"}
+            data["pair_request"] = {
+                "id": "req-" + uuid.uuid4().hex[:10],
+                "name": (str(device_name or "").strip() or "موبايلي")[:80],
+                "claim_hash": claim_hash,
+                "approved": False,
+                "attempts": 0,
+                "created_at": now,
+                "expires_at": now + 1800,
+            }
+            self._save(data)
+        return 201, {"status": "pending", "approved": False,
+                     "expires_in": 1800}
+
+    def pending_request(self, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            data = self._load()
+            cur = data.get("pair_request")
+            if not cur or now > float(cur.get("expires_at") or 0):
+                return None
+            return {"id": cur["id"], "name": cur.get("name") or "",
+                    "approved": bool(cur.get("approved")),
+                    "created_at": cur.get("created_at"),
+                    "expires_at": cur.get("expires_at")}
+
+    def approve_request(self, request_id="", now=None):
+        """Local approval only (route enforces loopback)."""
+        now = time.time() if now is None else now
+        with self._lock:
+            data = self._load()
+            cur = data.get("pair_request")
+            if not cur or now > float(cur.get("expires_at") or 0):
+                return 409, {"error": "no pending pairing request"}
+            if request_id and str(request_id) != cur["id"]:
+                return 404, {"error": "request not found"}
+            cur["approved"] = True
+            self._save(data)
+        return 200, {"status": "approved", "id": cur["id"],
+                     "name": cur.get("name") or ""}
+
+    def claim_pairing(self, claim_secret="", now=None):
+        """Approved app exchanges its claim secret for a device token."""
+        now = time.time() if now is None else now
+        with self._lock:
+            data = self._load()
+            cur = data.get("pair_request")
+            if not cur:
+                return 409, {"error": "no pairing request",
+                             "status": "none"}
+            if now > float(cur.get("expires_at") or 0):
+                data["pair_request"] = None
+                self._save(data)
+                return 410, {"error": "pairing request expired",
+                             "status": "expired"}
+            given = _sha(str(claim_secret or ""))
+            if not hmac.compare_digest(given,
+                                       str(cur.get("claim_hash") or "")):
+                cur["attempts"] = int(cur.get("attempts") or 0) + 1
+                if cur["attempts"] >= PAIR_MAX_ATTEMPTS:
+                    data["pair_request"] = None
+                self._save(data)
+                return 403, {"error": "wrong claim secret"}
+            if not cur.get("approved"):
+                return 202, {"status": "pending", "approved": False}
+            token = secrets.token_urlsafe(32)
+            device = {
+                "id": "dev-" + uuid.uuid4().hex[:10],
+                "name": cur.get("name") or "موبايلي",
+                "token_hash": _sha(token),
+                "created_at": now,
+                "last_seen": now,
+                "revoked": False,
+            }
+            data["devices"].append(device)
+            data["pair_request"] = None
+            self._save(data)
+        return 201, {
+            "ok": True, "status": "paired",
+            "device": {"id": device["id"], "name": device["name"]},
+            "device_id": device["id"], "id": device["id"],
+            "token": token, "device_token": token,
+        }
+
     # -- devices ---------------------------------------------------------
     def verify(self, token, now=None):
         """Return the public device dict for a valid token, else None."""
