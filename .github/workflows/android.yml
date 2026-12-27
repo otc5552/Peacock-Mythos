@@ -202,6 +202,22 @@ jobs:
           ls -l "$apk"
           sha256sum "$apk" > apk.sha256
           cat apk.sha256
+          # The one file the in-app updater reads: what the newest build is, where to get
+          # it and what its hash is. Public, and small enough to fetch on a phone.
+          export APK_SUM="$(cut -d' ' -f1 apk.sha256)"
+          export APK_VERSION_NAME="1.0.${{ github.run_number }}"
+          export APK_VERSION_CODE="$((1000 + ${{ github.run_number }}))"
+          python3 - <<'PYEOF'
+          import json, os
+          json.dump({
+              "versionName": os.environ["APK_VERSION_NAME"],
+              "versionCode": int(os.environ["APK_VERSION_CODE"]),
+              "sha256": os.environ["APK_SUM"],
+              "url": "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/app-debug.apk",
+              "commit": os.environ.get("GITHUB_SHA", ""),
+          }, open("apk-version.json", "w"), indent=2)
+          PYEOF
+          cat apk-version.json
           # the release's own notes are .github/release-notes.md, written when the release is
           # created and left alone after that, so the APK build and the Windows build never
           # overwrite each other's description
@@ -209,7 +225,7 @@ jobs:
             gh release create apk-latest --title "Peacock Mythos (latest builds)" \
               --notes-file .github/release-notes.md
           fi
-          gh release upload apk-latest "$apk" apk.sha256 --clobber
+          gh release upload apk-latest "$apk" apk.sha256 apk-version.json --clobber
           gh release view apk-latest --json url,assets \
             --jq '{url, assets: [.assets[] | {name, size}]}'
 
