@@ -8714,6 +8714,9 @@ def agent_approve(payload):
             gate,
             deterministic=bool(pending.get("deterministic")),
         )
+    # The card was tapped: record the approval for exactly this action, so the tool
+    # that runs next can check a record instead of trusting a field.
+    _record_approval(pending["tool"], pending["args"])
     audit(f"AGENT approval GRANTED {pending['tool']} level={gate['level']} explicit={explicit}")
     step = {
         "tool": pending["tool"],
@@ -11836,6 +11839,59 @@ def _hard_deny_integration(iid, action, source="", args=None,
     return None
 
 
+# --- Approvals that came from a human, not from a field -------------------
+# A flag in a request payload cannot authorise a delete or a payment: whatever sets
+# the field is the thing asking for permission, so it cannot also be the proof. The
+# only proof is a record written when the card was tapped, keyed to the exact action,
+# single use, and short lived. agent_approve is the only writer.
+_APPROVALS = {}
+_APPROVALS_LOCK = threading.Lock()
+_APPROVAL_TTL = 600.0
+
+
+def _args_hash(args):
+    try:
+        blob = json.dumps(args or {}, sort_keys=True, ensure_ascii=False, default=str)
+    except Exception:
+        blob = str(args)
+    return hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def _approval_key(tool, args):
+    """One key per exact action, so an approval for one delete never covers another."""
+    tool = str(tool or "")
+    a = args if isinstance(args, dict) else {}
+    if tool == "integration_action" or tool.startswith("integration:") or tool in (
+        "integration_send",
+        "integration_delete",
+        "integration_read",
+        "integration_draft",
+    ):
+        iid = str(a.get("integration") or "")
+        act = str(a.get("action") or "")
+        inner = a.get("args") if isinstance(a.get("args"), dict) else a
+        return f"ia|{iid}|{act}|{_args_hash(inner)}"
+    return f"{tool}|{_args_hash(a)}"
+
+
+def _record_approval(tool, args):
+    key = _approval_key(tool, args)
+    with _APPROVALS_LOCK:
+        now = time.time()
+        for k in [k for k, v in _APPROVALS.items() if now - v > _APPROVAL_TTL]:
+            _APPROVALS.pop(k, None)
+        _APPROVALS[key] = now
+    return key
+
+
+def _consume_approval(tool, args):
+    """True once, for the exact action a human approved. Then the record is gone."""
+    key = _approval_key(tool, args)
+    with _APPROVALS_LOCK:
+        at = _APPROVALS.pop(key, None)
+    return bool(at and time.time() - at <= _APPROVAL_TTL)
+
+
 def integration_action(payload):
     """Execute one integration action through the A-D gate.
 
@@ -11860,17 +11916,40 @@ def integration_action(payload):
     )
     if level is None:
         return 400, {"error": f"unknown action {action!r} for {iid}", "capabilities": caps}
-    explicit = bool(
-        payload.get("explicit_approved") or str(payload.get("confirm_level") or "").upper() == "D"
-    )
+    # Level D (deletes, and anything money) is never authorised by the request itself.
+    # The approval is consumed from the record a card tap wrote, for this exact action.
+    # C and D are never authorised by the request itself: sending as him, publishing,
+    # and deleting each need a record written when he tapped the card, keyed to this
+    # exact action. Whatever sets a payload flag is the thing asking for permission,
+    # so the flag cannot be the proof. Level A and B need no approval at all.
+    if level in ("C", "D"):
+        human = _consume_approval(
+            "integration_action", {"integration": iid, "action": action, "args": args}
+        )
+        approved = human
+        explicit = human
+    else:
+        approved = bool(payload.get("approved"))
+        explicit = False
     gate = permission_check(
         f"integration:{iid}:{action}",
         args,
-        approved=bool(payload.get("approved")),
+        approved=approved,
         explicit_approved=explicit,
         source="integration",
     )
     if not gate["allowed"]:
+        # He said it was approved, but there is no record of a card. If the integration
+        # is not connected either, the truthful answer is "not connected", not a demand
+        # for an approval that would still have nothing to run.
+        claims_approval = bool(
+            payload.get("approved")
+            or payload.get("explicit_approved")
+            or str(payload.get("confirm_level") or "").upper() == "D"
+        )
+        if claims_approval and level in ("C", "D"):
+            if (integration_status(iid) or {}).get("status") != "ready":
+                return _setup_required(iid, action)
         emit_event(
             "approval_required",
             f"موافقة مطلوبة: {iid}/{action}",
@@ -11889,7 +11968,7 @@ def integration_action(payload):
     if agents_stopped():
         return 423, {"status": "stopped", "error": "agents stopped"}
     denied = _hard_deny_integration(iid, action, args=args,
-                                    approved=bool(payload.get("approved")),
+                                    approved=approved,
                                     explicit_approved=explicit)
     # Only when the integration is actually ready: an unconnected one must
     # answer setup_required, which is the truth, not "needs approval".

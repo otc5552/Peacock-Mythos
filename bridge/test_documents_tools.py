@@ -142,14 +142,18 @@ for msg, ext in [
         ("اعمل ملف PDF بعنوان ملخص تنفيذي المحتوى: هذا ملخص مهم",
          ".pdf")]:
     code, out = b.agent_chat({"message": msg})
+    # The reply is what he reads: the sentence and the file name, never the machine
+    # block. FILE:, verified=true and the path stay in the step output and the log.
     check(out["status"] == "done" and out.get("deterministic")
-          and "FILE:" in out["reply"] and "verified=true" in out["reply"]
-          and ext in out["reply"], f"preroute {ext}: {out['reply'][:160]}")
+          and "عملت ملف" in out["reply"] and ext in out["reply"]
+          and "FILE:" not in out["reply"]
+          and "verified=true" not in out["reply"],
+          f"preroute {ext}: {out['reply'][:160]}")
 code, out = b.agent_chat({"message": "اقرأ ملف sales.docx"})
 check("المبيعات زادت" in out["reply"], "preroute read_document")
 code, out = b.agent_chat(
     {"message": "ضيف في ملف sales.docx: سطر من الشات مباشرة"})
-check("verified=true" in out["reply"]
+check("عدّلت ملف" in out["reply"] and "verified=true" not in out["reply"]
       and "سطر من الشات" in b.read_document_data(docx)["text"],
       "preroute edit append")
 # Replace needs approval; approving formats deterministically.
@@ -159,7 +163,8 @@ check(out["status"] == "approval_required"
       and out["approval"]["level"] == "C", "replace asks approval C")
 code, out = b.agent_approve(
     {"id": out["approval"]["id"], "approved": True})
-check(out["status"] == "done" and "verified=true" in out["reply"]
+check(out["status"] == "done" and "عدّلت ملف" in out["reply"]
+      and "verified=true" not in out["reply"]
       and "بند معدل" in b.read_document_data(docx)["text"],
       "approved replace executed+verified, no model")
 
@@ -420,7 +425,8 @@ check("daily_task_followup" in status["defaults"], "proactive status")
 
 code, out = b.agent_chat(
     {"message": "احفظ ملف وورد بعنوان محفوظ المحتوى: نص الملف المحفوظ"})
-check("FILE:" in out["reply"] and ".docx" in out["reply"],
+check("عملت ملف" in out["reply"] and ".docx" in out["reply"]
+      and "FILE:" not in out["reply"],
       f"save-file is a file, not a memory: {out}")
 code, out = b.agent_chat({"message": "افتكر ايه عن القهوة"})
 check("القهوة التركي" in out["reply"],
