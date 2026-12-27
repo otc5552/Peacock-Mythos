@@ -2328,6 +2328,7 @@ class MainActivity : Activity() {
                     val running = o.optJSONObject("queue")
                         ?.optBoolean("running", false) == true ||
                         o.optString("agent_state") == "running"
+                    val owner = o.optBoolean("owner_mode", false)
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
