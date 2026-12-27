@@ -259,7 +259,7 @@ class TestCognitiveIntegration(unittest.TestCase):
         self.assertEqual(status, 200)
         cog = data["cognitive"]
         self.assertTrue(cog["available"])
-        self.assertEqual(cog["version"], "1.0.0")
+        self.assertEqual(cog["version"], "1.1.0")
         self.assertIsInstance(cog["active_tasks"], int)
         for endpoint in ("/cognitive/run", "/cognitive/resume",
                          "/cognitive/approve", "/cognitive/cancel",

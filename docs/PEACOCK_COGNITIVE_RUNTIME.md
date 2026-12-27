@@ -640,3 +640,40 @@ DEEP/EXTENDED، زمن بناء فهرس الهجين على chunks اللاب،
 - `build/INTEGRATION_REPORT.md` — الدمج المحلي ونتائج اختباراته.
 - `build/ACCEPTANCE_EVAL.md` — حالة اختبارات القبول الأربعة عشر بعد الحي.
 - `DEPLOY_REPORT.md` — النشر الأول والتراجع وإعادة النشر الناجحة §8 بالبصمات والقياسات.
+
+## Staged execution + app-building RAG (2026-12-27, v1.1.0)
+
+- Big tasks split into small stages (حتة حتة): each stage runs
+  execute -> review -> test, and the next stage starts only after the
+  current stage's test passes. On failure: repair from evidence
+  (focused prompt, no giant context), apply corrected file content
+  only from a fenced code block or content that parses as the target
+  language, retest. Bounded by `stage_attempts` (default 3, max 5);
+  then a clean stop: later stages untouched, task resumable, resume
+  grants the failed stage fresh attempts. Approval parks (A-D gate)
+  do not burn attempts.
+- Enable: payload `staged: true`, or EXTENDED budget, or plan steps
+  carrying `stage`/`role` (`execute|review|test|repair`). The planner
+  now emits stage/role and a role=test step per stage. DEEP plans
+  without stage fields keep classic DAG semantics.
+- RAG: +37 practical app-building chunks (`appdev-*` in
+  `bridge/rag_cognitive.jsonl`): Android Kotlin/Compose/Gradle/APK,
+  Flutter, desktop (PySide/Electron/Tauri), frontend, backend,
+  databases, auth, REST, full-stack structure, deploy (VPS/Docker/
+  PaaS), Git, testing, debugging, web research, browser automation,
+  scraping, APIs, realtime, uploads, payments, RTL Arabic UI,
+  performance, security review, staged workflow, code review,
+  env/config, observability, and this laptop's real Windows paths.
+  Live RAG 125 -> 162 chunks.
+- Evidence: 127 local tests pass (122 prior + 5 staged). Live staged
+  task `cog-e99cea7229ce4c78`: stage 1 test failed on a planted bug,
+  model repair applied, retest passed, stage 2 then ran and passed,
+  task completed (1 model call, 6 tool calls). Two earlier live runs
+  proved the clean stop (3 attempts, stage 2 never started,
+  resumable) and exposed/fixed: prose-instead-of-code guard, approval
+  parks burning attempts, fix-of-fix cascades, and `python`/`py`
+  absence from the bridge shell PATH.
+- Limits: repair quality is still the local model's; a wrong repair
+  consumes attempts and stops cleanly rather than succeeding.
+  Approvals still park C/D tool steps per step. No model weights or
+  settings changed; no other model; nothing deleted.
