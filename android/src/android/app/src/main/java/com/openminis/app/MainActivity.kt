@@ -90,7 +90,18 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val history = mutableListOf<Pair<String, String>>()
-    @Volatile private var busy = false
+    @Volatile private var busyState = false
+
+    /** Busy also drives the peacock under the last message: it appears when a
+     *  request starts and leaves the moment the reply lands. One property, so
+     *  every path that starts or ends work gets the same behaviour. */
+    private var busy: Boolean
+        get() = busyState
+        set(value) {
+            busyState = value
+            runOnUiThread { if (value) showThinking() else hideThinking() }
+        }
+
     private var ecoMode = false
     @Volatile private var eventsRunning = false
     private var eventsThread: Thread? = null
@@ -543,46 +554,6 @@ class MainActivity : Activity() {
         header.addView(circleButton("☰", 42) { toggleDrawer(true) })
         root.addView(header)
 
-        // Quick action chips
-        val chips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(2), dp(14), dp(4))
-        }
-        listOf(
-            "🖥 الحالة" to "اعرض التاريخ والوقت وحالة Peacock",
-            "🐙 افحص GitHub" to "افحص مستودعاتي على GitHub واعرض آخر نشاط",
-            "📁 ملفاتي" to "اعرض ملفاتي",
-            "🧠 المنظومة" to "اعرض حالة Peacock: الذاكرة والمهام والمشاريع"
-        ).forEach { (label, prompt) ->
-            chips.addView(Button(this).apply {
-                text = label
-                textSize = 12f
-                setTextColor(Color.rgb(205, 205, 215))
-                background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
-                minWidth = 0; minimumWidth = 0
-                setPadding(dp(11), dp(2), dp(11), dp(2))
-                layoutParams = LinearLayout.LayoutParams(-2, -2)
-                    .apply { setMargins(dp(3), 0, dp(3), 0) }
-                setOnClickListener { sendText(prompt) }
-            })
-        }
-        chips.addView(Button(this).apply {
-            text = "🏗 مشروع معقد"
-            textSize = 12f
-            setTextColor(GOLD_LIGHT)
-            background = rounded(Color.TRANSPARENT, 16, Color.rgb(90, 74, 20))
-            minWidth = 0; minimumWidth = 0
-            setPadding(dp(11), dp(2), dp(11), dp(2))
-            setOnClickListener {
-                ecoMode = !ecoMode
-                toast(if (ecoMode) "وضع المشروع المعقد: المنظومة هتخطط وتنفذ وتختبر"
-                      else "رجعنا لوضع التنفيذ العادي")
-            }
-        })
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chips)
-        })
 
         messagesBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -984,85 +955,56 @@ class MainActivity : Activity() {
         return bubble
     }
 
-    /** Tool execution steps card, gold-edged, under the reply. */
-    private fun addStepsCard(steps: JSONArray?) {
+    /** A file the tool created is the one thing worth a button under a reply.
+     *
+     *  The step card used to print the tool names, each step summary and the raw
+     *  output. He asked for a chat, not a console: the sentence above already says
+     *  what happened, so only the download survives.
+     */
+    private fun addFileButtons(steps: JSONArray?) {
         if (steps == null || steps.length() == 0) return
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(20, 18, 10), 20, Color.rgb(120, 96, 24))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-                .apply { setMargins(0, dp(4), 0, dp(6)) }
-        }
-        card.addView(TextView(this).apply {
-            text = "⚙️ خطوات التنفيذ"
-            textSize = 14f
-            setTextColor(GOLD_LIGHT)
-            typeface = Typeface.DEFAULT_BOLD
-        })
+        val seen = HashSet<String>()
         for (i in 0 until steps.length()) {
-            val s = steps.optJSONObject(i) ?: continue
-            val mark = when (s.optString("status")) {
-                "done" -> "✅"; "error" -> "❌"; else -> "⏳"
-            }
-            card.addView(TextView(this).apply {
-                text = "$mark ${sanitizeUiText(s.optString("summary"))}"
+            val step = steps.optJSONObject(i) ?: continue
+            val out = step.optString("output").trim()
+            val fname = Regex("FILE:([^\\n]+)").find(out)
+                ?.groupValues?.get(1)?.trim().orEmpty()
+            if (fname.isEmpty() || !seen.add(fname)) continue
+            messagesBox.addView(Button(this).apply {
+                text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
                 textSize = 14f
-                setTextColor(Color.rgb(235, 230, 215))
-                setPadding(0, dp(5), 0, 0)
-            })
-            val out = s.optString("output").trim()
-            val fileMatch = Regex("FILE:([^\\n]+)").find(out)
-            val fname = fileMatch?.groupValues?.get(1)?.trim().orEmpty()
-            if (fileMatch != null) {
-                card.addView(Button(this).apply {
-                    text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
-                    textSize = 14f
-                    setTextColor(Color.WHITE)
-                    background = rounded(MUSTARD, 16)
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                        .apply { setMargins(0, dp(6), 0, dp(2)) }
-                    setOnClickListener { downloadFile(fname) }
-                })
-            }
-            if (out.contains("SOURCES:")) {
-                card.addView(TextView(this).apply {
-                    text = "🔗 المصادر:\n" +
-                        sanitizeUiText(out.substringAfter("SOURCES:").trim())
-                    textSize = 12.5f
-                    setTextColor(GOLD_LIGHT)
-                    setTextIsSelectable(true)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                })
-            }
-            if (fileMatch != null) {
-                // A file step carries machine lines: FILE:, verified=true,
-                // path: C:\... The path is stripped by sanitizeUiText, so the
-                // card used to read "path: " with nothing after it. Say what
-                // happened in one line and leave the machine text out.
-                val sizeMatch = Regex("(\\d+)\\s*bytes").find(out)
-                val sizeText = sizeMatch?.groupValues?.get(1)
-                    ?.let { "$it بايت" }.orEmpty()
-                val verified = out.contains("verified=true")
-                card.addView(TextView(this).apply {
-                    text = "تم إنشاء $fname" +
-                        (if (sizeText.isNotEmpty()) " ($sizeText)" else "") +
-                        (if (verified) " والتحقق منه" else "")
-                    textSize = 12.5f
-                    setTextColor(Color.rgb(170, 165, 150))
-                    setTextIsSelectable(true)
-                    setPadding(dp(8), dp(2), dp(8), dp(4))
-                })
-            } else if (out.isNotEmpty()) card.addView(TextView(this).apply {
-                text = sanitizeUiText(out.take(700))
-                textSize = 12f
-                setTextColor(Color.rgb(170, 165, 150))
-                setTextIsSelectable(true)
-                setPadding(dp(8), dp(2), dp(8), dp(4))
+                setTextColor(Color.WHITE)
+                background = rounded(MUSTARD, 16)
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                    .apply { setMargins(0, dp(4), 0, dp(6)) }
+                setOnClickListener { downloadFile(fname) }
             })
         }
-        messagesBox.addView(card)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** The thinking peacock: the golden art he already gave us, breathing under the
+     *  last message while the laptop works. It is removed the moment a reply lands,
+     *  so it never sits there pretending to think. */
+    private var thinkingView: View? = null
+
+    private fun showThinking() {
+        if (!::messagesBox.isInitialized) return
+        val existing = thinkingView
+        if (existing != null && existing.parent != null) return
+        val view = PeacockThinkingView(this)
+        val lp = LinearLayout.LayoutParams(dp(76), dp(76))
+            .apply { setMargins(dp(4), dp(6), 0, dp(2)) }
+        view.layoutParams = lp
+        messagesBox.addView(view)
+        thinkingView = view
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun hideThinking() {
+        val view = thinkingView ?: return
+        thinkingView = null
+        if (::messagesBox.isInitialized) messagesBox.removeView(view)
     }
 
     /**
@@ -2834,7 +2776,7 @@ class MainActivity : Activity() {
         if (steps != null && steps.length() > 0) agentState = "بينفّذ…"
         runOnUiThread {
             bubble.text = sanitizeUiText(reply)
-            addStepsCard(steps)
+            addFileButtons(steps)
             if (approval != null) addApprovalCard(approval, approval.optString("why"))
         }
         return reply
@@ -3296,6 +3238,74 @@ class MainActivity : Activity() {
     }
 
 
+    /** The thinking peacock: the golden art from the header, breathing while the
+     *  laptop works. Grows and settles, bobs a little, with three gold thought dots
+     *  that light in turn, and a halo that swells with the breath. Alive, not a spinner. */
+    inner class PeacockThinkingView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val bmp: Bitmap? = try {
+            val b64 = context.assets.open("peacock_live.b64")
+                .bufferedReader().use { it.readText() }
+            val raw = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(raw, 0, raw.size)
+        } catch (_: Exception) { null }
+        private var phase = 0.0
+        private var lastNs = System.nanoTime()
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            lastNs = System.nanoTime()
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val now = System.nanoTime()
+            val dt = ((now - lastNs) / 1e9).coerceIn(0.0, 0.05)
+            lastNs = now
+            phase += dt * 2.1
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = minOf(width, height) / 2f
+            val breath = (1.0 + 0.09 * kotlin.math.sin(phase)).toFloat()
+            // halo: a soft gold ring that swells and fades with the breath
+            val halo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2).toFloat()
+            paint.color = Color.argb((40 + 90 * halo).toInt(), 212, 175, 55)
+            canvas.drawCircle(cx, cy, r * (0.94f + 0.05f * halo), paint)
+            // dark disc
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(26, 24, 18)
+            canvas.drawCircle(cx, cy, r - dp(1), paint)
+            bmp?.let { b ->
+                canvas.save()
+                canvas.clipPath(android.graphics.Path().apply {
+                    addCircle(cx, cy, r - dp(2), android.graphics.Path.Direction.CW)
+                })
+                // Breathing scale about the centre, with a small bob, so the body
+                // rises and settles instead of just pulsing in place.
+                val bob = (dp(1).toFloat() * kotlin.math.sin(phase * 2.0)).toFloat()
+                canvas.translate(0f, bob)
+                canvas.scale(breath, breath, cx, cy)
+                val side = minOf(b.width, (b.height * 0.78f).toInt())
+                val src = Rect((b.width - side) / 2, 0, (b.width + side) / 2, side)
+                canvas.drawBitmap(b, src, RectF(cx - r, cy - r, cx + r, cy + r), bitmapPaint)
+                canvas.restore()
+            }
+            // three thought dots, lighting in turn
+            val dotR = dp(2).toFloat() * 1.1f
+            val dotY = cy + r * 0.62f
+            for (i in 0 until 3) {
+                val lit = (kotlin.math.sin(phase * 1.8 - i * 0.9) + 1.0) / 2.0
+                paint.color = Color.argb((70 + 170 * lit).toInt(), 255, 214, 122)
+                canvas.drawCircle(cx + (i - 1) * dp(7), dotY, dotR, paint)
+            }
+            if (isShown) postInvalidateOnAnimation()
+        }
+    }
+
     /** Small circular golden peacock avatar. Natural colours always;
      *  a calm gold ring pulses only while thinking or working. */
     inner class PeacockAvatarView(context: Context) : View(context) {
@@ -3594,13 +3604,18 @@ class MainActivity : Activity() {
                     "اللابتوبات", "اللابتوب", "لابتوبات", "لابتوب",
                     "اللاب توب", "لاب توب", "السيرفرات", "سيرفرات",
                     "السيرفر", "سيرفر", "الخوادم", "الخادم", "خوادم")) {
-                t = t.replace(word, "Peacock")
+                t = t.replace(word, "جهازك")
             }
-            t = t.replace("على اللاب", "").replace("اللاب", "Peacock")
+            t = t.replace("على اللاب", "على جهازك").replace("على اللابتوب", "على جهازك")
             // Standalone لاب only, never inside another Arabic word.
             t = t.replace(
                 Regex("(?<![\\u0600-\\u06FF])لاب(?![\\u0600-\\u06FF])"),
-                "Peacock")
+                "جهازك")
+            // Machine lines from a tool block are for the log, not the bubble.
+            t = t.split("\n").filterNot { line ->
+                Regex("^\\s*(FILE:|path:|format:|preview:|verified=|size:|mime:)", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(line)
+            }.joinToString("\n")
             return t.replace(Regex("[ \\t]{2,}"), " ").trim()
         }
 
