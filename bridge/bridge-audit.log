@@ -439,3 +439,18 @@
 2026-12-26 01:08:21 SETTINGS minimal_restrictions=True
 2026-12-26 01:08:21 PERMISSION source=test tool=laptop_shell level=D decision=explicit_approval_required approved=False explicit=False summary='تشغيل أمر على اللاب: Start-Process https://pay.example/x'
 2026-12-26 01:08:21 PERMISSION source=test tool=read_file level=D decision=denied approved=False explicit=False summary='قراءة ملف: /home/sandbox/.peacock-mythos/bridge-token'
+2026-12-28 00:13:31 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 00:13:31 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 00:13:31 APP-SETTING 1.3
+2026-12-28 00:13:31 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 00:13:31 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 00:13:40 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 00:13:40 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 00:13:40 APP-SETTING 1.3
+2026-12-28 00:13:40 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 00:13:40 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 00:14:11 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 00:14:11 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 00:14:11 APP-SETTING 1.3
+2026-12-28 00:14:11 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 00:14:11 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"

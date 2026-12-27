@@ -4106,6 +4106,7 @@ def deterministic_chat_reply(text):
 
 # --- Tool-call parser: tool text must never leak to the user -------------
 KNOWN_TOOLS = {
+    "app_setting",
     "laptop_shell",
     "list_dir",
     "read_file",
@@ -4294,6 +4295,7 @@ def _agent_parse(text):
 _TOOL_DOCS = {
     "laptop_shell": 'laptop_shell {"command":"PowerShell"} - use when the request is a command to run on the laptop (run, execute, install, open a program). Example: {"command":"echo hi"}. Not for reading one file (read_file).',
     "phone_do": 'phone_do {"action":"screen|tap|type|settings|back|open","text":"...","package":"..."} - use when he asks about the phone itself (what is on my screen, open an app on my phone). Example: {"action":"screen"}.',
+    "app_setting": 'app_setting {"set":"font_scale|notifications|reply_style","value":"..."} - change a setting of the phone app itself, in his own words, without sending him to a settings screen. font_scale is a number 0.85-1.6 (1 normal, 1.3 noticeably larger), notifications is on|off, reply_style is brief|normal. Example: {"set":"font_scale","value":"1.3"} for "كبر الخط".',
     "list_dir": 'list_dir {"path":"C:\\\\folder"} - use when he asks WHAT IS IN a folder. Example: {"path":"C:\\\\Users\\\\Public"}. Not for reading a file (read_file).',
     "read_file": 'read_file {"path":"C:\\\\file.txt"} - use when he names ONE file and wants its content. Example: {"path":"C:\\\\Users\\\\Public\\\\notes.txt"}. Not for folders (list_dir), not for docx/xlsx/pdf (read_document).',
     "write_file": 'write_file {"path":"C:\\\\file.txt","content":"..."} - use when he says write or create a FILE with content. Example: {"path":"C:\\\\Users\\\\SMarTech\\\\Desktop\\\\m.txt","content":"hello"}. Not for Word/Excel (create_document).',
@@ -6189,6 +6191,7 @@ Tools:
 - agents37_plan {"steps":[{"ref":"a","agent":"github","input":"..."},{"ref":"b","agent":"summarizer","input":"","depends_on":["a"]}]} : multi-domain/sequenced task, one step per specialist; depends_on refs finish first and their results reach the dependent step as evidence. On error/unknown agent fix the id from did_you_mean and retry once; never claim an agent ran without its TOOL_RESULT.
 - proactive_digest {} : what is waiting for his attention (events, tasks, projects).
 - phone_do {"action":"open_app|share|notify","args":{...}} : act on the phone itself.
+- app_setting {"set":"font_scale|notifications|reply_style","value":"..."} : change a setting of the phone app itself. He says it in his own words ("كبر الخط", "صغّر الخط", "قفل الإشعارات", "خلي الردود أقصّر") - pick the key and the value yourself and call it; never ask him to open settings. font_scale is a number 0.85-1.6 (1 is normal, 1.3 is noticeably larger, 0.85 smaller), notifications is on|off, reply_style is brief|normal.
 - install_program {"url":"https://...","name":"..."} : download and install a program on the laptop.
 - android_reverse {"action":"info|search|diff|decompile","path":"C:\\...\\app.apk","query":"...","other":"C:\\...\\old.apk"} : static analysis of an APK on the laptop - package, version, manifest, permissions, components, URLs, key-shaped strings, tracker libraries, native libs, and a diff between two builds. Reads only; it never patches or repackages an app.
 - computer {"action":"screenshot|click|move|type|key|clipboard_get|clipboard_set|windows","x":0,"y":0,"text":"...","keys":"{ENTER}"} : drive the machine itself - screen grab, mouse, keyboard, clipboard, list open windows. Use it when he says "شوف الشاشة", "اضغط", "اكتب", "انسخ/الصق", or asks what is open.
@@ -6813,6 +6816,9 @@ def _agent_summary(tool, args):
             + " "
             + str(args.get("text") or args.get("keys") or "")[:60]
         )
+    if tool == "app_setting":
+        return ("إعداد في التطبيق: " + str(args.get("set") or "")
+                + " = " + str(args.get("value") or ""))
     if tool == "read_file":
         return "قراءة ملف: " + str(args.get("path") or "")
     if tool == "list_dir":
@@ -7300,6 +7306,43 @@ def android_reverse(args):
     return "error: unknown action %r - use info, search, diff or decompile" % action
 
 
+# --- settings of the phone app itself ---------------------------------------
+# The phone is a front end with no model, so a setting of the app itself is decided here
+# and handed back inside the tool step, which the app applies and re-renders. Only these
+# keys exist, so a model cannot invent a setting that would break the screen.
+#: Only what the app can apply today. Language and theme are not here because the app has
+#: no per-language strings and no light palette yet: adding them here first would promise
+#: a change the screen cannot show.
+APP_SETTINGS = {
+    "font_scale": ("0.85", "1.6"),
+    "notifications": ("on", "off"),
+    "reply_style": ("brief", "normal"),
+}
+
+
+def app_setting_value(key, value):
+    """(True, cleaned) for a setting the app has, or (False, why not)."""
+    key = str(key or "").strip().lower()
+    value = str(value or "").strip().lower()
+    if key not in APP_SETTINGS:
+        return False, (
+            f"unknown setting {key!r}; it is one of: "
+            + ", ".join(sorted(APP_SETTINGS))
+        )
+    low, high = APP_SETTINGS[key]
+    if key == "font_scale":
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return False, f"font_scale needs a number between {low} and {high}"
+        if not float(low) <= number <= float(high):
+            return False, f"font_scale must be between {low} and {high}"
+        return True, (f"{number:.2f}").rstrip("0").rstrip(".")
+    if value not in (low, high):
+        return False, f"{key} is one of: {low}, {high}"
+    return True, value
+
+
 def _agent_run_tool(
     tool, args, approved=False, explicit_approved=False, source="agent", gate_checked=False
 ):
@@ -7322,6 +7365,14 @@ def _agent_run_tool(
         if not gate["allowed"]:
             return f"error: permission {gate['decision']} (level {gate['level']}): {gate['reason']}"
     audit(f"AGENT-TOOL {tool}: {str(args)[:300]!r}")
+    if tool == "app_setting":
+        ok, cleaned = app_setting_value(
+            args.get("set") or args.get("key"), args.get("value")
+        )
+        if not ok:
+            return "error: " + cleaned
+        audit(f"APP-SETTING {cleaned}")
+        return f"done: {args.get('set') or args.get('key')} = {cleaned}"
     if tool == "notify":
         title = str(args.get("title") or "").strip()
         if not title:
@@ -8030,6 +8081,13 @@ def agent_chat(payload):
     except Exception:
         pass
     msgs = [{"role": "system", "content": _agent_system_for(last_user)}]
+    # He asked for shorter answers from chat ("خلي الردود أقصّر"): the app sends the
+    # style with the request, and it becomes one line of the system prompt.
+    if str(payload.get("style") or "") == "brief":
+        msgs[0]["content"] += (
+            "\n\nSTYLE: he asked for short answers. Lead with the result, two or three "
+            "sentences, no preamble and no list unless he asked for one."
+        )
     msgs += clean_history[-8:] if len(last_user.split()) < 40 else clean_history
     # 3) Explicit actions preroute to real tools; the verified result
     #    is formatted deterministically (no model summary, no leak).

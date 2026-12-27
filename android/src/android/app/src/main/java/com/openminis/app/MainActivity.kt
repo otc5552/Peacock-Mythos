@@ -72,6 +72,13 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var statusView: TextView
+
+    // The one visible way to take an update: he asked twice for a button that
+    // downloads and installs, instead of a check that says nothing when it fails.
+    private lateinit var updateButton: Button
+    @Volatile private var updateVersion = ""
+    @Volatile private var updateUrl = ""
+    @Volatile private var updating = false
     private var avatarView: PeacockAvatarView? = null
     private var offlineNotice: TextView? = null
     private lateinit var scroll: ScrollView
@@ -240,6 +247,8 @@ class MainActivity : Activity() {
         startAutoPair()
         checkHealth()
         checkUpdate(silent = true)
+        // A font size he set from chat survives the restart.
+        prefs.getFloat(KEY_FONT_SCALE, 1f).takeIf { it != 1f }?.let { setFontScale(it) }
         if (server.isBlank()) showOfflineNoticeOnce()
         // Automation hook, for the emulator run that proves the phone reaches
         // the laptop: `adb shell am start -n com.peacockai.mythos/.MainActivity
@@ -517,6 +526,17 @@ class MainActivity : Activity() {
             }
         })
         titleBox.addView(statusView)
+        updateButton = Button(this).apply {
+            text = "تحديث"
+            textSize = 11f
+            setTextColor(Color.rgb(255, 214, 122))
+            background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
+            minWidth = 0; minimumWidth = 0
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            visibility = View.GONE
+            setOnClickListener { startUpdate() }
+        }
+        titleBox.addView(updateButton)
         header.addView(titleBox)
         header.addView(circleButton("✏️", 42) { newChat() })
         header.addView(circleButton("⚙️", 42) { toggleSettings(true) })
@@ -2363,6 +2383,8 @@ class MainActivity : Activity() {
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .build()
+            // "قفل الإشعارات" from chat: the model sets this, and the app stops posting.
+            if (!prefs.getBoolean(KEY_NOTIFICATIONS_ON, true)) return
             (getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager)
                 .notify(key.hashCode(), notification)
@@ -2704,7 +2726,9 @@ class MainActivity : Activity() {
             }
             val payload = JSONObject().put("messages", messages)
                 .put("approval_mode",
-                    prefs.getString(KEY_APPROVAL, "sensitive")).toString()
+                    prefs.getString(KEY_APPROVAL, "sensitive"))
+                // How long his answers are, when he asked for shorter ones.
+                .put("style", prefs.getString(KEY_REPLY_STYLE, "normal")).toString()
             val startJson = JSONObject(
                 httpPost("$server/agent/chat?async=1", payload, 30_000))
             val job = startJson.optString("job")
@@ -2723,6 +2747,9 @@ class MainActivity : Activity() {
                 runOnUiThread { bubble.text = reply }
             } else {
                 reply = renderAgentResult(result, bubble)
+                // A setting the model changed for him: applied here, so the screen follows
+                // before he can wonder where the settings screen went.
+                applyAppSettings(result.optJSONArray("steps"))
             }
             connected = true
         } catch (e: IOException) {
@@ -2883,9 +2910,121 @@ class MainActivity : Activity() {
         return ok
     }
 
-    /** ينزّل الـAPK بنفسه ويسلّمه لشاشة التثبيت لما يخلص.
-     *  قبل كده كان بيفتح متصفح ويقفل، والمستخدم يفضل يدور على الملف. */
-    private fun downloadUpdate(url: String) {
+    // ---------- settings the model changes in the app itself ----------
+
+    /** Base text size per view, so rescaling never compounds. */
+    private val baseTextPx = java.util.WeakHashMap<TextView, Float>()
+
+    /**
+     * The three settings the app can apply today, the same three the bridge allows.
+     * Anything else is ignored: a setting the app does not have must never half-apply.
+     */
+    private fun applyAppSettings(steps: JSONArray?) {
+        if (steps == null) return
+        var changed: String? = null
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("tool") != "app_setting") continue
+            val args = step.optJSONObject("args") ?: continue
+            val key = (args.optString("set").ifBlank { args.optString("key") }).lowercase()
+            val value = args.optString("value").lowercase()
+            when (key) {
+                "font_scale" -> {
+                    val scale = value.toFloatOrNull()?.coerceIn(0.85f, 1.6f) ?: continue
+                    prefs.edit().putFloat(KEY_FONT_SCALE, scale).apply()
+                    runOnUiThread { setFontScale(scale) }
+                    changed = if (scale > 1f) "الخط بقى أكبر" else "الخط بقى أصغر"
+                }
+                "notifications" -> {
+                    if (value != "on" && value != "off") continue
+                    val on = value == "on"
+                    prefs.edit().putBoolean(KEY_NOTIFICATIONS_ON, on).apply()
+                    changed = if (on) "الإشعارات رجعت" else "الإشعارات اتقفلت"
+                }
+                "reply_style" -> {
+                    if (value != "brief" && value != "normal") continue
+                    prefs.edit().putString(KEY_REPLY_STYLE, value).apply()
+                    changed = if (value == "brief") "الردود بقت أقصر" else "الردود رجعت عادي"
+                }
+            }
+        }
+        changed?.let { toast(it) }
+    }
+
+    /** Every text in the chat area at [scale] of its own base size. */
+    private fun setFontScale(scale: Float) {
+        try {
+            rescaleText(messagesBox, scale)
+            rescaleText(input, scale)
+            if (::statusView.isInitialized) {
+                val base = baseTextPx.getOrPut(statusView) { statusView.textSize }
+                statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base * scale)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun rescaleText(view: View, scale: Float) {
+        if (view is TextView) {
+            val base = baseTextPx.getOrPut(view) { view.textSize }
+            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base * scale)
+        }
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) rescaleText(view.getChildAt(i), scale)
+        }
+    }
+
+    // ---------- updates: the version file CI publishes ----------
+
+    /** Periodic re-check while the app stays installed/open: at most
+     *  once every 6 hours, on top of the check at launch. */
+    private fun maybeCheckUpdate() {
+        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS)
+            checkUpdate(silent = true)
+    }
+
+    /** The file CI publishes next to the APK: one small GET, no API rate limit. */
+    private fun checkUpdate(silent: Boolean) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK,
+            System.currentTimeMillis()).apply()
+        io.execute {
+            val found = try {
+                val body = httpGet(UPDATE_VERSION_URL, 10_000)
+                val o = JSONObject(body)
+                val code = o.optInt("versionCode")
+                val name = o.optString("versionName")
+                val url = o.optString("url")
+                val current = packageManager.getPackageInfo(packageName, 0)
+                    .longVersionCode.toInt()
+                if (code > current && url.isNotBlank()) Triple(name, url, code) else null
+            } catch (_: Exception) {
+                // A check that cannot answer says nothing: he asked for silence
+                // here, not for an error on every open.
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (found != null) {
+                    updateVersion = found.first
+                    updateUrl = found.second
+                    if (::updateButton.isInitialized) {
+                        updateButton.text = "تحديث ${found.first}"
+                        updateButton.visibility = View.VISIBLE
+                    }
+                } else if (!silent) {
+                    toast("انت على أحدث إصدار")
+                }
+            }
+        }
+    }
+
+    /** One tap: download with progress in the button, then hand it to the installer. */
+    private fun startUpdate() {
+        val url = updateUrl
+        if (updating || url.isBlank()) return
+        updating = true
+        if (::updateButton.isInitialized) updateButton.text = "بنزّل… 0%"
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
@@ -2902,11 +3041,14 @@ class MainActivity : Activity() {
                     if (intent?.getLongExtra(
                             android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != id) return
                     try { unregisterReceiver(this) } catch (_: Exception) { }
+                    updating = false
                     val uri = dm.getUriForDownloadedFile(id)
                     if (uri == null) {
-                        toast("التنزيل وقف. افتح الرابط في المتصفح لو حصل تاني.")
+                        if (::updateButton.isInitialized) updateButton.text = "التنزيل وقف"
+                        toast("التنزيل وقف. جرّب تاني بعد شوية.")
                         return
                     }
+                    if (::updateButton.isInitialized) updateButton.text = "بنثبّت…"
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -2924,94 +3066,43 @@ class MainActivity : Activity() {
                 registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             else
                 registerReceiver(receiver, filter)
-            toast("بيتنزّل… شاشة التثبيت هتفتح لوحدها لما يخلص")
-        } catch (e: Exception) {
-            // Silently falling back to a browser hid a real reason: some
-            // devices have no DownloadManager at all. Say which it is.
-            val why = e.message ?: e.javaClass.simpleName
-            android.util.Log.w("PeacockUpdate", "in-app download failed: $why")
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                toast("التنزيل من التطبيق مش متاح هنا ($why). فتحت الرابط في المتصفح.")
-            } catch (_: Exception) {
-                toast("مش قادر أفتح رابط التحديث")
-            }
-        }
-    }
-
-    // ---------- updates: same GitHub Releases path ----------
-
-    /** Periodic re-check while the app stays installed/open: at most
-     *  once every 6 hours, on top of the check at launch. */
-    private fun maybeCheckUpdate() {
-        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
-        if (System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS)
-            checkUpdate(silent = true)
-    }
-
-    private fun checkUpdate(silent: Boolean) {
-        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK,
-            System.currentTimeMillis()).apply()
-        io.execute {
-            try {
-                val body = httpGet(
-                    "https://api.github.com/repos/otc5552/Peacock-Mythos-App/releases?per_page=10",
-                    10_000)
-                val releases = JSONArray(body)
-                var bestTag: String? = null
-                var bestCode = -1
-                var bestUrl: String? = null
-                for (i in 0 until releases.length()) {
-                    val rel = releases.getJSONObject(i)
-                    if (rel.optBoolean("draft") ||
-                        rel.optBoolean("prerelease")) continue
-                    val tag = rel.optString("tag_name")
-                    val code = versionCodeOf(tag) ?: continue
-                    if (code <= bestCode) continue
-                    val assets = rel.optJSONArray("assets") ?: continue
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        if (asset.optString("name") == "app-debug.apk") {
-                            bestTag = tag; bestCode = code
-                            bestUrl = asset.optString("browser_download_url")
+            // Progress in the button itself: the system notification shows it too,
+            // but he should see it where he tapped.
+            Thread {
+                var lastPct = -1
+                while (updating) {
+                    val pct = try {
+                        val cursor = dm.query(android.app.DownloadManager.Query().setFilterById(id))
+                        var value = -1
+                        if (cursor != null) {
+                            if (cursor.moveToFirst()) {
+                                val done = cursor.getInt(cursor.getColumnIndexOrThrow(
+                                    android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                                val total = cursor.getInt(cursor.getColumnIndexOrThrow(
+                                    android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                                if (total > 0) value = (done * 100) / total
+                            }
+                            cursor.close()
+                        }
+                        value
+                    } catch (_: Exception) {
+                        -1
+                    }
+                    if (pct >= 0 && pct != lastPct) {
+                        lastPct = pct
+                        runOnUiThread {
+                            if (::updateButton.isInitialized && updating)
+                                updateButton.text = "بنزّل… $pct%"
                         }
                     }
+                    Thread.sleep(700)
                 }
-                val current = packageManager.getPackageInfo(packageName, 0)
-                    .longVersionCode.toInt()
-                val skipped = prefs.getString(KEY_SKIPPED_UPDATE, "") ?: ""
-                val snoozedUntil = prefs.getLong(KEY_UPDATE_SNOOZED_UNTIL, 0L)
-                val snoozed = bestTag == skipped &&
-                    System.currentTimeMillis() < snoozedUntil
-                if (bestTag != null && bestCode > current && bestUrl != null
-                    && (!silent || !snoozed)) {
-                    val url = bestUrl
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        AlertDialog.Builder(this)
-                            .setTitle("في تحديث جديد")
-                            .setMessage("إصدار $bestTag جاهز. هينزل في التنزيلات، وأول ما يخلص هيفتحلك شاشة التثبيت — توافق عليها زي أي تحديث، وبيتثبت فوق النسخة الحالية من غير حذف.")
-                            .setPositiveButton("تحديث دلوقتي") { _, _ -> downloadUpdate(url) }
-                            .setNegativeButton("بعدين") { _, _ ->
-                                // "بعدين" snoozes this version for a day:
-                                // no nagging on every resume, but the
-                                // update is offered again tomorrow instead
-                                // of being hidden forever.
-                                prefs.edit()
-                                    .putString(KEY_SKIPPED_UPDATE, bestTag)
-                                    .putLong(KEY_UPDATE_SNOOZED_UNTIL,
-                                        System.currentTimeMillis() +
-                                            UPDATE_SNOOZE_MS)
-                                    .apply()
-                            }
-                            .show()
-                    }
-                } else if (!silent) {
-                    runOnUiThread { toast("انت على أحدث إصدار") }
-                }
-            } catch (_: Exception) {
-                if (!silent) runOnUiThread { toast("مش قادر أفحص التحديثات دلوقتي") }
-            }
+            }.start()
+        } catch (e: Exception) {
+            updating = false
+            android.util.Log.w("PeacockUpdate", "in-app download failed: ${e.message}")
+            if (::updateButton.isInitialized) updateButton.text = "التنزيل فشل"
+            toast("التنزيل فشل. جرّب تاني بعد شوية.")
         }
     }
 
@@ -3272,9 +3363,14 @@ class MainActivity : Activity() {
             "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
+        private const val KEY_FONT_SCALE = "app_font_scale"
+        private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
+        private const val KEY_REPLY_STYLE = "app_reply_style"
         private const val KEY_LAST_UPDATE_CHECK = "update_last_check"
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
+        private const val UPDATE_VERSION_URL =
+            "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/apk-version.json"
         private const val UPDATE_SNOOZE_MS = 24L * 60 * 60 * 1000
         private const val KEY_APPROVAL = "approval_mode"
         private const val KEY_TOKEN = "access_token"
