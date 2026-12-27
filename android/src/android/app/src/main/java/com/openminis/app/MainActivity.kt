@@ -326,6 +326,7 @@ class MainActivity : Activity() {
                         connected = true
                         runOnUiThread { checkHealth() }
                         io.execute { pollEventsOnce() }
+                        runOnUiThread { resumePendingJob() }
                         drainQueue()
                     }
                     attempt = 0
@@ -2443,15 +2444,20 @@ class MainActivity : Activity() {
      *  resume after the app was killed mid-job. */
     private fun awaitChatJob(job: String): JSONObject? {
         val deadline = System.currentTimeMillis() + 25 * 60 * 1000
+        var failures = 0
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(2_500)
             try {
                 val st = JSONObject(httpGet("$server/agent/chat?id=" + job, 25_000))
+                failures = 0
                 if (st.optString("status") == "done") {
                     return st.optJSONObject("result") ?: JSONObject().put("reply", "")
                 }
             } catch (e: Exception) {
                 android.util.Log.i("PeacockChat", "poll failed: " + e)
+                // Offline must not look like thinking forever: three
+                // straight failures end the wait as a connection loss.
+                if (++failures >= 3) throw IOException("connection lost")
             }
         }
         return null
@@ -2461,12 +2467,21 @@ class MainActivity : Activity() {
     private fun resumePendingJob() {
         val job = prefs.getString(KEY_PENDING_JOB, "") ?: ""
         if (job.isBlank() || busy) return
+        if (server.isBlank()) { showOfflineNoticeOnce(); return }
         android.util.Log.i("PeacockChat", "resuming job " + job)
         busy = true
         sendButton.isEnabled = false
         val bubble = addBubble("assistant", "بيفكر… (استكمال)")
         io.execute {
-            val result = awaitChatJob(job)
+            val result = try { awaitChatJob(job) } catch (_: IOException) {
+                runOnUiThread {
+                    messagesBox.removeView(bubble)
+                    showOfflineNoticeOnce()
+                    statusView.text = "غير متصل"
+                }
+                finishBusy("")
+                return@execute
+            }
             prefs.edit().remove(KEY_PENDING_JOB).apply()
             var reply = ""
             if (result == null) {
@@ -2499,6 +2514,7 @@ class MainActivity : Activity() {
      *  Returns false only for a connection failure worth requeueing. */
     private fun runAgent(text: String, queueId: String = ""): Boolean {
         busy = true
+        connected = true
         agentState = "يفكر…"
         var bubbleRef: TextView? = null
         val bubbleLatch = java.util.concurrent.CountDownLatch(1)
@@ -2517,8 +2533,10 @@ class MainActivity : Activity() {
                 }
                 val secs = (System.currentTimeMillis() - startedAt) / 1000
                 runOnUiThread {
-                    bubble.text = "$agentState ($secs ثانية)"
-                    statusView.text = agentState
+                    if (busy && connected) {
+                        bubble.text = "$agentState ($secs ثانية)"
+                        statusView.text = agentState
+                    }
                 }
             }
         }.apply { isDaemon = true; start() }
