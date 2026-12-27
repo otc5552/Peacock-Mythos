@@ -5890,6 +5890,22 @@ def _integration_error_reply(data):
     return "ما قدرتش أقرأ من " + iid + ": " + (reason[:300] or "سبب غير معروف")
 
 
+_AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+              "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+def _ar_date(value):
+    """ISO timestamp -> plain Arabic date; never show raw ISO to the user."""
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    try:
+        d = _dt.fromisoformat(s.replace("Z", "+00:00"))
+        return f"{d.day} {_AR_MONTHS[d.month - 1]} {d.year}"
+    except Exception:
+        return s[:10]
+
+
 def _format_tool_reply_inner(tool, args, result):
     """Deterministic user reply from a verified tool result."""
     result = str(result or "")
@@ -5926,7 +5942,7 @@ def _format_tool_reply_inner(tool, args, result):
                 lines.append(
                     f"- {msg.get('subject') or '(بدون عنوان)'} | "
                     f"من: {msg.get('from') or ''} | "
-                    f"{msg.get('date') or ''}\n  "
+                    f"{_ar_date(msg.get('date'))}\n  "
                     f"{(msg.get('snippet') or '')[:160]}"
                 )
             return "\n".join(lines)
@@ -5938,7 +5954,7 @@ def _format_tool_reply_inner(tool, args, result):
             for ev in events:
                 start = ev.get("start") or {}
                 when = start.get("dateTime") or start.get("date") or ev.get("start_time") or ""
-                lines.append(f"- {ev.get('summary') or '(بدون عنوان)'} | {when}")
+                lines.append(f"- {ev.get('summary') or '(بدون عنوان)'} — {_ar_date(when)}")
             return "\n".join(lines)
         if iid == "github":
             if action == "account":
@@ -5956,8 +5972,7 @@ def _format_tool_reply_inner(tool, args, result):
                     lines.append(
                         f"- {c.get('title') or '(بدون عنوان)'}"
                         f" — {c.get('author') or ''}"
-                        f" | {(c.get('date') or '')[:10]}"
-                        f" | {c.get('sha') or ''}"
+                        f" — {_ar_date(c.get('date'))}"
                     )
                 return "\n".join(lines)
             if action == "repo" and isinstance(inner, dict):
@@ -5966,19 +5981,35 @@ def _format_tool_reply_inner(tool, args, result):
                     f"فرع {inner.get('default_branch') or 'main'}، "
                     f"لغة {inner.get('language') or 'غير معروفة'}، "
                     f"مشاكل مفتوحة {inner.get('open_issues_count') or 0}، "
-                    f"آخر تحديث {str(inner.get('pushed_at') or '')[:10]}"
+                    f"آخر شغل عليه {_ar_date(inner.get('pushed_at'))}"
                 )
             if isinstance(inner, list):
-                lines = ["مستودعات GitHub:"]
-                for r in inner[:20]:
+                if not inner:
+                    return "فحصت GitHub: ما لقيتش مستودعات في حسابك."
+                priv = sum(1 for r in inner if r.get("private"))
+                lines = [
+                    f"فحصت GitHub: عندك {len(inner)} مستودع"
+                    + (f"، منهم {priv} خاص والباقي عام." if priv
+                       else "، وكلها عامة.")
+                    + " أحدثها شغلًا:"
+                ]
+                for r in inner[:8]:
+                    name = str(r.get("full_name") or "").split("/")[-1]
+                    desc = str(r.get("description") or "").strip()
                     lines.append(
-                        f"- {r.get('full_name')}"
-                        f"{' (خاص)' if r.get('private') else ''} | "
-                        f"آخر تحديث {r.get('updated_at') or ''}"
+                        f"• {name}"
+                        + (" (خاص)" if r.get("private") else "")
+                        + f" — آخر شغل عليه {_ar_date(r.get('updated_at'))}"
+                        + (f". {desc[:90]}" if desc else "")
+                    )
+                if len(inner) > 8:
+                    lines.append(
+                        f"والباقي {len(inner) - 8} مستودع أقدم، "
+                        "قولّي اسم أي واحد وأشرحهولك."
                     )
                 return "\n".join(lines)
-            return json.dumps(inner, ensure_ascii=False)[:2500]
-        return json.dumps(inner, ensure_ascii=False)[:2500]
+            return "فحصت GitHub بس النتيجة ما كانتش واضحة، جرّب تاني."
+        return "قرأت النتيجة بس ما قدرتش ألخّصها، جرّب تطلبها بصيغة أوضح."
     if tool == "integrations_status":
         try:
             items = json.loads(result).get("integrations", [])
