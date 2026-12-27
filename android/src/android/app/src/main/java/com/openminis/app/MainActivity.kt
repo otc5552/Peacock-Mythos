@@ -12,11 +12,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -72,7 +71,8 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var statusView: TextView
-    private var peacockStage: PeacockStageView? = null
+    private var avatarView: PeacockAvatarView? = null
+    private var offlineNotice: TextView? = null
     private lateinit var scroll: ScrollView
     private lateinit var messagesBox: LinearLayout
     private lateinit var input: EditText
@@ -200,11 +200,7 @@ class MainActivity : Activity() {
         startReconnectLoop()
         checkHealth()
         checkUpdate(silent = true)
-        if (server.isBlank()) {
-            addBubble("assistant",
-                "محتاج إعداد الاتصال مرة واحدة: افتح الإعدادات، " +
-                "اكتب العنوان والمنفذ، وبعدين اعمل اقتران بالرمز المؤقت.")
-        }
+        if (server.isBlank()) showOfflineNoticeOnce()
         // Automation hook, for the emulator run that proves the phone reaches
         // the laptop: `adb shell am start -n com.peacockai.mythos/.MainActivity
         // --es prompt "..."` types that request and sends it. Only an intent
@@ -292,9 +288,7 @@ class MainActivity : Activity() {
                     d.optBoolean("explicit"))
             }
         } catch (_: Exception) { }
-        val queued = pendingQueue().length()
-        if (queued > 0) addBubble("assistant",
-            "في $queued رسالة في الانتظار، هتتبعت أول ما الاتصال يرجع.")
+        if (pendingQueue().length() > 0) showOfflineNoticeOnce()
     }
 
     private fun pendingQueue(): JSONArray = try {
@@ -436,52 +430,39 @@ class MainActivity : Activity() {
             setBackgroundColor(BLACK)
         }
 
-        // Header: side circles, centre avatar + name pill
-        val header = FrameLayout(this).apply { setPadding(dp(12), dp(10), dp(12), 0) }
-        val leftBtns = LinearLayout(this).apply {
+        // Header: clean top bar, small golden avatar + name + status
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(circleButton("✏️") { newChat() })
-            addView(circleButton("⚙️") { toggleSettings(true) })
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(10), dp(8))
         }
-        header.addView(leftBtns, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP))
-        header.addView(circleButton("☰") { toggleDrawer(true) },
-            FrameLayout.LayoutParams(dp(52), dp(52), Gravity.END or Gravity.TOP))
-
-        val centre = LinearLayout(this).apply {
+        avatarView = PeacockAvatarView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+            contentDescription = "Peacock Mythos"
+        }
+        header.addView(avatarView)
+        val titleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                .apply { marginStart = dp(12) }
         }
-        peacockStage = PeacockStageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(230), dp(148))
-            contentDescription = "طاووس بيكوك الحي"
-        }
-        centre.addView(peacockStage)
-        val namePill = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(DARK, 26)
-            setPadding(dp(22), dp(7), dp(22), dp(8))
-            layoutParams = LinearLayout.LayoutParams(-2, -2)
-                .apply { topMargin = -dp(10) }
-        }
-        namePill.addView(TextView(this).apply {
+        titleBox.addView(TextView(this).apply {
             text = "Peacock Mythos 4.5"
-            textSize = 17f
+            textSize = 16.5f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
         })
         statusView = TextView(this).apply {
             text = "بيتحقق…"
-            textSize = 12.5f
-            setTextColor(Color.rgb(190, 190, 200))
-            gravity = Gravity.CENTER
+            textSize = 12f
+            setTextColor(Color.rgb(165, 165, 175))
         }
         statusView.addTextChangedListener(object : TextWatcher {
             private var rewriting = false
             override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun afterTextChanged(e: Editable?) {
+                avatarView?.invalidate()
                 if (rewriting) return
                 val mapped = when (e?.toString()) {
                     "يفكر…" -> "جاري التفكير..."
@@ -494,15 +475,17 @@ class MainActivity : Activity() {
                 rewriting = false
             }
         })
-        namePill.addView(statusView)
-        centre.addView(namePill)
-        header.addView(centre, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
+        titleBox.addView(statusView)
+        header.addView(titleBox)
+        header.addView(circleButton("✏️", 42) { newChat() })
+        header.addView(circleButton("⚙️", 42) { toggleSettings(true) })
+        header.addView(circleButton("☰", 42) { toggleDrawer(true) })
         root.addView(header)
 
         // Quick action chips
         val chips = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(8), dp(10), dp(2))
+            setPadding(dp(14), dp(2), dp(14), dp(4))
         }
         listOf(
             "🖥 الحالة" to "اعرض التاريخ والوقت وحالة Peacock",
@@ -512,11 +495,11 @@ class MainActivity : Activity() {
         ).forEach { (label, prompt) ->
             chips.addView(Button(this).apply {
                 text = label
-                textSize = 13f
-                setTextColor(GOLD_LIGHT)
-                background = rounded(DARK, 20, Color.rgb(90, 74, 20))
+                textSize = 12f
+                setTextColor(Color.rgb(205, 205, 215))
+                background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
                 minWidth = 0; minimumWidth = 0
-                setPadding(dp(14), dp(4), dp(14), dp(4))
+                setPadding(dp(11), dp(2), dp(11), dp(2))
                 layoutParams = LinearLayout.LayoutParams(-2, -2)
                     .apply { setMargins(dp(3), 0, dp(3), 0) }
                 setOnClickListener { sendText(prompt) }
@@ -524,11 +507,11 @@ class MainActivity : Activity() {
         }
         chips.addView(Button(this).apply {
             text = "🏗 مشروع معقد"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            background = rounded(MUSTARD, 20)
+            textSize = 12f
+            setTextColor(GOLD_LIGHT)
+            background = rounded(Color.TRANSPARENT, 16, Color.rgb(90, 74, 20))
             minWidth = 0; minimumWidth = 0
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            setPadding(dp(11), dp(2), dp(11), dp(2))
             setOnClickListener {
                 ecoMode = !ecoMode
                 toast(if (ecoMode) "وضع المشروع المعقد: المنظومة هتخطط وتنفذ وتختبر"
@@ -1147,7 +1130,14 @@ class MainActivity : Activity() {
             val arr = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                history.add(o.getString("role") to o.getString("text"))
+                val role = o.getString("role")
+                val text = o.getString("text")
+                // Old builds saved a repeated offline bubble per retry.
+                // The header status carries that state now; drop them.
+                if (role == "assistant" &&
+                    (text.startsWith("غير متصل دلوقتي") ||
+                     text.startsWith("غير متصل عشان"))) continue
+                history.add(role to text)
             }
         } catch (_: Exception) { history.clear() }
     }
@@ -1164,6 +1154,7 @@ class MainActivity : Activity() {
         if (busy) return
         saveQueue(JSONArray())
         history.clear(); saveHistory()
+        offlineNotice = null
         messagesBox.removeAllViews()
         addBubble("assistant", "محادثة جديدة  🦚 اكتب طلبك وهنفّذ.")
     }
@@ -2365,7 +2356,10 @@ class MainActivity : Activity() {
                 connected = false
                 "غير متصل"
             }
-            runOnUiThread { statusView.text = text }
+            runOnUiThread {
+                statusView.text = text
+                if (connected) clearOfflineNotice()
+            }
             if (connected) drainQueue()
         }
     }
@@ -2388,6 +2382,21 @@ class MainActivity : Activity() {
         if (busy || !connected)
             toast("في الانتظار، هتتبعت أول ما يفضى الاتصال")
         drainQueue()
+    }
+
+    /** One offline notice in the chat, never a stack of repeats.
+     *  Queued messages wait silently and send when connection returns. */
+    private fun showOfflineNoticeOnce() {
+        val existing = offlineNotice
+        if (existing != null && existing.parent != null) return
+        offlineNotice = addBubble("assistant",
+            "غير متصل. رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع. " +
+            "لو دي أول مرة: الإعدادات ← الاتصال والاقتران.")
+    }
+
+    private fun clearOfflineNotice() {
+        offlineNotice?.let { messagesBox.removeView(it) }
+        offlineNotice = null
     }
 
     private fun drainQueue() {
@@ -2548,8 +2557,8 @@ class MainActivity : Activity() {
             ok = false
             connected = false
             runOnUiThread {
-                bubble.text = "غير متصل دلوقتي. لو دي أول مرة، افتح الإعدادات ← الاتصال والاقتران واعمل اقتران. رسالتك في الانتظار " +
-                    "وهتتبعت أول ما الاتصال يرجع."
+                messagesBox.removeView(bubble)
+                showOfflineNoticeOnce()
                 statusView.text = "غير متصل"
             }
         } catch (_: Exception) {
@@ -2686,13 +2695,17 @@ class MainActivity : Activity() {
         } catch (e: IOException) {
             ok = false
             connected = false
-            finalText = "غير متصل دلوقتي. المشروع في الانتظار " +
-                "وهيبدأ أول ما الاتصال يرجع."
         } catch (_: Exception) {
             finalText = "حصلت مشكلة. جرّب تاني."
         }
         if (ok) prefs.edit().remove(KEY_PENDING_TASK).apply()
-        runOnUiThread { bubble.text = sanitizeUiText(finalText) }
+        runOnUiThread {
+            if (!ok && finalText.isBlank()) {
+                messagesBox.removeView(bubble)
+                showOfflineNoticeOnce()
+                statusView.text = "غير متصل"
+            } else bubble.text = sanitizeUiText(finalText)
+        }
         finishBusy(if (ok) finalText else "")
         return ok
     }
@@ -3014,34 +3027,29 @@ class MainActivity : Activity() {
     }
 
 
-    /** Live golden peacock typing on a laptop; speed follows real state.
-     *  Drawn/animated in the UI (not a video). Pauses when not shown. */
-    inner class PeacockStageView(context: Context) : View(context) {
+    /** Small circular golden peacock avatar. Natural colours always;
+     *  a calm gold ring pulses only while thinking or working. */
+    inner class PeacockAvatarView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val bmp = try {
+        private val bmp: Bitmap? = try {
             val b64 = context.assets.open("peacock_live.b64")
                 .bufferedReader().use { it.readText() }
             val raw = Base64.decode(b64, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(raw, 0, raw.size)
         } catch (_: Exception) { null }
-        private var startNs = System.nanoTime()
         private var phase = 0.0
         private var lastNs = System.nanoTime()
 
-        private fun state(): Int {
+        private fun busyState(): Boolean {
             val t = if (::statusView.isInitialized)
                 statusView.text?.toString().orEmpty() else ""
-            return when {
-                t.contains("غير متصل") || t.contains("مش متصل") -> 0
-                t.contains("التفكير") || t.contains("يفكر") -> 2
-                t.contains("العمل") || t.contains("بينفّذ") -> 3
-                else -> 1
-            }
+            return t.contains("التفكير") || t.contains("العمل") ||
+                t.contains("يفكر") || t.contains("بينفّذ")
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow(); lastNs = System.nanoTime()
-            postInvalidateOnAnimation()
+            invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -3049,118 +3057,37 @@ class MainActivity : Activity() {
             val now = System.nanoTime()
             val dt = ((now - lastNs) / 1e9).coerceIn(0.0, 0.05)
             lastNs = now
-            val st = state()
-            val speed = when (st) { 0 -> 0.15; 2 -> 1.6; 3 -> 5.2; else -> 0.8 }
-            phase += dt * speed
-            val w = width.toFloat(); val h = height.toFloat()
-            val u = h / 148f
-            // soft golden glow
+            val busyNow = busyState()
+            if (busyNow) phase += dt * 2.4
+            val cx = width / 2f; val cy = height / 2f
+            val r = minOf(width, height) / 2f
+            // dark disc behind the peacock
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(if (st == 0) 14 else 34, 212, 175, 55)
-            canvas.drawOval(RectF(w*0.08f, h*0.10f, w*0.92f, h*0.96f), paint)
-            // desk
-            paint.color = Color.rgb(58, 44, 18)
-            canvas.drawRoundRect(RectF(w*0.10f, h*0.88f, w*0.94f, h*0.93f),
-                6*u, 6*u, paint)
-            // laptop screen (right side)
-            val sx = w*0.55f; val sy = h*0.30f
-            val sw = w*0.36f; val sh = h*0.44f
-            paint.color = Color.rgb(18, 18, 22)
-            canvas.drawRoundRect(RectF(sx, sy, sx+sw, sy+sh), 8*u, 8*u, paint)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.2f*u
-            paint.color = if (st == 0) Color.rgb(90, 90, 90) else GOLD
-            canvas.drawRoundRect(RectF(sx, sy, sx+sw, sy+sh), 8*u, 8*u, paint)
-            paint.style = Paint.Style.FILL
-            // code lines on screen
-            for (i in 0 until 5) {
-                val frac = when (st) {
-                    0 -> 0.25f
-                    3 -> ((phase*0.9 + i*0.37) % 1.0).toFloat()*0.75f + 0.15f
-                    2 -> 0.35f + 0.2f*kotlin.math.sin(phase + i).toFloat()
-                    else -> 0.55f
-                }
-                paint.color = when {
-                    st == 0 -> Color.rgb(80, 80, 80)
-                    i % 2 == 0 -> Color.rgb(212, 175, 55)
-                    else -> Color.rgb(120, 200, 190)
-                }
-                val ly = sy + sh*(0.16f + i*0.17f)
-                canvas.drawRoundRect(
-                    RectF(sx+sw*0.10f, ly, sx+sw*(0.10f+0.8f*frac), ly+4.5f*u),
-                    2*u, 2*u, paint)
-            }
-            // keyboard base
-            paint.color = Color.rgb(30, 30, 36)
-            val kb = android.graphics.Path().apply {
-                moveTo(sx-sw*0.06f, sy+sh+3*u); lineTo(sx+sw*1.06f, sy+sh+3*u)
-                lineTo(sx+sw*1.14f, h*0.89f); lineTo(sx-sw*0.14f, h*0.89f); close()
-            }
-            canvas.drawPath(kb, paint)
-            for (r in 0 until 2) for (c in 0 until 7) {
-                val flash = st == 3 &&
-                    ((phase*3).toInt() + r*7 + c) % 7 == 0
-                paint.color = if (flash) GOLD else Color.rgb(70, 64, 44)
-                val kx = sx + sw*(0.02f + c*0.135f)
-                val ky = sy + sh + (7 + r*8)*u
-                canvas.drawRoundRect(RectF(kx, ky, kx+sw*0.10f, ky+4.5f*u),
-                    1.5f*u, 1.5f*u, paint)
-            }
-            // peacock (user's golden peacock image), bobbing/tilting
-            val bob = when (st) {
-                0 -> 0f
-                3 -> kotlin.math.sin(phase*2.2).toFloat()*2.2f*u
-                2 -> kotlin.math.sin(phase).toFloat()*1.4f*u
-                else -> kotlin.math.sin(phase).toFloat()*1.0f*u
-            }
-            val tilt = when (st) {
-                0 -> 0f
-                2 -> kotlin.math.sin(phase*0.7).toFloat()*2.5f
-                3 -> kotlin.math.sin(phase*2.2).toFloat()*1.6f
-                else -> kotlin.math.sin(phase*0.6).toFloat()*1.0f
-            }
+            paint.color = Color.rgb(26, 24, 18)
+            canvas.drawCircle(cx, cy, r - dp(1), paint)
             bmp?.let { b ->
-                val pw = w*0.46f; val ph = h*0.94f
-                val px = w*0.10f; val py = h*0.02f + bob
-                val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                if (st == 0) {
-                    val m = ColorMatrix(); m.setSaturation(0.15f)
-                    p.colorFilter = ColorMatrixColorFilter(m); p.alpha = 150
+                canvas.save()
+                val clip = android.graphics.Path().apply {
+                    addCircle(cx, cy, r - dp(2), android.graphics.Path.Direction.CW)
                 }
-                canvas.save()
-                canvas.rotate(tilt, px+pw/2, py+ph*0.75f)
-                canvas.drawBitmap(b, Rect(0, 0, b.width, b.height),
-                    RectF(px, py, px+pw, py+ph), p)
+                canvas.clipPath(clip)
+                // cover the circle with the upper body of the peacock
+                val side = minOf(b.width, (b.height * 0.72f).toInt())
+                val src = Rect((b.width - side) / 2, 0,
+                    (b.width + side) / 2, side)
+                val dst = RectF(cx - r, cy - r, cx + r, cy + r)
+                canvas.drawBitmap(b, src, dst,
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 canvas.restore()
             }
-            // typing wings reaching to the keyboard
-            if (st != 0) {
-                val tapA = kotlin.math.abs(kotlin.math.sin(phase*2.2)).toFloat()
-                val tapB = kotlin.math.abs(kotlin.math.cos(phase*2.2)).toFloat()
-                val amp = if (st == 3) 7f*u else if (st == 2) 2.5f*u else 1.5f*u
-                paint.color = Color.rgb(196, 148, 38)
-                canvas.save()
-                canvas.rotate(-18f, w*0.47f, h*0.72f)
-                canvas.drawOval(RectF(w*0.40f, h*0.68f - tapA*amp,
-                    w*0.60f, h*0.76f - tapA*amp), paint)
-                canvas.restore()
-                paint.color = Color.rgb(164, 118, 28)
-                canvas.save()
-                canvas.rotate(-10f, w*0.49f, h*0.78f)
-                canvas.drawOval(RectF(w*0.42f, h*0.75f - tapB*amp,
-                    w*0.63f, h*0.83f - tapB*amp), paint)
-                canvas.restore()
-            }
-            // thought bubbles while thinking
-            if (st == 2) {
-                paint.color = Color.argb(200, 230, 210, 140)
-                for (i in 0 until 3) {
-                    val r = (3f + i*2.2f)*u
-                    val yy = h*0.20f - i*h*0.075f +
-                        kotlin.math.sin(phase*1.4 + i).toFloat()*2f*u
-                    canvas.drawCircle(w*(0.40f + i*0.045f), yy, r, paint)
-                }
-            }
-            if (isShown) postInvalidateOnAnimation()
+            // gold ring; gentle pulse while busy, steady otherwise
+            val pulse = if (busyNow)
+                (0.55 + 0.45 * kotlin.math.sin(phase)).toFloat() else 0.75f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2).toFloat() * (0.8f + 0.5f * pulse)
+            paint.color = Color.argb((90 + 140 * pulse).toInt(), 212, 175, 55)
+            canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2 - dp(1), paint)
+            if (busyNow && isShown) postInvalidateOnAnimation()
         }
     }
 
