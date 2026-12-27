@@ -1,4 +1,4 @@
-"""Tests for the 37 specialist agents + coordinator (no model, no network)."""
+"""Tests for the 38 specialist agents + coordinator (no model, no network)."""
 import json
 import tempfile
 import threading
@@ -29,16 +29,16 @@ def make_coord(tmp, tool_out="ok", classify=None, gate=None, model=None):
 
 
 class RegistryTest(unittest.TestCase):
-    def test_exactly_37_unique_with_roles(self):
-        self.assertEqual(len(a37.AGENTS), 37)
+    def test_exactly_38_unique_with_roles(self):
+        self.assertEqual(len(a37.AGENTS), 38)
         names = [a["name_ar"] for a in a37.AGENTS.values()]
-        self.assertEqual(len(set(names)), 37)
+        self.assertEqual(len(set(names)), 38)
         for required in ("gmail", "github", "internet", "file_inspector",
                          "reviewer", "debugger", "app_builder", "tester",
                          "drive", "calendar", "word", "excel", "powerpoint",
                          "pdf", "android", "desktop", "frontend", "backend",
                          "database", "devops", "security", "memory",
-                         "scheduler", "facebook", "messaging", "translator",
+                         "scheduler", "facebook", "messenger", "messaging", "translator",
                          "marketing", "jobs", "finance", "customer_support"):
             self.assertIn(required, a37.AGENTS)
         for a in a37.AGENTS.values():
@@ -60,7 +60,7 @@ class CoordinatorTest(unittest.TestCase):
     def test_every_agent_probe_runs_real_handler(self):
         coord, calls = make_coord(self.tmp)
         results = coord.probe_all()
-        self.assertEqual(len(results), 37)
+        self.assertEqual(len(results), 38)
         failed = {k: v for k, v in results.items() if v["status"] != "done"}
         self.assertEqual(failed, {})
         self.assertTrue(calls)  # real bridge tools were invoked

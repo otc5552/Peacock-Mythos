@@ -1,4 +1,4 @@
-"""Peacock 37 specialist agents + coordinator (sibling of peacock_bridge).
+"""Peacock specialist agents (37 + Messenger) + coordinator (sibling of peacock_bridge).
 
 One local model manages 37 specialists.  Deterministic tool work may run
 in parallel (bounded); anything that needs the model is serialised on a
@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 LEVEL_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
 
 # id, name_ar, ceiling, tools, description, handler kind
@@ -104,6 +104,9 @@ _ROWS = [
     ("facebook", "مسؤول فيسبوك والصفحات", "C",
      ["browser_open", "fetch_url", "integration_draft", "accounts_status"],
      "صفحات فيسبوك: مسودات منشورات وردود؛ النشر بموافقة.", "facebook"),
+    ("messenger", "مسؤول ماسينجر", "C",
+     ["integration_draft", "integration_send", "integrations_status", "accounts_status"],
+     "ماسينجر صفحة شركة بيكوك ايه اي: حالة الربط ومسودات ردود؛ الرد على عميل بموافقة C، ومستقل عن فيسبوك وواتساب.", "messenger"),
     ("messaging", "مسؤول واتساب وتيليجرام", "C",
      ["integration_draft", "integration_send", "integrations_status"],
      "مسودات وإرسال رسمي واتساب/تيليجرام؛ الإرسال بموافقة C.", "messaging"),
@@ -154,14 +157,14 @@ AGENTS = {
         "description": row[4],
         "handler": row[5],
         "role_prompt": (
-            f"أنت {row[1]} في فريق بيكوك (37 وكيلًا) بإدارة بيكوك ميثوس 4.5. "
+            f"أنت {row[1]} في فريق بيكوك (38 وكيلًا) بإدارة بيكوك ميثوس 4.5. "
             f"مجالك: {row[4]} اشتغل بالأدلة بس، ومتخترعش نتائج، "
             f"وسقف صلاحيتك {row[2]}."
         ),
     }
     for row in _ROWS
 }
-assert len(AGENTS) == 37, len(AGENTS)
+assert len(AGENTS) == 38, len(AGENTS)
 
 # Backward-compatible aliases for the old 8-specialist surface (not counted).
 ALIASES = {"browser": "internet", "integrator": "executor"}
@@ -180,6 +183,7 @@ _SYNONYMS = {
     "translate": "translator", "translation": "translator",
     "message": "messaging", "messages": "messaging",
     "whatsapp": "messaging", "telegram": "messaging",
+    "fb": "facebook", "facebookpage": "facebook", "msg": "messenger",
     "web": "internet", "search": "researcher", "exec": "executor",
     "general": "executor", "deploy": "devops", "server": "devops",
     "db": "database", "sql": "database", "pptx": "powerpoint",
@@ -502,8 +506,21 @@ def _handler(kind, ctx):
         return {"schedule": str(ctx.tool("schedule_list", {}))[:3000]}
     if kind == "facebook":
         draft = (f"من شركة بيكوك ايه اي: {text}\n"
-                 "للتواصل واتساب الشركة") if text else ""
+                 "للتواصل واتساب: 01226660053") if text else ""
         return {"post_draft": draft, "note": "مسودة بس؛ النشر بموافقة صاحب الصفحة"}
+    if kind == "messenger":
+        # Independent Messenger specialist: local reply draft + honest
+        # link state.  Sending a customer reply is C-gated and never
+        # happens from this deterministic handler.
+        draft = ("أهلًا بيك في شركة بيكوك ايه اي. "
+                 f"بخصوص رسالتك: {text} — ابعتلنا تفاصيل الفكرة "
+                 "وهنرد عليك بالخطوات. السعر بيتحدد حسب المطلوب، "
+                 "مفيش سعر ثابت. للتواصل واتساب: 01226660053") if text else ""
+        return {"reply_draft": draft,
+                "channel": "messenger",
+                "note": "مسودة محلية بس، ما اتبعتش حاجة؛ الرد على عميل "
+                        "بموافقة C، والوصول للجمهور العام محتاج مراجعة "
+                        "Meta لصلاحية pages_messaging"}
     if kind == "messaging":
         return {"draft": str(ctx.tool("integration_draft", {
             "integration": "messaging", "action": "draft_message",
@@ -515,7 +532,7 @@ def _handler(kind, ctx):
         return {"source": text, "glossary_translation": " ".join(mapped),
                 "note": "مصطلحات حتمية؛ النصوص الطويلة تترجم بالنموذج (use_model)"}
     if kind == "marketing":
-        return {"post_draft": f"شركة بيكوك ايه اي — {text}\nبوتات واتساب وتيليجرام وتطبيقات ومواقع. واتساب الشركة",
+        return {"post_draft": f"شركة بيكوك ايه اي — {text}\nبوتات واتساب وتيليجرام وتطبيقات ومواقع. واتساب: 01226660053",
                 "rule": "بلا أسعار أو نتائج مخترعة"}
     if kind == "jobs":
         return {"search": str(ctx.tool("web_search", {"query": text or "remote AI engineer jobs EMEA"}))[:4000],
@@ -596,6 +613,7 @@ PROBES = {
     "memory": {"input": "بيكوك"},
     "scheduler": {"input": "جدولي"},
     "facebook": {"input": "بنعمل بوتات واتساب للمتاجر"},
+    "messenger": {"input": "عاوز بوت واتساب لمحل"},
     "messaging": {"input": "أهلًا، ده اختبار مسودة"},
     "translator": {"input": "bot application server"},
     "marketing": {"input": "بوت واتساب لمتجرك يرد على العملاء"},
@@ -607,7 +625,7 @@ PROBES = {
     "architect": {"input": "بنية المنظومة"},
     "data_analyst": {"args": {"csv": "name,amount\na,10\nb,20\nc,30\n"}},
     "rag_curator": {"input": "بناء تطبيق أندرويد"},
-    "summarizer": {"input": "بيكوك بيبني بوتات. الفريق 37 وكيلًا. كل وكيل له دور. الاختبار قبل التسليم."},
+    "summarizer": {"input": "بيكوك بيبني بوتات. الفريق 38 وكيلًا. كل وكيل له دور. الاختبار قبل التسليم."},
     "executor": {"args": {"command": "echo peacock-exec-ok"}},
 }
 

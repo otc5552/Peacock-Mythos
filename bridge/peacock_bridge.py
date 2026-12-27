@@ -2,8 +2,8 @@
 """Peacock Bridge — laptop side of Peacock Muse (Android).
 
 Listens on :8080 so the app's defaults work as-is:
-  http://<bridge-address>:8080/v1        -> proxied to Gemma 4 12B (Unsloth Studio)
-  http://<bridge-address>:8080/health    -> bridge + model status
+  http://100.111.86.87:8080/v1        -> proxied to Gemma 4 12B (Unsloth Studio)
+  http://100.111.86.87:8080/health    -> bridge + model status
   POST /agent/command {"command":..}  -> run on the laptop, return output
   POST /project/create|plan|next      -> project mode: Gemma splits a large
                                          project into small slices; each
@@ -4321,8 +4321,8 @@ _TOOL_DOCS = {
     "proactive_digest": "proactive_digest {} - use when he asks what needs his attention today. Example: {}.",
     "bg_task_create": 'bg_task_create {"kind":"deep_search|tool|eco|digest","title":"...","payload":{...}} - use when he wants a long job queued in the background. Example: {"kind":"deep_search","title":"ملخص أخبار","payload":{"query":"أخبار التكنولوجيا"}}.',
     "specialists_status": "specialists_status {} - use when he asks about the specialist agents or the queue. Example: {}.",
-    "agents37_status": "agents37_status {} - who the 37 specialists are and their queue state. Use when he asks about the team/agents. Example: {}.",
-    "agents37_run": 'agents37_run {"agent":"EXACT_ID","input":"the task in Arabic","args":{}} - delegate ONE task to ONE of the 37 specialists and get its real result back in this turn. Example: {"agent":"github","input":"افحص مستودعاتي وقولي حالتها"}.',
+    "agents37_status": "agents37_status {} - who the 38 specialists are and their queue state. Use when he asks about the team/agents. Example: {}.",
+    "agents37_run": 'agents37_run {"agent":"EXACT_ID","input":"the task in Arabic","args":{}} - delegate ONE task to ONE of the 38 specialists and get its real result back in this turn. Example: {"agent":"github","input":"افحص مستودعاتي وقولي حالتها"}.',
     "agents37_plan": 'agents37_plan {"steps":[{"ref":"a","agent":"github","input":"افحص المستودعات"},{"ref":"b","agent":"summarizer","input":"","depends_on":["a"]}]} - delegate a MULTI-step task: each step is one specialist, depends_on lists step refs that must finish first, and a dependent step RECEIVES the earlier results as evidence. Use for any task with 2+ domains or a sequence (inspect then test then summarise).', 
     "ecosystem_status": "ecosystem_status {} - use when he asks about the system state (memory, tasks, projects). Example: {}.",
     "computer": 'computer {"action":"screenshot|click|move|type|key|clipboard_get|clipboard_set|windows","x":0,"y":0,"text":"...","keys":"{ENTER}"} - use when he asks about the SCREEN or to use the mouse/keyboard/clipboard. Example: {"action":"screenshot"}.',
@@ -4458,7 +4458,7 @@ def classify_intent(text):
 
 
 _AGENTS37_BLOCK = (
-    "\nYOUR 37 SPECIALISTS (you manage them; delegate, do not do their "
+    "\nYOUR 38 SPECIALISTS (you manage them; delegate, do not do their "
     "work yourself when a specialist fits):\n"
     "gmail=جيميل github=جيت هب internet=إنترنت/تصفح "
     "file_inspector=فحص ملفات reviewer=مراجعة debugger=تصحيح أخطاء "
@@ -4467,6 +4467,7 @@ _AGENTS37_BLOCK = (
     "android=أندرويد desktop=ديسكتوب frontend=فرونت backend=باك "
     "database=قواعد بيانات devops=نشر سيرفر security=أمان "
     "memory=ذاكرة scheduler=جدولة facebook=فيسبوك/صفحات "
+    "messenger=ماسينجر (مستقل عن فيسبوك وواتساب) "
     "messaging=واتساب/تيليجرام translator=ترجمة marketing=تسويق "
     "jobs=وظائف finance=مالية customer_support=دعم عملاء "
     "researcher=بحث عميق planner=تخطيط architect=معمارية "
@@ -4491,6 +4492,17 @@ _AGENTS37_BLOCK = (
     "\"depends_on\":[\"a\"]},{\"ref\":\"c\","
     "\"agent\":\"summarizer\",\"input\":\"\","
     "\"depends_on\":[\"a\",\"b\"]}]},\"why\":\"توزيع على الفريق\"}\n"
+    "SERVICE ROUTING (each service has its OWN agent, never merge them): "
+    "افحص جيميل/آخر رسائل -> agents37_run agent=gmail. "
+    "هات ملفات درايف -> agent=drive. مواعيدي/التقويم -> agent=calendar. "
+    "راجع صفحة فيسبوك/منشور -> agent=facebook. "
+    "رد على ماسينجر/رسائل الصفحة -> agent=messenger (NOT facebook, "
+    "NOT messaging which is WhatsApp/Telegram only). "
+    "Example: {\"type\":\"tool\",\"tool\":\"agents37_run\","
+    "\"args\":{\"agent\":\"messenger\",\"input\":\"جهز رد على عميل "
+    "سأل عن بوت واتساب\"},\"why\":\"وكيل ماسينجر المستقل\"}. "
+    "Sending/publishing/replying to a customer always waits for his "
+    "approval; drafts and reads do not.\n"
     "RESULTS: TOOL_RESULT agents37_* is the real evidence - build your "
     "final on it, name which agents ran and their status. If it says "
     "error/unknown agent, fix the id from did_you_mean and retry ONCE; "
@@ -5169,14 +5181,41 @@ def select_tools_detail(prompt):
     domains = sum(
         1 for pat in (
             r"جيت\s*هب|ريبو|github", r"جيميل|ايميل|gmail",
+            r"درايف|drive", r"تقويم|مواعيد|calendar",
+            r"فيس\s*بوك|facebook", r"ماسينجر|messenger",
             r"ابحث|بحث|النت|search", r"ملف|مجلد|فحص",
             r"اختبر|اختبار|test", r"لخص|ملخص|تقرير|مستند|وورد",
             r"صلح|صحح|خطأ|debug", r"راجع|مراجعه",
             r"تطبيق|اندرويد|موقع|فرونت|باك")
         if re.search(pat, t))
+    # Each named service has its OWN specialist: offer agents37_run
+    # first (with the exact id in the reason) so the model delegates
+    # to gmail/drive/calendar/facebook/messenger instead of merging
+    # them or taking a direct tool.
+    _service_agent = None
+    for _pat, _aid in (
+            (r"ماسينجر|messenger", "messenger"),
+            (r"فيس\s*بوك|facebook", "facebook"),
+            (r"جيميل|ايميل|gmail", "gmail"),
+            (r"درايف|drive", "drive"),
+            (r"تقويم|مواعيدي|calendar", "calendar")):
+        if re.search(_pat, t):
+            _service_agent = _aid
+            break
     sequenced = bool(re.search(r"ثم|بعدها|وبعدين|بعد ما|وبعد كده", t))
     explicit = bool(re.search(r"وزع|الوكلاء|وكيل|كلف|الفريق|agents37", t))
-    if domains >= 2 or sequenced or explicit:
+    _services_named = sum(
+        1 for _pat in (r"ماسينجر|messenger", r"فيس\s*بوك|facebook",
+                       r"جيميل|ايميل|gmail", r"درايف|drive",
+                       r"تقويم|مواعيدي|calendar")
+        if re.search(_pat, t))
+    if _service_agent and _services_named == 1 and not sequenced and not explicit:
+        picks = [p for p in picks if p["tool"] != "agents37_run"]
+        picks.insert(0, {"tool": "agents37_run",
+                         "reason": "خدمة ليها وكيل مستقل: agent=%s" % _service_agent})
+    if (domains >= 2 or sequenced or explicit) and not (
+            _service_agent and _services_named == 1
+            and not sequenced and not explicit):
         have = [p["tool"] for p in picks]
         # Explicit delegation ("كلّف وكيل...") puts the specialists
         # FIRST: measured live, the model otherwise takes the direct
@@ -6114,8 +6153,8 @@ Tools:
 - project_plan {"id":"..."} : write the plan/spec of a project.
 - project_next {"id":"..."} : the next step of a project.
 - specialists_status {} : the specialist agents available on this machine.
-- agents37_status {} : the 37 specialists + queue.
-- agents37_run {"agent":"EXACT_ID","input":"...","args":{}} : delegate ONE step to ONE specialist (gmail, github, internet, file_inspector, reviewer, debugger, app_builder, tester, drive, calendar, word, excel, powerpoint, pdf, android, desktop, frontend, backend, database, devops, security, memory, scheduler, facebook, messaging, translator, marketing, jobs, finance, customer_support, researcher, planner, architect, data_analyst, rag_curator, summarizer, executor) and get its real result back.
+- agents37_status {} : the 38 specialists + queue.
+- agents37_run {"agent":"EXACT_ID","input":"...","args":{}} : delegate ONE step to ONE specialist (gmail, github, internet, file_inspector, reviewer, debugger, app_builder, tester, drive, calendar, word, excel, powerpoint, pdf, android, desktop, frontend, backend, database, devops, security, memory, scheduler, facebook, messenger, messaging, translator, marketing, jobs, finance, customer_support, researcher, planner, architect, data_analyst, rag_curator, summarizer, executor) and get its real result back.
 - agents37_plan {"steps":[{"ref":"a","agent":"github","input":"..."},{"ref":"b","agent":"summarizer","input":"","depends_on":["a"]}]} : multi-domain/sequenced task, one step per specialist; depends_on refs finish first and their results reach the dependent step as evidence. On error/unknown agent fix the id from did_you_mean and retry once; never claim an agent ran without its TOOL_RESULT.
 - proactive_digest {} : what is waiting for his attention (events, tasks, projects).
 - phone_do {"action":"open_app|share|notify","args":{...}} : act on the phone itself.
