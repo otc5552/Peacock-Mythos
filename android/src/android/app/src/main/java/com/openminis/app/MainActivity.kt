@@ -231,6 +231,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (::statusView.isInitialized) checkHealth()
         io.execute { pollEventsOnce() }
+        maybeCheckUpdate()
     }
 
     override fun onDestroy() {
@@ -2733,7 +2734,17 @@ class MainActivity : Activity() {
 
     // ---------- updates: same GitHub Releases path ----------
 
+    /** Periodic re-check while the app stays installed/open: at most
+     *  once every 6 hours, on top of the check at launch. */
+    private fun maybeCheckUpdate() {
+        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS)
+            checkUpdate(silent = true)
+    }
+
     private fun checkUpdate(silent: Boolean) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK,
+            System.currentTimeMillis()).apply()
         io.execute {
             try {
                 val body = httpGet(
@@ -2745,6 +2756,8 @@ class MainActivity : Activity() {
                 var bestUrl: String? = null
                 for (i in 0 until releases.length()) {
                     val rel = releases.getJSONObject(i)
+                    if (rel.optBoolean("draft") ||
+                        rel.optBoolean("prerelease")) continue
                     val tag = rel.optString("tag_name")
                     val code = versionCodeOf(tag) ?: continue
                     if (code <= bestCode) continue
@@ -2760,19 +2773,28 @@ class MainActivity : Activity() {
                 val current = packageManager.getPackageInfo(packageName, 0)
                     .longVersionCode.toInt()
                 val skipped = prefs.getString(KEY_SKIPPED_UPDATE, "") ?: ""
+                val snoozedUntil = prefs.getLong(KEY_UPDATE_SNOOZED_UNTIL, 0L)
+                val snoozed = bestTag == skipped &&
+                    System.currentTimeMillis() < snoozedUntil
                 if (bestTag != null && bestCode > current && bestUrl != null
-                    && bestTag != skipped) {
+                    && (!silent || !snoozed)) {
                     val url = bestUrl
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         AlertDialog.Builder(this)
                             .setTitle("في تحديث جديد")
                             .setMessage("إصدار $bestTag جاهز. هينزل في التنزيلات، وأول ما يخلص هيفتحلك شاشة التثبيت — توافق عليها زي أي تحديث، وبيتثبت فوق النسخة الحالية من غير حذف.")
-                            .setPositiveButton("تنزيل") { _, _ -> downloadUpdate(url) }
+                            .setPositiveButton("تحديث دلوقتي") { _, _ -> downloadUpdate(url) }
                             .setNegativeButton("بعدين") { _, _ ->
-                                // "بعدين" means later, not "ask me again the
-                                // next time the app resumes".
+                                // "بعدين" snoozes this version for a day:
+                                // no nagging on every resume, but the
+                                // update is offered again tomorrow instead
+                                // of being hidden forever.
                                 prefs.edit()
                                     .putString(KEY_SKIPPED_UPDATE, bestTag)
+                                    .putLong(KEY_UPDATE_SNOOZED_UNTIL,
+                                        System.currentTimeMillis() +
+                                            UPDATE_SNOOZE_MS)
                                     .apply()
                             }
                             .show()
@@ -2974,6 +2996,10 @@ class MainActivity : Activity() {
         private const val KEY_SERVER = "server"
         private const val KEY_HISTORY = "history"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
+        private const val KEY_LAST_UPDATE_CHECK = "update_last_check"
+        private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
+        private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
+        private const val UPDATE_SNOOZE_MS = 24L * 60 * 60 * 1000
         private const val KEY_APPROVAL = "approval_mode"
         private const val KEY_TOKEN = "access_token"
         private const val KEY_PENDING_PROMPT = "pending_prompt"
