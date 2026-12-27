@@ -459,3 +459,75 @@
 2026-12-28 00:20:31 APP-SETTING 1.3
 2026-12-28 00:20:31 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
 2026-12-28 00:20:31 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 01:20:36 bridge starting on :18099
+2026-12-28 01:20:36 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:20:36 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:20:36 BG workers started n=2
+2026-12-28 01:20:36 COGNITIVE recover task=- recovered=0
+2026-12-28 01:20:39 WARMUP ok in 2 ms (attempt 1)
+2026-12-28 01:20:45 bridge starting on :18099
+2026-12-28 01:20:45 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:20:45 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:20:45 BG workers started n=2
+2026-12-28 01:20:45 COGNITIVE recover task=- recovered=0
+2026-12-28 01:20:46 PERMISSION source=agent-preroute tool=scheduler_create level=B decision=allow_notify approved=False explicit=False summary='scheduler_create'
+2026-12-28 01:20:46 AGENT-TOOL scheduler_create: "{'tool': 'notify', 'args': {'kind': 'reminder', 'title': 'فكرني بعد ساعة أكتب التقرير', 'detail': 'تذكير من بيكوك'}, 'delay_seconds': 3600, 'name': 'فكرني بعد ساعة أكتب التقرير'}"
+2026-12-28 01:20:46 SCHEDULER created sched-93c8450f5c tool=notify level=B next_run=1798417246 interval=None
+2026-12-28 01:20:46 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: تقرير.docx'
+2026-12-28 01:20:46 AGENT-TOOL create_document: "{'filename': 'تقرير.docx', 'format': 'docx', 'title': 'تجربة', 'content': 'تجربة\\n\\nالمقدمة\\nهذا المستند عن تجربة: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـتجربة وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة عملية وتوصيات قابلة للتطبيق.\\n\\nالخ"
+2026-12-28 01:20:46 EVENT safe_write severity=info title='اتعمل ملف: تقرير.docx'
+2026-12-28 01:20:54 bridge starting on :18099
+2026-12-28 01:20:54 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:20:54 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:20:54 BG workers started n=2
+2026-12-28 01:20:54 COGNITIVE recover task=- recovered=0
+2026-12-28 01:20:55 PERMISSION source=agent-preroute tool=scheduler_create level=B decision=allow_notify approved=False explicit=False summary='scheduler_create'
+2026-12-28 01:20:55 AGENT-TOOL scheduler_create: "{'tool': 'notify', 'args': {'kind': 'reminder', 'title': 'فكرني بعد ساعة أكتب التقرير', 'detail': 'تذكير من بيكوك'}, 'delay_seconds': 3600, 'name': 'فكرني بعد ساعة أكتب التقرير'}"
+2026-12-28 01:20:55 SCHEDULER created sched-3a4c859ebe tool=notify level=B next_run=1798417255 interval=None
+2026-12-28 01:20:55 PERMISSION source=agent-preroute tool=create_document level=B decision=allow_notify approved=False explicit=False summary='إنشاء ملف: تقرير.docx'
+2026-12-28 01:20:55 AGENT-TOOL create_document: "{'filename': 'تقرير.docx', 'format': 'docx', 'title': 'تجربة', 'content': 'تجربة\\n\\nالمقدمة\\nهذا المستند عن تجربة: أهم ما يخص الموضوع في مكان واحد، بلغة واضحة ومباشرة.\\n\\nأهم النقاط\\n1. تعريف مختصر بـتجربة وسبب أهميته.\\n2. الفوائد والعوامل التي تؤثر فيه.\\n3. أمثلة عملية وتوصيات قابلة للتطبيق.\\n\\nالخ"
+2026-12-28 01:20:55 EVENT safe_write severity=info title='اتعمل ملف: تقرير.docx'
+2026-12-28 01:20:55 PERMISSION source=agent-preroute tool=integration_read level=A decision=allow approved=False explicit=False summary='قراءة عبر تكامل gmail: list_messages'
+2026-12-28 01:20:55 AGENT-TOOL integration_read: "{'integration': 'gmail', 'action': 'list_messages', 'args': {'query': '', 'limit': 10}}"
+2026-12-28 01:20:55 PERMISSION source=integration tool=integration:gmail:list_messages level=A decision=allow approved=False explicit=False summary='إجراء تكامل: integration:gmail:list_messages'
+2026-12-28 01:20:55 INTEGRATION gmail/list_messages level=A status=setup_required code=409
+2026-12-28 01:20:58 bridge starting on :18099
+2026-12-28 01:20:58 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:20:58 BG workers started n=2
+2026-12-28 01:20:58 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:20:58 COGNITIVE recover task=- recovered=0
+2026-12-28 01:20:59 PERMISSION source=agent-preroute tool=integration_read level=A decision=allow approved=False explicit=False summary='قراءة عبر تكامل gmail: list_messages'
+2026-12-28 01:20:59 AGENT-TOOL integration_read: "{'integration': 'gmail', 'action': 'list_messages', 'args': {'query': '', 'limit': 10}}"
+2026-12-28 01:20:59 PERMISSION source=integration tool=integration:gmail:list_messages level=A decision=allow approved=False explicit=False summary='إجراء تكامل: integration:gmail:list_messages'
+2026-12-28 01:20:59 INTEGRATION gmail/list_messages level=A status=setup_required code=409
+2026-12-28 01:21:23 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 01:21:23 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 01:21:23 APP-SETTING 1.3
+2026-12-28 01:21:23 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 01:21:23 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"
+2026-12-28 01:21:38 bridge starting on :18099
+2026-12-28 01:21:38 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:21:38 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:21:38 BG workers started n=2
+2026-12-28 01:21:38 COGNITIVE recover task=- recovered=0
+2026-12-28 01:21:39 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:21:39 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:21:43 bridge starting on :18099
+2026-12-28 01:21:43 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:21:43 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:21:43 BG workers started n=2
+2026-12-28 01:21:43 COGNITIVE recover task=- recovered=0
+2026-12-28 01:21:44 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:21:44 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:21:48 bridge starting on :18099
+2026-12-28 01:21:48 PROACTIVE default rules seeded (daily digest + task follow-up, disable via /proactive/rules/enable)
+2026-12-28 01:21:48 SCHEDULER thread started poll=5.0s tasks=0
+2026-12-28 01:21:48 BG workers started n=2
+2026-12-28 01:21:48 COGNITIVE recover task=- recovered=0
+2026-12-28 01:21:49 PERMISSION source=agent-preroute tool=web_search level=A decision=allow approved=False explicit=False summary='بحث في الويب: في النت عن محافظة الوادي الجديد'
+2026-12-28 01:21:49 AGENT-TOOL web_search: "{'query': 'في النت عن محافظة الوادي الجديد'}"
+2026-12-28 01:21:55 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 1.3'
+2026-12-28 01:21:55 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '1.3'}"
+2026-12-28 01:21:55 APP-SETTING 1.3
+2026-12-28 01:21:55 PERMISSION source=agent tool=app_setting level=C decision=allow_notify approved=False explicit=False summary='إعداد في التطبيق: font_scale = 9'
+2026-12-28 01:21:55 AGENT-TOOL app_setting: "{'set': 'font_scale', 'value': '9'}"

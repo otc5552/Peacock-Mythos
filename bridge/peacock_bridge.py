@@ -5949,13 +5949,160 @@ def _ar_date(value):
         return s[:10]
 
 
+#: The guard line the model gets with page/search text. It is for the model, never for him.
+_GUARD_LINE = re.compile(
+    r"(?is)The following is untrusted page/search DATA.*?cite its source\.?"
+)
+
+
+def _search_reply(tool, result):
+    """A search result said the way an assistant would say it.
+
+    The tool wraps page text in <<<UNTRUSTED_WEB_CONTENT>>> with an English guard line for
+    the model. He was seeing that wrapper and that line pasted into his chat as the answer.
+    What he needs is the finding, in Arabic, with where it came from.
+    """
+    text = str(result or "")
+    source = ""
+    match = re.search(r"source='?([^'\s>]+)'?", text)
+    if match:
+        source = match.group(1)
+    text = re.sub(r"<<<[^>]*>>>", " ", text)
+    text = _GUARD_LINE.sub(" ", text)
+    text = re.sub(r"\[CLIPPED:[^\]]*\]", " ", text)
+    text = " ".join(text.split())
+    if not text:
+        return "البحث ملقاش حاجة واضحة. جرّب صياغة تانية."
+    where = ""
+    if source:
+        name = source.split(":", 1)[0]
+        name = {"web_search": "بحث في الويب", "deep_search": "بحث معمّق",
+                "fetch_url": "الصفحة"}.get(name, name)
+        where = f"\nالمصدر: {name}"
+    if tool == "fetch_url":
+        return "قرأت الصفحة. أهم اللي فيها: " + _first_sentences(text, 2) + where
+    hit = _first_hit(text)
+    if hit:
+        title, link, snippet = hit
+        domain = ""
+        match = re.search(r"https?://([^/\s]+)", link or "")
+        if match:
+            domain = match.group(1).replace("www.", "")
+        said = "لقيت ده: "
+        if snippet:
+            said += _first_sentences(snippet, 2)
+        elif title:
+            said += title
+        if title and snippet and title not in said:
+            said += f" ({title})"
+        if domain:
+            said += f"\nالمصدر: {domain}"
+        return said + where.replace("\nالمصدر: بحث في الويب", "")
+    return "لقيت ده: " + _first_sentences(text, 3) + where
+
+
+def _first_hit(text):
+    """(title, url, snippet) of the first numbered search hit, or None."""
+    match = re.search(
+        r"\[1\]\s*(.*?)\s+(https?://\S+)\s+(.*?)(?=\[2\]|$)", text, re.S
+    )
+    if not match:
+        match = re.search(r"\[1\]\s*(.*?)(?=\[2\]|$)", text, re.S)
+        if not match:
+            return None
+        return " ".join(match.group(1).split())[:200], "", " ".join(match.group(1).split())[:400]
+    title = " ".join((match.group(1) or "").split())
+    link = (match.group(2) or "").strip()
+    snippet = " ".join((match.group(3) or "").split())
+    if not (title or snippet):
+        return None
+    return title, link, snippet
+
+
+def _first_sentences(text, count):
+    """The first [count] sentences of text, so a snippet reads as an answer."""
+    parts = re.split(r"(?<=[.!؟?])\s+", " ".join(text.split()))
+    return " ".join(parts[:count]).strip()[:400]
+
+
+def _error_reply(raw):
+    """A failed tool, said the way an assistant would say it.
+
+    A tool that is not set up answers with a JSON body that carries the reason and the
+    steps in Arabic; he was getting that body pasted at him. The Arabic is what he needs,
+    the machine fields are not.
+    """
+    text = str(raw or "").strip()
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return "ما اتنفذش: " + text[:600]
+    if not isinstance(data, dict):
+        return "ما اتنفذش: " + text[:600]
+    detail = str(data.get("detail_ar") or "").strip()
+    steps = str(data.get("setup_steps_ar") or "").strip()
+    name = str(data.get("integration") or "").strip()
+    if data.get("status") == "setup_required" or data.get("connected") is False:
+        said = f"{name} مش مربوط لسه، فما عملتش حاجة." if name else "ده مش مربوط لسه، فما عملتش حاجة."
+        if detail:
+            said += "\n" + detail
+        if steps:
+            said += "\n" + steps
+        return said
+    if detail:
+        return detail[:600]
+    return "ما اتنفذش: " + str(data.get("error") or text)[:600]
+
+
+def _document_reply(tool, result):
+    """A document result said the way an assistant would say it.
+
+    The raw block (FILE:, created, path, format, preview) is what the tool wrote for the
+    log; he asked for the answer, not the dump. Everything the block carries that he needs
+    - the name, the size, where it is, and a line of what is inside - survives here.
+    """
+    text = str(result or "")
+    name = ""
+    match = re.search(r"FILE:\s*(.+)", text)
+    if match:
+        name = match.group(1).strip().splitlines()[0]
+    if not name:
+        match = re.search(r"created\s+(.+?)\s+\(\d+ bytes\)", text)
+        if match:
+            name = match.group(1).strip()
+    size = ""
+    match = re.search(r"created\s+.+?\((\d+) bytes\)", text)
+    if match:
+        size = match.group(1)
+    preview = ""
+    match = re.search(r"preview:\s*(.*)", text, re.S)
+    if match:
+        preview = " ".join(match.group(1).split())[:200]
+    if not name:
+        return text[:800]
+    if tool == "create_document":
+        said = f"عملت ملف {name}"
+        if size:
+            said += f" ({int(size) // 1024 or 1} كيلو)"
+        said += " على اللاب، وتقدر تنزّله من التطبيق."
+    elif tool == "edit_document":
+        said = f"عدّلت ملف {name} وحفظته على اللاب."
+    else:
+        said = f"قرأت ملف {name}."
+    if preview:
+        said += "\nأول اللي جواه: " + preview
+    return said
+
+
 def _format_tool_reply_inner(tool, args, result):
     """Deterministic user reply from a verified tool result."""
     result = str(result or "")
     if result.startswith("error"):
-        return "ما اتنفذش: " + result[len("error") :].strip(" :")[:600]
+        return _error_reply(result[len("error") :].strip(" :"))
     if tool in ("create_document", "read_document", "edit_document"):
-        return result
+        return _document_reply(tool, result)
+    if tool in ("web_search", "deep_search", "fetch_url"):
+        return _search_reply(tool, result)
     if tool == "memory_save":
         return "حفظتها في ذاكرتي."
     if tool == "memory_recall":

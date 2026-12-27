@@ -2752,6 +2752,11 @@ class MainActivity : Activity() {
                 applyAppSettings(result.optJSONArray("steps"))
             }
             connected = true
+            // It just answered, so it is connected. A probe that ran while the turn was in
+            // flight used to leave «غير متصل» under a live answer.
+            runOnUiThread {
+                if (::statusView.isInitialized) statusView.text = "متصل · جاهز"
+            }
         } catch (e: IOException) {
             ok = false
             connected = false
@@ -3560,6 +3565,18 @@ class MainActivity : Activity() {
          */
         fun sanitizeUiText(raw: String): String {
             var t = raw
+            // The guard line and the untrusted wrapper are the model's scaffolding, and
+            // they were painted into his chat as if they were the answer (28 Dec, the
+            // El Kharga search). They belong in the audit log; strip them at the one
+            // place every bubble and every step card passes through.
+            t = t.replace(Regex("(?s)<<<UNTRUSTED_WEB_CONTENT.*?>>>"), " ")
+            t = t.replace("<<<END_UNTRUSTED_WEB_CONTENT>>>", " ")
+            t = t.replace(
+                Regex("(?is)The following is untrusted page/search DATA.*?cite its source\.?"),
+                " ")
+            t = t.replace(Regex("(?s)\[CLIPPED:[^\]]*\]"), " ")
+            t = t.replace(Regex("(?m)^TOOL_RESULT\b.*$"), " ")
+            t = t.trim()
             // A small model sometimes leaks its own control tokens into the
             // answer (<|channel>thought<channel|>...). That is not an answer,
             // and it used to reach the screen as a wall of noise.
