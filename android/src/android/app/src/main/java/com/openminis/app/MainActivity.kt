@@ -1592,10 +1592,12 @@ class MainActivity : Activity() {
             "الإشعارات: مفعّلة" else "الإشعارات: مش مفعّلة"
         if (::addressField.isInitialized && addressField.text.isBlank()) {
             val (host, port) = splitAddress(server)
-            addressField.setText(host); portField.setText(port)
+            addressField.setText(host.ifBlank { "100.111.86.87" })
+            portField.setText(port.ifBlank { "8080" })
         }
         if (::deviceNameField.isInitialized && deviceNameField.text.isBlank())
-            deviceNameField.setText(activeDevice()?.optString("name").orEmpty())
+            deviceNameField.setText(
+                activeDevice()?.optString("name").orEmpty().ifBlank { "موبايلي" })
         refreshDevicesBox()
         settingsStatus.text = "بيتحقق…"
         io.execute {
