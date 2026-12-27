@@ -3930,6 +3930,41 @@ def capture_chat_memory(text, source="chat"):
     return None, False
 
 
+#: His own words for the three settings the app can apply: pattern, key, value, and what
+#: to say back. Answered here so the change is immediate and never depends on the model
+#: picking the right tool; the reply carries the tool step and the app applies it.
+_APP_SETTING_PHRASES = (
+    (r"كب[ّ]?ر\s*(?:ال)?خط|خط\s*(?:ا)?كب[ر]?|font\s*(?:bigger|larger)",
+     "font_scale", "1.3", "الخط بقى أكبر."),
+    (r"صغ[ّ]?ر\s*(?:ال)?خط|خط\s*(?:ا)?صغ[ر]?|font\s*(?:smaller|small)",
+     "font_scale", "1", "الخط بقى أصغر."),
+    (r"[اإ]?قفل\s*(?:ال)?[اإ]شعارات|بلاش\s*(?:ال)?[اإ]شعارات|mute\s*notifications",
+     "notifications", "off", "قفلت الإشعارات."),
+    (r"[اإ]?فتح\s*(?:ال)?[اإ]شعارات|شغ[ّ]?ل\s*(?:ال)?[اإ]شعارات|unmute\s*notifications",
+     "notifications", "on", "رجّعت الإشعارات."),
+    (r"(?:ال)?ردود.*[اأإ]?قص|اقص[ّ]?ر\s*(?:ال)?ردود|[اأإ]قص[ّ]?ر\s*(?:ال)?ردود|"
+     r"short(?:er)?\s*(?:answers|replies)",
+     "reply_style", "brief", "تمام، هخلي ردودي أقصر."),
+    (r"(?:ال)?ردود.*(?:طويل|عادي)|رج[ّ]?ع\s*(?:ال)?ردود|"
+     r"normal\s*(?:answers|replies)",
+     "reply_style", "normal", "رجّعت الردود عادي."),
+)
+
+
+def _deterministic_app_setting(text):
+    """A tool step for a setting he asked for in his own words, or None."""
+    low = (text or "").strip().lower()
+    if not low or len(low.split()) > 8:
+        return None
+    for pattern, key, value, said in _APP_SETTING_PHRASES:
+        if re.search(pattern, low):
+            return {
+                "reply": said,
+                "steps": [{"tool": "app_setting", "args": {"set": key, "value": value}}],
+            }
+    return None
+
+
 def deterministic_chat_reply(text):
     """Identity / explicit memory / recall answered without the model.
 
@@ -3969,6 +4004,12 @@ def deterministic_chat_reply(text):
             "ملف، بحث، أمر على اللاب، أو افتكر معلومة.",
             "steps": [],
         }
+    # Settings of the app itself, in his own words. Answered here so the change is
+    # immediate and never depends on the model picking the right tool: the reply carries
+    # the tool step, and the app applies it and re-renders.
+    app_step = _deterministic_app_setting(t)
+    if app_step is not None:
+        return app_step
     # Test-word save before recall: "افتكر إن كلمة الاختبار هي X".
     if re.search(r"كلمة\s+الاختبار\s*(?:هي|:|=)\s*\S+", t):
         entry, _explicit = capture_chat_memory(t)

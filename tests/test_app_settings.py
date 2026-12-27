@@ -77,3 +77,29 @@ def test_a_bad_value_comes_back_as_an_error_not_a_change():
     m.agents_stopped = lambda: False
     out = m._agent_run_tool("app_setting", {"set": "font_scale", "value": "9"})
     assert out.startswith("error:"), out
+
+
+def test_the_sentence_he_would_type_actually_routes():
+    """These are the words he uses; the router answers them without the model."""
+    m = load()
+    cases = {
+        "كبر الخط": ("font_scale", "1.3"),
+        "صغّر الخط": ("font_scale", "1"),
+        "قفل الإشعارات": ("notifications", "off"),
+        "افتح الإشعارات": ("notifications", "on"),
+        "خلي الردود أقصّر": ("reply_style", "brief"),
+        "الردود طويلة تاني": ("reply_style", "normal"),
+    }
+    for said, (key, value) in cases.items():
+        out = m._deterministic_app_setting(said)
+        assert out is not None, said
+        step = out["steps"][0]
+        assert step["tool"] == "app_setting"
+        assert step["args"] == {"set": key, "value": value}, (said, step)
+        assert out["reply"].strip(), said
+
+
+def test_an_ordinary_request_is_not_a_setting():
+    m = load()
+    for said in ("اقرأ الملف ده", "ازيك", "اعمل ملف وورد", ""):
+        assert m._deterministic_app_setting(said) is None, said
