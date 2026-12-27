@@ -104,6 +104,32 @@ class MainActivity : Activity() {
                 .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
         }
 
+    /** Second path when the quick tunnel is dead: the laptop's Tailscale
+     *  address. The phone is already on the tailnet, so this needs nothing
+     *  installed. */
+    private fun tailscaleFallback(): String = "http://100.111.86.87:8080"
+
+    /** After a failed request, if we were pointed at a trycloudflare address,
+     *  switch the saved address to the Tailscale one so the next attempt has a
+     *  real chance. Returns true when it switched. */
+    private fun fallBackToTailscale(): Boolean {
+        val current = server
+        val fb = tailscaleFallback()
+        if (current == fb) return false
+        if (!current.contains(".trycloudflare.com")) return false
+        prefs.edit().putString(KEY_TUNNEL_ADDR, "").putString(KEY_SERVER, fb).apply()
+        val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
+        if (id.isNotBlank()) {
+            val devices = savedDevices()
+            for (i in 0 until devices.length()) {
+                val d = devices.optJSONObject(i) ?: continue
+                if (d.optString("id") == id) d.put("address", fb)
+            }
+            prefs.edit().putString(KEY_DEVICES, devices.toString()).apply()
+        }
+        return true
+    }
+
     private fun activeDevice(): JSONObject? {
         val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
         val devices = savedDevices()
@@ -2460,11 +2486,15 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 connected = false
+                fallBackToTailscale()
                 "غير متصل"
             }
             runOnUiThread {
                 statusView.text = text
-                if (connected) clearOfflineNotice()
+                // The health probe alone must not clear the offline notice:
+                // a reachable /health with a failing agent call would clear
+                // and re-add the notice on every probe, stacking bubbles.
+                // It is cleared when the queue actually drains instead.
             }
             if (connected) drainQueue()
         }
@@ -2492,9 +2522,15 @@ class MainActivity : Activity() {
 
     /** One offline notice in the chat, never a stack of repeats.
      *  Queued messages wait silently and send when connection returns. */
+    @Volatile private var lastOfflineNoticeAt = 0L
+
     private fun showOfflineNoticeOnce() {
         val existing = offlineNotice
         if (existing != null && existing.parent != null) return
+        // Rate limit: a flapping connection must never stack notices.
+        val now = System.currentTimeMillis()
+        if (now - lastOfflineNoticeAt < 60_000L) return
+        lastOfflineNoticeAt = now
         offlineNotice = addBubble("assistant",
             "جاري الاتصال تلقائيًا… رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع.")
     }
@@ -2524,6 +2560,11 @@ class MainActivity : Activity() {
                     // its async job was safely persisted; remove by id
                     // only, never the next message by position.
                     removeFromQueue(item.optString("id"))
+                }
+                // Everything queued went out: that is the real reconnect
+                // signal, so the offline notice can go now.
+                if (pendingQueue().length() == 0) {
+                    runOnUiThread { clearOfflineNotice() }
                 }
             } finally {
                 queueDraining = false
@@ -2678,10 +2719,11 @@ class MainActivity : Activity() {
         } catch (e: IOException) {
             ok = false
             connected = false
+            val switched = fallBackToTailscale()
             runOnUiThread {
                 messagesBox.removeView(bubble)
-                showOfflineNoticeOnce()
-                statusView.text = "غير متصل"
+                if (!switched) showOfflineNoticeOnce()
+                statusView.text = if (switched) "بجرب مسار تاني…" else "غير متصل"
             }
         } catch (_: Exception) {
             reply = "حصلت مشكلة في الرد. جرّب تاني."
