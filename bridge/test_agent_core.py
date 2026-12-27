@@ -587,7 +587,10 @@ def test_chat_async():
     started = time.time()
     rec = b.chat_job_start({"message": "hello there"})
     check(time.time() - started < 1.0, "the async start returns at once")
-    check(rec["status"] == "running" and rec["job"].startswith("chat-"),
+    # The mocked model answers in microseconds, so the worker thread can finish
+    # before this line runs. What the endpoint promises is a job id handed back at
+    # once, not that the job is still running when the caller looks.
+    check(rec["job"].startswith("chat-") and rec["status"] in ("running", "done"),
           "the async start hands back a job id")
     got = None
     deadline = time.time() + 30
