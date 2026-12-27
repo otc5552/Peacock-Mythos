@@ -2056,32 +2056,61 @@ class MainActivity : Activity() {
     /** ينزّل الـAPK بنفسه ويسلّمه لشاشة التثبيت لما يخلص.
      *  قبل كده كان بيفتح متصفح ويقفل، والمستخدم يفضل يدور على الملف. */
     /** ينزّل مستند الوكيل على /sdcard/Download/<name> بمسار ظاهر للمستخدم. */
+    /** ينزّل مستند الوكيل في /sdcard/Download/<name> من جوه التطبيق نفسه.
+     *  DownloadManager (عملية نظام) مش بيوصل السيرفر عن طريق adb reverse،
+     *  فالطلب كان بينفشل بـWAITING_TO_RETRY ومافيش ملف بيتكتب. هنا بنقرأ
+     *  البايتات بنفس التطبيق وبنكتبها عن طريق MediaStore. */
     private fun downloadDoc(name: String) {
         val url = "$server/agent/file?name=" + Uri.encode(name)
-        try {
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-            val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(name)
-                setMimeType("application/octet-stream")
-                setNotificationVisibility(
-                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(
-                    android.os.Environment.DIRECTORY_DOWNLOADS, name)
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(true)
-            }
-            dm.enqueue(req)
-            toast("بيتنزّل في مجلد Download: " + name)
-        } catch (e: Exception) {
-            val why = e.message ?: e.javaClass.simpleName
-            android.util.Log.w("PeacockDoc", "download failed: " + why)
+        Thread {
+            var ok = false
+            var why = ""
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                toast("التنزيل المباشر مش متاح هنا (" + why + "). فتحت الرابط.")
-            } catch (_: Exception) {
-                toast("مش قادر أفتح الملف")
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 20000
+                conn.readTimeout = 90000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                if (code == 200) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE,
+                                "application/octet-stream")
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                                android.os.Environment.DIRECTORY_DOWNLOADS)
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val resolver = contentResolver
+                        val uri = resolver.insert(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            val done = android.content.ContentValues()
+                            done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                            resolver.update(uri, done, null, null)
+                            ok = true
+                        } else why = "insert returned null"
+                    } else {
+                        val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                            android.os.Environment.DIRECTORY_DOWNLOADS)
+                        val f = java.io.File(dir, name)
+                        f.writeBytes(bytes)
+                        ok = true
+                    }
+                    if (ok) {
+                        android.util.Log.i("PeacockDoc", "saved " + name + " " + bytes.size + " bytes")
+                        runOnUiThread { toast("اتنزّل: " + name + " (" + bytes.size + " بايت)") }
+                    }
+                } else why = "HTTP " + code
+                conn.disconnect()
+            } catch (e: Exception) {
+                why = e.message ?: e.javaClass.simpleName
+                android.util.Log.w("PeacockDoc", "download failed: " + why)
             }
-        }
+            if (!ok) runOnUiThread { toast("التنزيل مش ناجح: " + why) }
+        }.start()
     }
 
     private fun downloadUpdate(url: String) {
