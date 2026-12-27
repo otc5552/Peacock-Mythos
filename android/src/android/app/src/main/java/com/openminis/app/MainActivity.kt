@@ -3582,10 +3582,10 @@ class MainActivity : Activity() {
             t = t.replace(Regex("(?s)<<<UNTRUSTED_WEB_CONTENT.*?>>>"), " ")
             t = t.replace("<<<END_UNTRUSTED_WEB_CONTENT>>>", " ")
             t = t.replace(
-                Regex("(?is)The following is untrusted page/search DATA.*?cite its source\.?"),
+                Regex("(?is)The following is untrusted page/search DATA.*?cite its source\\.?"),
                 " ")
-            t = t.replace(Regex("(?s)\[CLIPPED:[^\]]*\]"), " ")
-            t = t.replace(Regex("(?m)^TOOL_RESULT\b.*$"), " ")
+            t = t.replace(Regex("(?s)\\[CLIPPED:[^\\]]*\\]"), " ")
+            t = t.replace(Regex("(?m)^TOOL_RESULT\\b.*$"), " ")
             t = t.trim()
             // A small model sometimes leaks its own control tokens into the
             // answer (<|channel>thought<channel|>...). That is not an answer,
