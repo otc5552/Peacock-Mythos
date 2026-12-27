@@ -99,6 +99,12 @@ class MainActivity : Activity() {
         // a package name - measured 21:35). The preference is read first.
         val pendingPref = prefs.getString(KEY_PENDING_PROMPT, "") ?: ""
         val pendingIntent = intent?.getStringExtra("prompt") ?: ""
+        val pendingSection = intent?.getStringExtra("section") ?: ""
+        if (pendingSection.isNotBlank()) {
+            window.decorView.postDelayed({
+                try { openSection(pendingSection) } catch (_: Exception) { }
+            }, 1500)
+        }
         val pending = pendingPref.ifBlank { pendingIntent }
         if (pending.isNotBlank()) {
             input.postDelayed({
@@ -660,17 +666,13 @@ class MainActivity : Activity() {
             val fname = fileMatch?.groupValues?.get(1)?.trim().orEmpty()
             if (fileMatch != null) {
                 card.addView(Button(this).apply {
-                    text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
+                    text = "⬇️ تحميل ${sanitizeUiText(fname)}"
                     textSize = 14f
                     setTextColor(Color.WHITE)
                     background = rounded(MUSTARD, 16)
                     layoutParams = LinearLayout.LayoutParams(-1, -2)
                         .apply { setMargins(0, dp(6), 0, dp(2)) }
-                    setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW,
-                            Uri.parse("$server/agent/file?name=" +
-                                Uri.encode(fname))))
-                    }
+                    setOnClickListener { downloadDoc(fname) }
                 })
             }
             if (out.contains("SOURCES:")) {
@@ -982,10 +984,8 @@ class MainActivity : Activity() {
                             }
                             "library" -> sectionCard(item.optString("name"),
                                 "الحجم: ${item.optLong("size")} بايت",
-                                "⬇️ فتح / تحميل") {
-                                startActivity(Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("$server/agent/file?name=" +
-                                        Uri.encode(item.optString("name")))))
+                                "⬇️ تحميل") {
+                                downloadDoc(item.optString("name"))
                             }
                             else -> sectionCard(item.optString("title"),
                                 item.optString("detail"))
@@ -2055,6 +2055,35 @@ class MainActivity : Activity() {
 
     /** ينزّل الـAPK بنفسه ويسلّمه لشاشة التثبيت لما يخلص.
      *  قبل كده كان بيفتح متصفح ويقفل، والمستخدم يفضل يدور على الملف. */
+    /** ينزّل مستند الوكيل على /sdcard/Download/<name> بمسار ظاهر للمستخدم. */
+    private fun downloadDoc(name: String) {
+        val url = "$server/agent/file?name=" + Uri.encode(name)
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(name)
+                setMimeType("application/octet-stream")
+                setNotificationVisibility(
+                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(
+                    android.os.Environment.DIRECTORY_DOWNLOADS, name)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+            }
+            dm.enqueue(req)
+            toast("بيتنزّل في مجلد Download: " + name)
+        } catch (e: Exception) {
+            val why = e.message ?: e.javaClass.simpleName
+            android.util.Log.w("PeacockDoc", "download failed: " + why)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                toast("التنزيل المباشر مش متاح هنا (" + why + "). فتحت الرابط.")
+            } catch (_: Exception) {
+                toast("مش قادر أفتح الملف")
+            }
+        }
+    }
+
     private fun downloadUpdate(url: String) {
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
