@@ -115,6 +115,22 @@ jobs:
           } > "$GITHUB_WORKSPACE/android/keystore.properties"
           ls -l "$KEYSTORE_PATH"
 
+      # The laptop's own address is never in this repository. When PEACOCK_LAPTOP_ADDR is
+      # set as a secret the build is handed it through the gitignored properties file that
+      # build.gradle.kts reads; without it the app points at loopback and learns the real
+      # address when it pairs. Nothing here prints the value.
+      - name: Laptop address, when one is configured
+        env:
+          PEACOCK_LAPTOP_ADDR: ${{ secrets.PEACOCK_LAPTOP_ADDR }}
+        run: |
+          if [ -n "$PEACOCK_LAPTOP_ADDR" ]; then
+            printf 'PEACOCK_LAPTOP_ADDR=%s\n' "$PEACOCK_LAPTOP_ADDR" \
+              > "$GITHUB_WORKSPACE/android/src/android/app/provider-customization.properties"
+            echo "PEACOCK_LAPTOP_ADDR is set for this build"
+          else
+            echo "PEACOCK_LAPTOP_ADDR is not set: this build points at loopback and learns the address at pairing"
+          fi
+
       - name: assembleDebug
         working-directory: android/src/android
         run: |

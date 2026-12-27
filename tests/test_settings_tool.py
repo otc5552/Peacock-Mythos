@@ -184,13 +184,13 @@ async def test_a_refusal_and_the_open_action_agree_on_the_screen(tmp_path: Path)
 
 @pytest.mark.asyncio
 async def test_the_endpoint_may_move_between_destinations_he_approved(tmp_path: Path):
-    seed_approved(tmp_path, "https://api.deepseek.com", "http://100.111.86.87:8080")
+    seed_approved(tmp_path, "https://api.deepseek.com", "http://198.51.100.7:8080")
     settings = tool(tmp_path)
     result = await settings.execute(
-        action="set", key="model.endpoint", value="http://100.111.86.87:8080/"
+        action="set", key="model.endpoint", value="http://198.51.100.7:8080/"
     )
     assert result.ok, result.error
-    assert "100.111.86.87:8080" in result.output
+    assert "198.51.100.7:8080" in result.output
 
 
 @pytest.mark.asyncio

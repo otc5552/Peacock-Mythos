@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Peacock laptop control via the Peacock Bridge on the user's laptop.
 
-The bridge listens on the laptop's Tailscale address (default
-http://100.111.86.87:8080) and only accepts localhost/Tailscale clients;
-every command is audit-logged on the laptop. Override with PEACOCK_BRIDGE.
+The bridge listens on the laptop's own address (PEACOCK_BRIDGE, loopback by
+default) and only accepts localhost/Tailscale clients; every command is
+audit-logged on the laptop.
 
     peacock-laptop health
     peacock-laptop run "dir C:\\Users\\smartech"
@@ -22,7 +22,7 @@ import re
 import sys
 import urllib.request
 
-BRIDGE = os.environ.get("PEACOCK_BRIDGE", "http://100.111.86.87:8080").rstrip("/")
+BRIDGE = os.environ.get("PEACOCK_BRIDGE", "http://127.0.0.1:8080").rstrip("/")
 
 DESTRUCTIVE = re.compile(
     r"(?i)\b(del|erase|rmdir|rd\s+/s|remove-item|shutdown|restart-computer|"

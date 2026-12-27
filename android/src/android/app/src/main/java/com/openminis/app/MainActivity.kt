@@ -56,6 +56,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.net.URL
 import java.util.concurrent.Executors
+import com.openminis.app.laptop.LaptopAddress
 
 /**
  * Peacock Mythos 4.5 — light Arabic RTL frontend.
@@ -98,16 +99,23 @@ class MainActivity : Activity() {
     // settings; its token lives only as Keystore-encrypted text.
     private val server: String
         get() {
-            val tunnel = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
-            if (tunnel.isNotBlank()) return normalizeServer(tunnel)
-            return normalizeServer(activeDevice()?.optString("address").orEmpty()
-                .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+            val resolved = run {
+                val tunnel = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
+                if (tunnel.isNotBlank()) return@run normalizeServer(tunnel)
+                normalizeServer(activeDevice()?.optString("address").orEmpty()
+                    .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+            }
+            // Every source of the laptop's address meets here, so this is where the app
+            // learns it: no address is written into the repository, and a build that was
+            // given none still knows the real one as soon as it is paired or saved.
+            LaptopAddress.learn(resolved)
+            return resolved
         }
 
-    /** Second path when the quick tunnel is dead: the laptop's Tailscale
-     *  address. The phone is already on the tailnet, so this needs nothing
-     *  installed. */
-    private fun tailscaleFallback(): String = "http://100.111.86.87:8080"
+    /** Second path when the quick tunnel is dead: the laptop's own address, as the app
+     *  knows it (learned from pairing, or given to the build). No machine is named here;
+     *  a build that was told nothing falls back to loopback and simply does not switch. */
+    private fun tailscaleFallback(): String = LaptopAddress.current()
 
     /** After a failed request, if we were pointed at a trycloudflare address,
      *  switch the saved address to the Tailscale one so the next attempt has a
@@ -115,6 +123,7 @@ class MainActivity : Activity() {
     private fun fallBackToTailscale(): Boolean {
         val current = server
         val fb = tailscaleFallback()
+        if (fb == LaptopAddress.LOOPBACK) return false
         if (current == fb) return false
         if (!current.contains(".trycloudflare.com")) return false
         prefs.edit().putString(KEY_TUNNEL_ADDR, "").putString(KEY_SERVER, fb).apply()
@@ -1624,7 +1633,7 @@ class MainActivity : Activity() {
             "الإشعارات: مفعّلة" else "الإشعارات: مش مفعّلة"
         if (::addressField.isInitialized && addressField.text.isBlank()) {
             val (host, port) = splitAddress(server)
-            addressField.setText(host.ifBlank { "100.111.86.87" })
+            addressField.setText(host.ifBlank { LaptopAddress.host() })
             portField.setText(port.ifBlank { "8080" })
         }
         if (::deviceNameField.isInitialized && deviceNameField.text.isBlank())
@@ -2375,7 +2384,7 @@ class MainActivity : Activity() {
             try {
                 while (deviceToken() == null) {
                     val base = fetchTunnelAddress()
-                        ?: server.ifBlank { "http://100.111.86.87:8080" }
+                        ?: server.ifBlank { LaptopAddress.current() }
                     val secret = claimSecret()
                     val hash = java.security.MessageDigest
                         .getInstance("SHA-256")

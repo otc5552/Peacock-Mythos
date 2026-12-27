@@ -6394,8 +6394,7 @@ class ChatViewModel(
                 // No QR pairing is not "no laptop": when the model provider is the laptop
                 // bridge over Tailscale, peacock-laptop reaches his accounts from the app.
                 val tailscaleBridge = providerRepository.config.value.instances.any { instance ->
-                    val url = instance.customBaseURL.orEmpty()
-                    url.contains("100.111.86.87") || url.contains(":8080")
+                    com.openminis.app.laptop.LaptopAddress.isLaptop(instance.customBaseURL)
                 }
                 _laptopRuntime.value = com.openminis.app.laptop.LaptopRuntimeState.from(
                     null, null, tailscaleBridge,

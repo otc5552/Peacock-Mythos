@@ -29,14 +29,8 @@ object LaptopEndpoint {
     @Volatile private var inFlight = false
 
     /** True for a base URL that points at the laptop rather than a public API. */
-    fun isLaptop(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val u = url.lowercase()
-        return u.contains(":8080") ||
-            u.contains("100.111.86.87") ||
-            u.contains(".trycloudflare.com") ||
-            u.contains("peacock-bridge")
-    }
+    fun isLaptop(url: String?): Boolean =
+        com.openminis.app.laptop.LaptopAddress.isLaptop(url)
 
     /**
      * The base URL to actually call: the published tunnel address when this is

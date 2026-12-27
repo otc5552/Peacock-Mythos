@@ -83,6 +83,16 @@ android {
             "\"${customizationValue("GEMINI_OAUTH_CLIENT_SECRET")}\""
         )
 
+        // Peacock Mythos: the laptop's own address, when a build is given one. It is never
+        // written into this repository: a plain checkout builds with it empty, the app
+        // points at loopback, and it learns the real address when it pairs. CI fills it
+        // from the PEACOCK_LAPTOP_ADDR secret into the gitignored properties file below.
+        buildConfigField(
+            "String",
+            "PEACOCK_LAPTOP_ADDR",
+            "\"${customizationValue("PEACOCK_LAPTOP_ADDR")}\""
+        )
+
         ndk {
             // Peacock Mythos: `-Pnm.abi=x86_64` builds a chat-only test APK for the x86_64 emulator
             // (the proot / rclone / VAD payloads are arm64-only, so the sandbox stays off there).

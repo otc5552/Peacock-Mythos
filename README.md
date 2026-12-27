@@ -34,6 +34,13 @@ pre-commit install
 From then on `git commit` lints and formats the files it touches. `pre-commit run --all-files`
 checks the whole tree without committing.
 
+### The laptop's address
+
+No address of anyone's machine is in this repository. A build is handed one with
+`PEACOCK_LAPTOP_ADDR` (a CI secret of that name, or the line `PEACOCK_LAPTOP_ADDR=...` in the
+gitignored `android/src/android/app/provider-customization.properties`); a build without it
+points at `http://127.0.0.1:8080` and learns the real address when the app pairs.
+
 
 ---
 

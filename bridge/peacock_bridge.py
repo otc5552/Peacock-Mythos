@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Peacock Bridge — laptop side of Peacock Muse (Android).
 
-Listens on :8080 so the app's defaults work as-is:
-  http://100.111.86.87:8080/v1        -> proxied to Gemma 4 12B (Unsloth Studio)
-  http://100.111.86.87:8080/health    -> bridge + model status
+Listens on :8080; the app is given its address, never the other way round:
+  http://<laptop>:8080/v1        -> proxied to Gemma 4 12B (Unsloth Studio)
+  http://<laptop>:8080/health    -> bridge + model status
   POST /agent/command {"command":..}  -> run on the laptop, return output
   POST /project/create|plan|next      -> project mode: Gemma splits a large
                                          project into small slices; each
