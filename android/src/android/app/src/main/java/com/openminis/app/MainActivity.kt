@@ -1289,7 +1289,7 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     sectionBody.removeAllViews()
-                    sectionCard("مش متصل", "جرّب تاني بعد شوية.")
+                    sectionCard("مش متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
                 }
             }
         }
@@ -1351,7 +1351,7 @@ class MainActivity : Activity() {
                 sectionBody.removeAllViews()
                 if (status == null && scheduled.length() == 0 &&
                     eco.length() == 0) {
-                    sectionCard("مش متصل", "جرّب تاني بعد شوية.")
+                    sectionCard("مش متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
                     return@runOnUiThread
                 }
                 val stopped = status?.optBoolean("stopped") == true
@@ -2527,7 +2527,7 @@ class MainActivity : Activity() {
             ok = false
             connected = false
             runOnUiThread {
-                bubble.text = "غير متصل دلوقتي. رسالتك في الانتظار " +
+                bubble.text = "غير متصل دلوقتي. لو دي أول مرة، افتح الإعدادات ← الاتصال والاقتران واعمل اقتران. رسالتك في الانتظار " +
                     "وهتتبعت أول ما الاتصال يرجع."
                 statusView.text = "غير متصل"
             }
