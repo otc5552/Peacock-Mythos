@@ -38,6 +38,13 @@ b.LOG = TMP / "audit.log"
 b.HOME = TMP / "home"
 b.HOME.mkdir(parents=True, exist_ok=True)
 b.SETTINGS_FILE = TMP / "settings.json"
+# The secret path is computed at import time from HOME, so point it at the
+# temp dir too, and stub the tool runner: a security test must never run a
+# real shell action (the first version did, and it wedged the bridge).
+b.OWNER_SECRET_FILE = TMP / "owner-secret.bin"
+b._OWNER["secret"] = None
+b._OWNER_USED.clear()
+b._agent_run_tool = lambda tool, args, **kw: "stub: " + str(tool)
 b._SETTINGS["loaded"] = False
 fails = []
 

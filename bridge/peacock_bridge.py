@@ -6137,17 +6137,30 @@ def settings_set(key, value):
 
 
 def minimal_restrictions():
-    """The profile he asked for: the model is told to execute, not to warn.
-
-    It is a switch, not a rewrite: the three things he kept - money, deleting
-    his old files, and token files - are enforced in permission_check, below
-    any prompt, so a prompt cannot turn them off.
-    """
+    # Only a signed value counts. A hand-edited settings.json reads as off and
+    # says so in the audit log; that edit used to be the whole bypass.
     data = settings_all()
-    if "minimal_restrictions" in data:
-        return OWNER_MODE and data["minimal_restrictions"] is True
+    stored = data.get("minimal_restrictions")
+    if isinstance(stored, dict):
+        value = stored.get("value") is True
+        proof = stored.get("proof")
+        try:
+            want = _owner_sign_value(value)
+        except Exception:
+            return False
+        import hmac as _hm
+        if not proof or not _hm.compare_digest(str(proof), want):
+            if not _SETTINGS.get("tamper_logged"):
+                _SETTINGS["tamper_logged"] = True
+                audit("SETTINGS TAMPER: minimal_restrictions signature does not match; treated as off")
+            return False
+        return OWNER_MODE and value
+    if stored is True:
+        if not _SETTINGS.get("tamper_logged"):
+            _SETTINGS["tamper_logged"] = True
+            audit("SETTINGS TAMPER: unsigned minimal_restrictions ignored; treated as off")
+        return False
     return False
-
 
 def owner_active():
     """Off unless the owner turned it on; PEACOCK_OWNER_MODE=0 forbids it."""
@@ -7731,6 +7744,166 @@ def _stopped_reply(steps):
     }
 
 
+# --- owner authority: a secret apart from pairing, and single-use cards ----
+OWNER_SECRET_FILE = HOME / ".peacock-mythos" / "owner-secret.bin"
+_OWNER = {"secret": None}
+_OWNER_USED = set()
+_OWNER_LOCK = threading.Lock()
+
+
+def owner_secret_path():
+    return OWNER_SECRET_FILE
+
+
+def owner_secret_present():
+    return OWNER_SECRET_FILE.exists()
+
+
+def _owner_load():
+    if _OWNER["secret"] is not None:
+        return _OWNER["secret"]
+    raw = OWNER_SECRET_FILE.read_bytes()
+    if _is_windows():
+        raw = _dpapi_unprotect(raw)
+    _OWNER["secret"] = raw
+    return raw
+
+
+def owner_secret_ensure():
+    # Create the owner secret once. True when this call created it.
+    if OWNER_SECRET_FILE.exists():
+        return False
+    OWNER_SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
+    raw = os.urandom(32)
+    blob = _dpapi_protect(raw) if _is_windows() else raw
+    tmp = OWNER_SECRET_FILE.with_suffix(".tmp")
+    tmp.write_bytes(blob)
+    _restrict(tmp, 0o600)
+    os.replace(tmp, OWNER_SECRET_FILE)
+    _OWNER["secret"] = raw
+    audit("OWNER-SECRET created (%s)" % ("DPAPI current user" if _is_windows() else "0600"))
+    try:
+        cur = settings_all().get("minimal_restrictions")
+    except Exception:
+        cur = None
+    if cur is True:
+        settings_set_signed(True)
+        audit("OWNER-MODE migrated: the unsigned true already on disk was signed once, "
+              "so his current behaviour is unchanged; later changes need a proof")
+    return True
+
+
+def _owner_mac(digest, nonce, expires):
+    import hashlib
+    import hmac
+    msg = ("%s|%s|%s" % (digest, nonce, int(float(expires)))).encode()
+    return hmac.new(_owner_load(), msg, hashlib.sha256).hexdigest()
+
+
+def owner_sign(digest, nonce, expires):
+    return _owner_mac(digest, nonce, expires)
+
+
+def owner_verify(digest, nonce, expires, proof):
+    import hmac
+    try:
+        want = _owner_mac(digest, nonce, expires)
+    except Exception:
+        return False
+    if not proof or not hmac.compare_digest(str(proof), want):
+        audit("OWNER proof refused: bad signature for %s" % str(digest)[:80])
+        return False
+    if float(expires) < time.time():
+        audit("OWNER proof refused: expired for %s" % str(digest)[:80])
+        return False
+    with _OWNER_LOCK:
+        if str(nonce) in _OWNER_USED:
+            audit("OWNER REPLAY refused for %s" % str(digest)[:80])
+            return False
+        _OWNER_USED.add(str(nonce))
+    return True
+
+
+def _owner_digest(tool, args):
+    import hashlib
+    canon = json.dumps({"tool": str(tool), "args": args if isinstance(args, dict) else {}},
+                       sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+_OWNER_CARDS = {}
+
+
+def owner_card_new(tool, args, level="C", ttl=60):
+    card = {"id": uuid.uuid4().hex[:16], "nonce": uuid.uuid4().hex,
+            "expires": time.time() + ttl, "digest": _owner_digest(tool, args),
+            "level": str(level)}
+    _OWNER_CARDS[card["id"]] = card
+    return dict(card)
+
+
+def owner_card_answer(card):
+    return {"id": card["id"], "nonce": card["nonce"], "expires": card["expires"],
+            "digest": card["digest"],
+            "proof": _owner_mac(card["digest"], card["nonce"], card["expires"])}
+
+
+def owner_card_verify(bundle):
+    if not isinstance(bundle, dict):
+        return False
+    return owner_verify(bundle.get("digest"), bundle.get("nonce"),
+                        bundle.get("expires"), bundle.get("proof"))
+
+
+def _owner_settings_digest(value):
+    return "settings:minimal_restrictions=%s" % ("true" if value else "false")
+
+
+def owner_enable_bundle(value):
+    # The digest here is the settings action itself, not a hash of it: the proof
+    # must authorise exactly this change and nothing else.
+    digest = _owner_settings_digest(value)
+    nonce = uuid.uuid4().hex
+    expires = time.time() + 120
+    return {"id": uuid.uuid4().hex[:16], "nonce": nonce, "expires": expires,
+            "digest": digest, "value": bool(value),
+            "proof": _owner_mac(digest, nonce, expires)}
+
+
+def _owner_sign_value(value):
+    # The stored switch carries its own signature, so editing the file is not enough.
+    return _owner_mac(_owner_settings_digest(value), "stored", 0)
+
+
+def settings_set_signed(value):
+    data = settings_all()
+    data["minimal_restrictions"] = {"value": bool(value), "proof": _owner_sign_value(bool(value))}
+    try:
+        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as e:
+        return False, str(e)
+    _SETTINGS["data"] = data
+    audit("SETTINGS minimal_restrictions=%r (signed)" % bool(value))
+    return True, ""
+
+
+def owner_enable(bundle):
+    # Enabling or disabling owner mode is an owner action: the proof authorises it.
+    if not isinstance(bundle, dict):
+        return False, "owner proof required"
+    want = bundle.get("value")
+    if want is None:
+        want = str(bundle.get("digest") or "").endswith("=true")
+    want = bool(want)
+    if bundle.get("digest") != _owner_settings_digest(want):
+        return False, "owner proof is for a different action"
+    if not owner_card_verify(bundle):
+        return False, "owner proof refused"
+    ok, err = settings_set_signed(want)
+    if ok:
+        audit("OWNER-MODE %s by proof" % ("enabled" if want else "disabled"))
+    return ok, err
+
 def _approval_response(messages, steps, tool, args, why, gate, deterministic=False):
     aid = uuid.uuid4().hex[:16]
     with _AGENT_LOCK:
@@ -8228,6 +8401,14 @@ def agent_approve(payload):
             "steps": pending["steps"],
             "reply": "تمام، ما نفذتش الأمر. وقفت زي ما طلبت.",
         }
+    _proof = payload.get("owner_proof")
+    _digest = _owner_digest(pending["tool"], pending["args"])
+    if not (isinstance(_proof, dict) and _proof.get("digest") == _digest
+            and owner_card_verify(_proof)):
+        audit("AGENT approval REFUSED %s: no owner proof" % pending["tool"])
+        return 403, {"status": "approval_required", "id": aid,
+                     "error": "owner proof required"}
+
     explicit = bool(
         payload.get("explicit_approved") or str(payload.get("confirm_level") or "").upper() == "D"
     )
@@ -11360,10 +11541,19 @@ def integration_action(payload):
     explicit = bool(
         payload.get("explicit_approved") or str(payload.get("confirm_level") or "").upper() == "D"
     )
+    _proof = payload.get("owner_proof")
+    _digest = _owner_digest("integration:%s:%s" % (iid, action), args)
+    _proved = (isinstance(_proof, dict) and _proof.get("digest") == _digest
+               and owner_card_verify(_proof))
+    if _proved:
+        approved, explicit = True, True
+    else:
+        # A field in the request body is not a human card. Only the owner proof is.
+        approved, explicit = False, False
     gate = permission_check(
         f"integration:{iid}:{action}",
         args,
-        approved=bool(payload.get("approved")),
+        approved=approved,
         explicit_approved=explicit,
         source="integration",
     )
@@ -11386,7 +11576,7 @@ def integration_action(payload):
     if agents_stopped():
         return 423, {"status": "stopped", "error": "agents stopped"}
     denied = _hard_deny_integration(iid, action, args=args,
-                                    approved=bool(payload.get("approved")),
+                                    approved=approved,
                                     explicit_approved=explicit)
     # Only when the integration is actually ready: an unconnected one must
     # answer setup_required, which is the truth, not "needs approval".
@@ -14407,13 +14597,19 @@ class H(BaseHTTPRequestHandler):
             changed = {}
             wanted = payload.get("owner_mode", payload.get("minimal_restrictions"))
             if wanted is not None:
-                # Enabling must come from another device (the phone), so a
-                # command running on the laptop cannot switch approvals off.
-                local = ipaddress.ip_address(self.client_address[0].split("%")[0]).is_loopback
-                if wanted is True and local:
-                    self._send(403, {"error": "owner mode can only be enabled from the paired phone"})
+                # The proof is the authorisation, not the caller's address: a
+                # command running on the laptop can reach loopback and the LAN.
+                proof = payload.get("owner_proof")
+                if not isinstance(proof, dict):
+                    audit("OWNER-MODE refused: no proof")
+                    self._send(403, {"error": "owner proof required to change owner mode"})
                     return
-                ok, err = settings_set("minimal_restrictions", wanted is True)
+                if proof.get("value") is None:
+                    proof = dict(proof, value=bool(wanted))
+                ok, err = owner_enable(proof)
+                if not ok:
+                    self._send(403, {"error": err or "owner proof refused"})
+                    return
                 changed["owner_mode"] = {"ok": ok, "error": err}
             self._send(
                 200,
