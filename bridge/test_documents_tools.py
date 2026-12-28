@@ -31,6 +31,12 @@ spec = importlib.util.spec_from_file_location(
 b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 b.LOG = TMP / "audit.log"
 b.HOME = TMP / "home"; b.HOME.mkdir(parents=True, exist_ok=True)
+# The owner secret path comes from HOME at import time; keep it in the temp
+# dir so a test never writes a real secret into his profile.
+b.OWNER_SECRET_FILE = TMP / "owner-secret.bin"
+b._OWNER["secret"] = None
+b._OWNER_USED.clear()
+b.owner_secret_ensure()
 b._gh_cli_authed = lambda: False
 # This machine's git credential store can hold a real GitHub HTTPS credential.
 # The status check below is about the no-credential state, so pin it too.
@@ -161,8 +167,11 @@ code, out = b.agent_chat(
     {"message": "استبدل بند أول بـ بند معدل في ملف sales.docx"})
 check(out["status"] == "approval_required"
       and out["approval"]["level"] == "C", "replace asks approval C")
+_pending = b._AGENT_PENDING[out["approval"]["id"]]
+_proof = b.owner_card_answer(
+    b.owner_card_new(_pending["tool"], _pending["args"], _pending["level"]))
 code, out = b.agent_approve(
-    {"id": out["approval"]["id"], "approved": True})
+    {"id": out["approval"]["id"], "approved": True, "owner_proof": _proof})
 check(out["status"] == "done" and "verified=true" in out["reply"]
       and "بند معدل" in b.read_document_data(docx)["text"],
       "approved replace executed+verified, no model")

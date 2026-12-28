@@ -15,7 +15,13 @@ exec(compile(text, str(SRC), "exec"), ns)  # importing would start the server
 
 import tempfile
 ns["SETTINGS_FILE"] = Path(tempfile.mkdtemp()) / "settings.json"
-ns["settings_set"]("minimal_restrictions", True)  # owner mode is opt-in
+ns["OWNER_SECRET_FILE"] = Path(tempfile.mkdtemp()) / "owner-secret.bin"
+ns["_OWNER"]["secret"] = None
+ns["_OWNER_USED"].clear()
+ns["owner_secret_ensure"]()
+# Owner mode is opt-in and its stored value is signed now: an unsigned write
+# no longer turns it on, so the test signs it the way the owner would.
+ns["settings_set_signed"](True)
 
 check = ns["permission_check"]
 fails = []

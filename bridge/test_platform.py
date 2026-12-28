@@ -35,7 +35,11 @@ spec = importlib.util.spec_from_file_location(
 b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 b.LOG = TMP / "audit.log"
 b.HOME = TMP / "home"; b.HOME.mkdir(parents=True, exist_ok=True)
-b._gh_cli_authed = lambda: False     # deterministic: no gh session here
+b._gh_cli_authed = lambda: False     # deterministic: no gh session here
+# This machine can hold a real GitHub HTTPS credential; pin the state the
+# test is about, otherwise a ready integration answers 403 not 409.
+b._git_ssh_authed = lambda: False
+b._git_credential_present = lambda: False
 
 CHECKS = 0
 def check(cond, label):

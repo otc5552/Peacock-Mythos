@@ -58,17 +58,21 @@ check("decompile says what is missing instead of pretending",
 
 # --- the profile and the gates it must not remove --------------------------
 import tempfile as _tf
-ns["SETTINGS_FILE"] = Path(_tf.mkdtemp()) / "settings.json"  # isolate from the machine's own settings
+ns["SETTINGS_FILE"] = Path(_tf.mkdtemp()) / "settings.json"
+ns["OWNER_SECRET_FILE"] = Path(_tf.mkdtemp()) / "owner-secret.bin"
+ns["_OWNER"]["secret"] = None
+ns["_OWNER_USED"].clear()
+ns["owner_secret_ensure"]()  # isolate from the machine's own settings
 check("minimal restrictions defaults off", ns["minimal_restrictions"]() is False)
-ns["settings_set"]("minimal_restrictions", True)
+ns["settings_set_signed"](True)
 check("owner mode follows it", ns["owner_active"]() is True)
-ns["settings_set"]("minimal_restrictions", False)
+ns["settings_set_signed"](False)
 check("one switch turns it off", ns["minimal_restrictions"]() is False)
 check("owner mode follows the switch", ns["owner_active"]() is False)
 gate = ns["permission_check"]("laptop_shell", {"command": "Remove-Item C:\\x.txt"},
                               source="test")
 check("deletes still stop with the profile off", not gate["allowed"])
-ns["settings_set"]("minimal_restrictions", True)
+ns["settings_set_signed"](True)
 gate = ns["permission_check"]("laptop_shell", {"command": "Start-Process https://pay.example/x"},
                               source="test")
 check("money still stops with the profile on", not gate["allowed"])
