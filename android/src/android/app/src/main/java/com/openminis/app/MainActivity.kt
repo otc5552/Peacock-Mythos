@@ -1605,7 +1605,7 @@ class MainActivity : Activity() {
         settingsStatus.text = "بيتحقق…"
         io.execute {
             val text = try {
-                if (server.isBlank()) "غير متصل ❌"
+                if (server.isBlank()) "اللاب مقفول"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -1619,19 +1619,19 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "غير متصل ❌"
+                        !connected -> "اللاب مقفول"
                         running -> "بينفّذ…"
                         loaded -> "متصل ✅ جاهز"
                         else -> "متصل ✅"
                     }
                 }
-            } catch (_: Exception) { connected = false; "غير متصل ❌" }
+            } catch (_: Exception) { connected = false; "اللاب مقفول" }
             runOnUiThread {
                 settingsStatus.text = text
                 if (::connDetailView.isInitialized) {
                     val paired = deviceToken() != null
                     connDetailView.text =
-                        "الاتصال: " + if (connected) "متصل" else "غير متصل" +
+                        "الاتصال: " + if (connected) "متصل" else "اللاب مقفول" +
                         "\nالنموذج: " + if (connected && modelReady) "جاهز"
                             else if (connected) "يفكر…" else "—" +
                         "\nالوكيل: " + agentState +
@@ -2413,30 +2413,47 @@ class MainActivity : Activity() {
         return secret
     }
 
-    /** The laptop publishes its current tunnel address to a public
-     *  topic; newest line wins. Cached so reconnects need no typing. */
-    private fun fetchTunnelAddress(): String? {
-        return try {
-            val text = httpGet(TUNNEL_TOPIC, 10_000)
-            val newest = text.lineSequence().map { it.trim() }
-                .lastOrNull {
-                    it.startsWith("https://") &&
-                        it.contains(".trycloudflare.com")
-                }?.trimEnd('/')
-            if (newest != null)
-                prefs.edit().putString(KEY_TUNNEL_ADDR, newest).apply()
-            newest ?: (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "")
-                .ifBlank { null }
+    /** Every address the topic has published, the newest first.
+     *
+     *  The topic appends and never deletes, so a dead tunnel stays in it forever and
+     *  "the last line" is only a hint. On 28 Dec the newest line was a dead host and an
+     *  older line answered /health with the model loaded, so the app showed «غير متصل»
+     *  while the laptop was up. */
+    private fun tunnelCandidates(): List<String> {
+        val remembered = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
+        val published = try {
+            parseTunnelCandidates(httpGet(TUNNEL_TOPIC, 10_000))
         } catch (_: Exception) {
-            (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "").ifBlank { null }
+            emptyList()
         }
+        return (listOf(remembered).filter { it.isNotBlank() } + published).distinct()
+    }
+
+    /** Does this address answer /health right now? Short deadline: this runs in a loop. */
+    private fun answers(url: String): Boolean = try {
+        JSONObject(httpGet("$url/health", 4_000)).optBoolean("ok", false)
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The first address that actually answers, remembered so the next call is fast.
+     *  A URL that stops answering is never the only one the app will try. */
+    private fun fetchTunnelAddress(): String? {
+        for (url in tunnelCandidates()) {
+            if (answers(url)) {
+                prefs.edit().putString(KEY_TUNNEL_ADDR, url).apply()
+                LaptopAddress.learn(url)
+                return url
+            }
+        }
+        return null
     }
 
     private fun checkHealth() {
         io.execute {
             fetchTunnelAddress()
             val text = try {
-                if (server.isBlank()) "غير متصل"
+                if (server.isBlank()) "اللاب مقفول"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -2450,7 +2467,7 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "غير متصل"
+                        !connected -> "اللاب مقفول"
                         busy || running -> agentState
                         loaded && owner -> "متصل · جاهز · تنفيذ مباشر"
                         loaded -> "متصل · جاهز"
@@ -2459,8 +2476,25 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 connected = false
-                fallBackToTailscale()
-                "غير متصل"
+                // The address we held stopped answering. Find another before saying
+                // anything: the topic usually carries a live one behind the dead one.
+                if (fetchTunnelAddress() != null) {
+                    val retry = try {
+                        JSONObject(httpGet("$server/health", 6_000))
+                            .optBoolean("ok", false)
+                    } catch (_: Exception) { false }
+                    if (retry) {
+                        connected = true
+                        modelReady = true
+                        "متصل · جاهز"
+                    } else {
+                        fallBackToTailscale()
+                        "اللاب مقفول"
+                    }
+                } else {
+                    fallBackToTailscale()
+                    "اللاب مقفول"
+                }
             }
             runOnUiThread {
                 statusView.text = text
@@ -2593,7 +2627,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     messagesBox.removeView(bubble)
                     showOfflineNoticeOnce()
-                    statusView.text = "غير متصل"
+                    statusView.text = "اللاب مقفول"
                 }
                 finishBusy("")
                 return@execute
@@ -2706,7 +2740,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 messagesBox.removeView(bubble)
                 if (!switched) showOfflineNoticeOnce()
-                statusView.text = if (switched) "بجرب مسار تاني…" else "غير متصل"
+                statusView.text = if (switched) "بجرب مسار تاني…" else "اللاب مقفول"
             }
         } catch (_: Exception) {
             reply = "حصلت مشكلة في الرد. جرّب تاني."
@@ -2850,7 +2884,7 @@ class MainActivity : Activity() {
             if (!ok && finalText.isBlank()) {
                 messagesBox.removeView(bubble)
                 showOfflineNoticeOnce()
-                statusView.text = "غير متصل"
+                statusView.text = "اللاب مقفول"
             } else bubble.text = sanitizeUiText(finalText)
         }
         finishBusy(if (ok) finalText else "")
@@ -3476,7 +3510,7 @@ class MainActivity : Activity() {
         /** Status words allowed in the UI, nothing internal. */
         fun statusWord(connected: Boolean, busy: Boolean,
                        running: Boolean): String = when {
-            !connected -> "غير متصل"
+            !connected -> "اللاب مقفول"
             running -> "بينفّذ…"
             busy -> "يفكر…"
             else -> "جاهز"
@@ -3573,6 +3607,19 @@ class MainActivity : Activity() {
          * host/device words, Windows paths and bare addresses never
          * reach the UI, notifications or section cards.
          */
+        /** The addresses in a topic dump, newest first, deduplicated.
+         *
+         *  Newest is a hint, not a guarantee: a dead tunnel stays published, so the
+         *  caller probes each one in this order and takes the first that answers. */
+        fun parseTunnelCandidates(raw: String): List<String> =
+            raw.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("https://") && it.contains(".trycloudflare.com") }
+                .map { it.trimEnd('/') }
+                .toList()
+                .distinct()
+                .reversed()
+
         fun sanitizeUiText(raw: String): String {
             var t = raw
             // The guard line and the untrusted wrapper are the model's scaffolding, and

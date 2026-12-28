@@ -86,6 +86,31 @@ class PeacockUiLogicTest {
         assertTrue(out, out.contains("عملت ملف a.md"))
     }
 
+    @Test fun theDeadNewestTunnelDoesNotHideTheLiveOlderOne() {
+        // 28 Dec, 7:05 AM: the newest published URL was dead and an older one answered,
+        // so the app dialled the dead host and showed «غير متصل» while the laptop was up.
+        val raw = """
+            https://acquired-principles-pace-paradise.trycloudflare.com
+            https://pub-batteries-checks-surge.trycloudflare.com
+        """.trimIndent()
+        val list = MainActivity.parseTunnelCandidates(raw)
+        assertEquals(2, list.size)
+        // Newest first, but both are there, so a dead one is never the only thing tried.
+        assertEquals("https://pub-batteries-checks-surge.trycloudflare.com", list[0])
+        assertEquals("https://acquired-principles-pace-paradise.trycloudflare.com", list[1])
+    }
+
+    @Test fun tunnelCandidatesIgnoreNoiseAndDuplicates() {
+        val raw = """
+            tunnel up: https://a-b.trycloudflare.com/
+            some other log line
+            https://a-b.trycloudflare.com
+            http://not-a-tunnel.example.com
+        """.trimIndent()
+        assertEquals(listOf("https://a-b.trycloudflare.com"),
+            MainActivity.parseTunnelCandidates(raw))
+    }
+
     @Test fun approvalDecisionIsOnceAndPermanent() {
         assertFalse(MainActivity.isApprovalDecided("a1", ""))
         val once = MainActivity.withApprovalDecided("", "a1")
