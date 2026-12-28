@@ -217,3 +217,21 @@ def test_a_payload_flag_cannot_authorise_a_shell_delete():
         {"command": "Remove-Item C:\\temp\\x", "approved": True, "explicit_approved": True}
     )
     assert code == 403
+
+
+def test_the_system_prompt_stays_small_on_an_ordinary_turn():
+    # Prompt processing runs at about 10 tokens/s on his laptop, so the prompt is the
+    # wait he feels. 7,381 characters was the old general-turn prompt; anything close
+    # to that again is a regression, not a feature.
+    m = load()
+    for text in ("ازيك", "ابحث في النت عن اسعار الذهب", "اعمل لي ملف وورد", "فكرني بكرة"):
+        prompt = m._agent_system_for(text)
+        assert len(prompt) < 2600, (text, len(prompt))
+
+
+def test_the_specialist_catalog_only_rides_along_when_he_asks_for_the_team():
+    m = load()
+    plain = m._agent_system_for("ازيك")
+    team = m._agent_system_for("وزّع الشغل على الفريق")
+    assert "SPECIALISTS" not in plain
+    assert len(team) > len(plain)
