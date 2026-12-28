@@ -14246,6 +14246,52 @@ def _token_accepted(given, mode=None):
     return False
 
 
+def model_endpoint_info():
+    """What the app needs to talk to the model directly, instead of through us.
+
+    The key is read from the laptop's own key file, never typed by him and never sent
+    anywhere but a paired client on this authenticated channel. `base_url` is the
+    address the *phone* can reach, not 127.0.0.1: a phone asking its own loopback for
+    the laptop's model is the mistake that would waste an evening.
+    """
+    key = ""
+    for path in (
+        GEMMA_KEY_FILE,
+        HOME / "AppData" / "Local" / "GemmaAutostart" / "secrets" / "opencode-api-key.txt",
+    ):
+        try:
+            if Path(path).is_file():
+                key = Path(path).read_text(encoding="utf-8", errors="replace").strip()
+                if key:
+                    break
+        except OSError:
+            continue
+    port = int(os.environ.get("PEACOCK_MODEL_PORT", "8888") or "8888")
+    hosts = []
+    try:
+        info = discover_info() or {}
+        for key_name in ("tailscale_ip", "lan_ip", "host_ip"):
+            value = str(info.get(key_name) or "").strip()
+            if value:
+                hosts.append(value)
+    except Exception:
+        pass
+    if not hosts:
+        hosts = ["127.0.0.1"]
+    return {
+        "base_url": f"http://{hosts[0]}:{port}/v1",
+        "fallback_base_urls": [f"http://{h}:{port}/v1" for h in hosts[1:]],
+        "api_key": key,
+        "has_key": bool(key),
+        "model": os.environ.get("PEACOCK_MODEL_NAME", "peacock"),
+        "note_ar": (
+            "العنوان ده هو اللي الموبايل يقدر يوصله، مش 127.0.0.1."
+            if hosts and hosts[0] != "127.0.0.1"
+            else "مالقيتش عنوان شبكة، فالعنوان المحلي بس."
+        ),
+    }
+
+
 def discover_info():
     """The minimum a new app needs to find and pair with this bridge.
 
@@ -14419,6 +14465,9 @@ class H(BaseHTTPRequestHandler):
             return
         if _route == "/discover":
             self._send(200, discover_info())
+            return
+        if _route == "/agent/model-endpoint":
+            self._send(200, model_endpoint_info())
             return
         if _route == "/pair/pending":
             if not self._is_loopback():

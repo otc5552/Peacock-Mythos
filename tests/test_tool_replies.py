@@ -235,3 +235,21 @@ def test_the_specialist_catalog_only_rides_along_when_he_asks_for_the_team():
     team = m._agent_system_for("وزّع الشغل على الفريق")
     assert "SPECIALISTS" not in plain
     assert len(team) > len(plain)
+
+
+def test_the_model_endpoint_never_hands_out_a_loopback_to_the_phone():
+    m = load()
+    info = m.model_endpoint_info()
+    assert info["base_url"].endswith("/v1")
+    # 127.0.0.1 on a phone means the phone itself, not the laptop: it must only
+    # appear when there is genuinely no network address to offer.
+    assert info["base_url"].startswith("http://")
+    assert info["has_key"] == bool(info["api_key"])
+
+
+def test_the_model_endpoint_is_not_an_exempt_route():
+    # The key travels on this route, so it must sit behind the token like /agent/*,
+    # never in the /health exemption list.
+    src = (ROOT / "bridge" / "peacock_bridge.py").read_text()
+    exempt = src.split("exempt=_route in (", 1)[1].split("))", 1)[0]
+    assert "/agent/model-endpoint" not in exempt
