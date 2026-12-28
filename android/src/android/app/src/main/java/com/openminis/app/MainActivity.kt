@@ -948,7 +948,56 @@ class MainActivity : Activity() {
      * a dead screen. Wired properly in the next step; the shape is here so the branch
      * above never has to change again.
      */
-    private fun nanoMuseTurn(text: String): String? = null
+    private var nanoVm: com.openminis.app.ui.chat.ChatViewModel? = null
+
+    /** nanoMuse's own chat runtime, built by hand: this app has no dependency graph. */
+    private fun nanoViewModel(): com.openminis.app.ui.chat.ChatViewModel? {
+        nanoVm?.let { return it }
+        return try {
+            val sessionId = "peacock-" + (prefs.getString(KEY_ACTIVE_DEVICE, "") ?: "local")
+            val chatRepo = com.openminis.app.data.repository.ChatRepository(applicationContext)
+            val providerRepo = com.openminis.app.data.repository.ProviderRepository(applicationContext)
+            val vm = androidx.lifecycle.ViewModelProvider(this,
+                object : androidx.lifecycle.ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                        com.openminis.app.ui.chat.ChatViewModel(
+                            sessionId, chatRepo, providerRepo, applicationContext) as T
+                })[com.openminis.app.ui.chat.ChatViewModel::class.java]
+            nanoVm = vm
+            vm
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * One turn through nanoMuse's runtime, and the answer it produced.
+     *
+     * The message goes in through sendMessage, which is the runtime's own entry, and the
+     * answer is read back from `messages` until a fresh assistant line has content and is
+     * no longer streaming. Null means "no answer", and the caller falls back to the
+     * bridge rather than leaving him with a dead screen.
+     */
+    private fun nanoMuseTurn(text: String): String? {
+        val vm = nanoViewModel() ?: return null
+        return try {
+            val before = vm.messages.value.count { it.role == "assistant" }
+            vm.sendMessage(text)
+            val deadline = System.currentTimeMillis() + 180_000
+            while (System.currentTimeMillis() < deadline) {
+                val fresh = vm.messages.value.filter { it.role == "assistant" }.drop(before)
+                val last = fresh.lastOrNull()
+                if (last != null && last.content.isNotBlank() && !last.isStreaming) {
+                    return last.content
+                }
+                Thread.sleep(250)
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun addBubble(role: String, text: String): TextView {
         val mine = role == "user"

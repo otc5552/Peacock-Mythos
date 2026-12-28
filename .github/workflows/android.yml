@@ -12,10 +12,9 @@ on:
     inputs:
       publish:
         description: >-
-          Publish this build to apk-latest and a versioned release. Default false, so a
-          dispatch used only for a compile check never reaches the update channel his
-          phone reads. A push to main still publishes, because that is a merge he asked
-          for; this input exists for the checks that are not.
+          Publish this build to apk-latest and a versioned release. Default false. A push
+          to main now builds and tests only: apk-latest is what his phone reads, so a
+          commit reaches it when a person decides it should, by dispatching with this on.
         type: boolean
         default: false
 
@@ -203,7 +202,7 @@ jobs:
       # needs no third-party action. Debug-signed: it installs on a phone, it is not a store
       # build; `scripts/release-apk.sh` makes the signed one on a developer machine.
       - name: Publish the APK to the rolling release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -239,7 +238,7 @@ jobs:
             --jq '{url, assets: [.assets[] | {name, size}]}'
 
       - name: publish versioned release v1.0.${{ github.run_number }}
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
