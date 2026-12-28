@@ -977,8 +977,42 @@ class MainActivity : Activity() {
      * no longer streaming. Null means "no answer", and the caller falls back to the
      * bridge rather than leaving him with a dead screen.
      */
+    /**
+     * The provider entry nanoMuse's runtime needs, filled from the bridge it is already
+     * paired with: base URL and key, no typing and no pasting. Idempotent, and it refreshes
+     * the key each time in case the laptop's key file changed.
+     */
+    private fun ensureNanoProvider() {
+        val endpoint = try {
+            JSONObject(httpGet("$server/agent/model-endpoint", 8_000))
+        } catch (_: Exception) {
+            return
+        }
+        val base = endpoint.optString("base_url").trim()
+        if (base.isBlank()) return
+        val key = endpoint.optString("api_key").trim()
+        try {
+            val repo = com.openminis.app.data.repository.ProviderRepository(applicationContext)
+            if (!prefs.getBoolean(KEY_NANO_PROVIDER, false)) {
+                repo.addInstance(com.openminis.app.data.model.ProviderInstance(
+                    id = NANO_PROVIDER_ID,
+                    label = "Peacock laptop",
+                    providerType = com.openminis.app.data.model.ProviderType.openAI,
+                    credentialType = com.openminis.app.data.model.ProviderCredential.apiKey,
+                    customBaseURL = base,
+                    appendV1Suffix = false,
+                ))
+                prefs.edit().putBoolean(KEY_NANO_PROVIDER, true).apply()
+            }
+            if (key.isNotBlank()) repo.saveApiKey(NANO_PROVIDER_ID, key)
+        } catch (_: Exception) {
+            // No provider, no in-app answer: the caller falls back to the bridge.
+        }
+    }
+
     private fun nanoMuseTurn(text: String): String? {
         val vm = nanoViewModel() ?: return null
+        ensureNanoProvider()
         return try {
             val before = vm.messages.value.count { it.role == "assistant" }
             vm.nmSendLocalOnly(text)
@@ -3509,6 +3543,8 @@ class MainActivity : Activity() {
         internal const val KEY_RUNTIME = "app_runtime"
         internal const val RUNTIME_BRIDGE = "bridge"
         internal const val RUNTIME_NANOMUSE = "nanomuse"
+        private const val KEY_NANO_PROVIDER = "nano_provider_created"
+        private const val NANO_PROVIDER_ID = "peacock-laptop-model"
         private const val KEY_LAST_UPDATE_CHECK = "update_last_check"
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
