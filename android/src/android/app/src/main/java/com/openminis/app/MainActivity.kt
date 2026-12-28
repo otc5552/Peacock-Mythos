@@ -933,6 +933,23 @@ class MainActivity : Activity() {
         } catch (_: Exception) { toast("مش قادر أبدأ التنزيل دلوقتي") }
     }
 
+    /** Which runtime answers: the bridge, or nanoMuse's own. */
+    private fun runtimeMode(): String =
+        prefs.getString(KEY_RUNTIME, RUNTIME_BRIDGE) ?: RUNTIME_BRIDGE
+
+    /** Marks a turn that the nanoMuse runtime already answered. */
+    private class NanoTurnDone : RuntimeException("nanoMuse turn finished")
+
+    /**
+     * One turn through nanoMuse's own runtime.
+     *
+     * Returns the answer, or null when the switch is on but the runtime is not wired in
+     * this build: then the caller falls back to the bridge rather than leaving him with
+     * a dead screen. Wired properly in the next step; the shape is here so the branch
+     * above never has to change again.
+     */
+    private fun nanoMuseTurn(text: String): String? = null
+
     private fun addBubble(role: String, text: String): TextView {
         val mine = role == "user"
         val bubble = TextView(this).apply {
@@ -2717,6 +2734,16 @@ class MainActivity : Activity() {
                     prefs.getString(KEY_APPROVAL, "sensitive"))
                 // How long his answers are, when he asked for shorter ones.
                 .put("style", prefs.getString(KEY_REPLY_STYLE, "normal")).toString()
+            // One branch, one place: the rest of this method does not know or care
+            // which runtime produced the answer.
+            if (runtimeMode() == RUNTIME_NANOMUSE) {
+                val nano = nanoMuseTurn(text)
+                if (nano != null) {
+                    reply = nano
+                    ok = true
+                    throw NanoTurnDone()
+                }
+            }
             val startJson = JSONObject(
                 httpPost("$server/agent/chat?async=1", payload, 30_000))
             val job = startJson.optString("job")
@@ -2745,6 +2772,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (::statusView.isInitialized) statusView.text = "متصل · جاهز"
             }
+        } catch (_: NanoTurnDone) {
+            // The nanoMuse runtime answered this turn; the bridge call never ran.
         } catch (e: IOException) {
             ok = false
             connected = false
@@ -3427,6 +3456,12 @@ class MainActivity : Activity() {
         private const val KEY_FONT_SCALE = "app_font_scale"
         private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
         private const val KEY_REPLY_STYLE = "app_reply_style"
+        // Which runtime answers him: our bridge (default, today's behaviour) or nanoMuse's
+        // own in-app runtime over the provider layer. Read from one place so a wrong
+        // value can never leave the app half-wired, and so putting it back is one write.
+        internal const val KEY_RUNTIME = "app_runtime"
+        internal const val RUNTIME_BRIDGE = "bridge"
+        internal const val RUNTIME_NANOMUSE = "nanomuse"
         private const val KEY_LAST_UPDATE_CHECK = "update_last_check"
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
