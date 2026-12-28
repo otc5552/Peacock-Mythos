@@ -59,8 +59,6 @@ check("decompile says what is missing instead of pretending",
 # --- the profile and the gates it must not remove --------------------------
 import tempfile as _tf
 ns["SETTINGS_FILE"] = Path(_tf.mkdtemp()) / "settings.json"  # isolate from the machine's own settings
-import tempfile as _tf
-ns["SETTINGS_FILE"] = Path(_tf.mkdtemp()) / "settings.json"  # isolate from the machine's own settings
 check("minimal restrictions defaults off", ns["minimal_restrictions"]() is False)
 ns["settings_set"]("minimal_restrictions", True)
 check("owner mode follows it", ns["owner_active"]() is True)

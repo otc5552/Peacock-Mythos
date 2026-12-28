@@ -13735,6 +13735,24 @@ def desktop_state():
 
 
 
+def _image_part_error(payload):
+    """A photo cannot go to a text-only model. Say so with a 400.
+    Forwarding it upstream turns into a 500 and the app reads that as a
+    broken server, when the honest answer is "this model reads text".
+    """
+    msgs = payload.get("messages") if isinstance(payload, dict) else None
+    if not isinstance(msgs, list):
+        return None
+    for m in msgs:
+        content = m.get("content") if isinstance(m, dict) else None
+        if isinstance(content, list):
+            for part in content:
+                kind = str(part.get("type") or "") if isinstance(part, dict) else ""
+                if kind in ("image_url", "image", "input_image"):
+                    return "text only: this model cannot read images, remove the photo"
+    return None
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -14816,6 +14834,11 @@ class H(BaseHTTPRequestHandler):
         _qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         _async = (_qs.get("async") or [""])[0].strip().lower() in ("1", "true", "yes", "on")
         try:
+            _img_err = _image_part_error(payload)
+            if _img_err and _route == "/agent/chat":
+                self._send(400, {"error": _img_err,
+                                "detail_ar": "النموذج ده بيقرا نص بس، شيل الصورة الأول."})
+                return
             if _route == "/agent/chat" and _async:
                 rec = chat_job_start(payload)
                 audit(f"CHAT async from {self.client_address[0]}: job={rec['job']}")
