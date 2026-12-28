@@ -78,3 +78,15 @@ uv.lock
 
 # Peacock Mythos Cloud relay runtime data
 cloud/data/
+
+# runtime data: never commit
+bridge/bridge-audit.log
+bridge/agent_state/
+bridge/notes.txt
+bridge/__pycache__/
+
+# runtime data: never commit
+bridge/bridge-audit.log
+bridge/agent_state/
+bridge/notes.txt
+bridge/__pycache__/

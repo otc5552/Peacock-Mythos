@@ -13,6 +13,10 @@ text = SRC.read_text(encoding="utf-8", errors="replace")
 ns = {"__name__": "owner_mode_probe", "__file__": str(SRC)}
 exec(compile(text, str(SRC), "exec"), ns)  # importing would start the server
 
+import tempfile
+ns["SETTINGS_FILE"] = Path(tempfile.mkdtemp()) / "settings.json"
+ns["settings_set"]("minimal_restrictions", True)  # owner mode is opt-in
+
 check = ns["permission_check"]
 fails = []
 

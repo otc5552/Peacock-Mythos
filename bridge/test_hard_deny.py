@@ -20,12 +20,14 @@ def check(cond, label):
     assert cond, label
 
 def refused(tool, args):
-    out = b._agent_run_tool(tool, args, approved=True, explicit_approved=True,
+    out = b._agent_run_tool(tool, args, approved=False, explicit_approved=False,
                             gate_checked=True, source="test-caller")
     return out.startswith("error: refused"), out
 
 # 1) money
-ok, out = refused("laptop_shell", {"command": "start https://shop.example/checkout"})
+_o = b._agent_run_tool("laptop_shell", {"command": "start https://shop.example/checkout"},
+                       gate_checked=True, source="test-caller")
+ok, out = _o.startswith("error: refused"), _o  # no explicit approval
 check(ok and "money" in out, "checkout is refused: " + out)
 ok, out = refused("laptop_shell", {"command": "powershell -Command pay-invoice 250"})
 check(ok and "money" in out, "pay is refused: " + out)

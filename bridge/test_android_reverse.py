@@ -57,7 +57,8 @@ check("decompile says what is missing instead of pretending",
       ns["android_reverse"]({"action": "decompile", "path": str(apk)}).startswith("error: apktool"))
 
 # --- the profile and the gates it must not remove --------------------------
-check("minimal restrictions defaults on", ns["minimal_restrictions"]() is True)
+check("minimal restrictions defaults off", ns["minimal_restrictions"]() is False)
+ns["settings_set"]("minimal_restrictions", True)
 check("owner mode follows it", ns["owner_active"]() is True)
 ns["settings_set"]("minimal_restrictions", False)
 check("one switch turns it off", ns["minimal_restrictions"]() is False)

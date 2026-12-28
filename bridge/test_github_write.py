@@ -156,18 +156,16 @@ def check_a_commit_question_is_still_a_read():
     assert args.get("action") == "commits", args
 
 
-def check_his_own_repo_runs_without_a_card():
-    """He asked not to be asked before things run on his machine. A branch, a
-    commit and a pull request on HIS repo execute; another owner's repo still
-    gets a card, and email is untouched."""
+def check_his_own_repo_needs_a_card():
+    """A write to GitHub needs a card by default, on any repo."""
     for action in ("create_branch", "put_file", "create_pull"):
         level = pb.permission_classify("integration_send", {
             "integration": "github", "action": action,
             "args": {"owner": "otc5552", "repo": "demo"}})
-        assert level == "B", (action, level)
+        assert level == "C", (action, level)
     default_owner = pb.permission_classify("integration_send", {
         "integration": "github", "action": "create_branch", "args": {"repo": "demo"}})
-    assert default_owner == "B", default_owner
+    assert default_owner == "C", default_owner
     other = pb.permission_classify("integration_send", {
         "integration": "github", "action": "create_branch",
         "args": {"owner": "someone-else", "repo": "demo"}})
@@ -231,7 +229,7 @@ def check_a_branch_goes_over_git_when_there_is_no_token():
             while i + 1 < len(c) and c[i] == "-c":
                 i += 2
             verbs.append(c[i])
-        assert verbs == ["clone", "checkout", "commit", "rev-parse", "push"], calls
+        assert verbs == ["clone", "checkout", "commit", "diff", "rev-parse", "push"], calls
         assert calls[-1][-1] == "HEAD:refs/heads/ssh-1", calls[-1]
         assert calls[0][-2].startswith("git@github.com:otc5552/demo.git"), calls[0]
     return with_git("git_ssh", fake, run)
@@ -343,7 +341,7 @@ CHECKS = [check_create_branch, check_put_file, check_create_pull,
           check_the_agent_routes_a_commit_request_to_put_file,
           check_the_agent_routes_a_pull_request_request,
           check_a_commit_question_is_still_a_read,
-          check_his_own_repo_runs_without_a_card,
+          check_his_own_repo_needs_a_card,
           check_a_write_to_someone_elses_repo_is_refused_at_the_executor,
           check_a_branch_goes_over_git_when_there_is_no_token,
           check_put_file_over_git_writes_the_real_content,
