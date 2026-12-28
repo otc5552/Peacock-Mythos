@@ -485,10 +485,10 @@ class MainActivity : Activity() {
         }
 
     private fun buildUi(): View {
-        val frame = FrameLayout(this).apply { setBackgroundColor(BLACK) }
+        val frame = FrameLayout(this).apply { setBackgroundColor(APP_BG) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BLACK)
+            setBackgroundColor(APP_BG)
         }
 
         // Header: clean top bar, small golden avatar + name + status
@@ -549,15 +549,15 @@ class MainActivity : Activity() {
         }
         titleBox.addView(updateButton)
         header.addView(titleBox)
-        header.addView(circleButton("✏️", 42) { newChat() })
-        header.addView(circleButton("⚙️", 42) { toggleSettings(true) })
-        header.addView(circleButton("☰", 42) { toggleDrawer(true) })
+        // One quiet button for everything else (new chat, settings, devices): the header
+        // carries the name and the state, and nothing competes with them.
+        header.addView(circleButton("⋯", 40) { toggleDrawer(true) })
         root.addView(header)
 
 
         messagesBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         scroll = ScrollView(this).apply { addView(messagesBox) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -937,17 +937,21 @@ class MainActivity : Activity() {
         val mine = role == "user"
         val bubble = TextView(this).apply {
             this.text = sanitizeUiText(text)
-            textSize = 16.5f
-            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTextColor(if (mine) Color.rgb(245, 239, 227) else TEXT_MAIN)
             setTextIsSelectable(true)
-            background = rounded(if (mine) MUSTARD else DARK, 26)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.84).toInt()
+            setLineSpacing(dp(3).toFloat(), 1f)
+            // His words sit on the sand; the assistant answers on a quiet card with a
+            // hairline edge, so the two never read as the same voice.
+            background = if (mine) rounded(MUSTARD, 20)
+            else rounded(DARK, 20, BUBBLE_STROKE)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.80).toInt()
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (mine) Gravity.START else Gravity.END
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(dp(2), dp(5), dp(2), dp(5))
             addView(bubble)
         }
         messagesBox.addView(row)
@@ -970,15 +974,23 @@ class MainActivity : Activity() {
             val fname = Regex("FILE:([^\\n]+)").find(out)
                 ?.groupValues?.get(1)?.trim().orEmpty()
             if (fname.isEmpty() || !seen.add(fname)) continue
-            messagesBox.addView(Button(this).apply {
+            // On the assistant's side, quiet: a file it made is part of its answer,
+            // not something he said, and it must not look like a message from him.
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(dp(2), dp(2), dp(2), dp(6))
+            }
+            row.addView(Button(this).apply {
                 text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
                 textSize = 14f
-                setTextColor(Color.WHITE)
-                background = rounded(MUSTARD, 16)
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-                    .apply { setMargins(0, dp(4), 0, dp(6)) }
+                setTextColor(GOLD_LIGHT)
+                background = rounded(DARK, 16, BUBBLE_STROKE)
+                minWidth = 0; minimumWidth = 0
+                setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener { downloadFile(fname) }
             })
+            messagesBox.addView(row)
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -3440,10 +3452,17 @@ class MainActivity : Activity() {
         private const val KEYSTORE_ALIAS = "peacock_device_token"
         private const val CHANNEL_EVENTS = "peacock_events"
         private val BLACK = Color.rgb(5, 5, 5)
-        private val DARK = Color.rgb(38, 38, 38)
-        private val MUSTARD = Color.rgb(176, 132, 10)
-        private val GOLD = Color.rgb(212, 160, 32)
-        private val GOLD_LIGHT = Color.rgb(240, 200, 90)
+        // Calm, not black. A warm charcoal ground, a sand accent that reads as gold
+        // without shouting, and one dark card for the assistant. He said the old screen
+        // looked bad: pure black plus a saturated mustard was most of why.
+        private val DARK = Color.rgb(30, 27, 23)          // assistant card
+        private val MUSTARD = Color.rgb(110, 90, 52)      // his bubble, muted sand
+        private val GOLD = Color.rgb(212, 175, 106)       // accents and titles
+        private val GOLD_LIGHT = Color.rgb(232, 208, 156)
+        private val APP_BG = Color.rgb(18, 17, 15)        // window ground
+        private val BUBBLE_STROKE = Color.rgb(44, 40, 34)
+        private val TEXT_MAIN = Color.rgb(237, 231, 221)
+        private val TEXT_DIM = Color.rgb(158, 150, 137)
 
         /** Empty stays empty: no address is embedded in the app. */
         fun normalizeServer(raw: String): String {
