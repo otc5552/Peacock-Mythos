@@ -32,6 +32,10 @@ b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 b.LOG = TMP / "audit.log"
 b.HOME = TMP / "home"; b.HOME.mkdir(parents=True, exist_ok=True)
 b._gh_cli_authed = lambda: False
+# This machine's git credential store can hold a real GitHub HTTPS credential.
+# The status check below is about the no-credential state, so pin it too.
+b._git_ssh_authed = lambda: False
+b._git_credential_present = lambda: False
 
 CHECKS = 0
 def check(cond, label):
@@ -322,6 +326,13 @@ st = b.integration_status("github")
 check(st["account_status"] == "setup_required"
       and st["auth_method"] == "none"
       and st["status"] == "ready_readonly", "github status honest")
+# ...and with a git HTTPS credential on the machine the honest answer is ready.
+b._git_credential_present = lambda: True
+st = b.integration_status("github")
+check(st["status"] == "ready" and st["auth_method"] == "git_https"
+      and st["account_status"] == "setup_required"
+      and st["connected"] is True, f"github status with git https: {st}")
+b._git_credential_present = lambda: False
 gh_calls = []
 def fake_gh(method, path, payload=None):
     gh_calls.append((method, path, payload))
@@ -364,6 +375,10 @@ check(b.integration_status("github")["auth_method"] == "gh_cli",
       "github status gh_cli")
 b._GH_BACKEND = None
 b._gh_cli_authed = lambda: False
+# This machine's git credential store can hold a real GitHub HTTPS credential.
+# The status check below is about the no-credential state, so pin it too.
+b._git_ssh_authed = lambda: False
+b._git_credential_present = lambda: False
 
 # ---------- 6) Speed: slim prompt + search cache ----------
 full = b._AGENT_SYSTEM
