@@ -6358,6 +6358,23 @@ class ChatViewModel(
 
     // Peacock Mythos: only a send from the local composer may nominate personal Feed material.
     fun sendMessage(text: String) = nmRouteMessage(text, null)
+
+    /**
+     * One turn on the in-app runtime, skipping the two laptop routes.
+     *
+     * nmRouteMessage sends the turn to the paired laptop when there is one, and to the
+     * remote bridge client after that; both are Peacock Mythos's own. This entry exists so
+     * the app can ask for nanoMuse's own runtime instead, with the same funnel every other
+     * composer turn uses. Nothing else about routing changes.
+     */
+    fun nmSendLocalOnly(text: String) {
+        if (!sessionLoaded.value) return
+        if (_isStreaming.value) {
+            enqueuePrompt(text, null, true)
+            return
+        }
+        sendMessage(text, skipContextCheck = false, feedScope = null, localApproval = true)
+    }
     fun nmSendComposer(text: String) = nmRouteMessage(text,
         io.github.peacockmythos.feed.FeedChatEvidence.scope(context, realSessionId.ifEmpty { sessionId }, _memoryEnabled.value),
         localApproval = true)

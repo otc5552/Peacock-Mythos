@@ -981,7 +981,7 @@ class MainActivity : Activity() {
         val vm = nanoViewModel() ?: return null
         return try {
             val before = vm.messages.value.count { it.role == "assistant" }
-            vm.sendMessage(text)
+            vm.nmSendLocalOnly(text)
             val deadline = System.currentTimeMillis() + 180_000
             while (System.currentTimeMillis() < deadline) {
                 val fresh = vm.messages.value.filter { it.role == "assistant" }.drop(before)
