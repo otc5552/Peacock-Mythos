@@ -955,15 +955,13 @@ class MainActivity : Activity() {
         nanoVm?.let { return it }
         return try {
             val sessionId = "peacock-" + (prefs.getString(KEY_ACTIVE_DEVICE, "") ?: "local")
-            val chatRepo = com.openminis.app.data.repository.ChatRepository(applicationContext)
+            val chatRepo = com.openminis.app.data.repository.ChatRepository(
+                com.openminis.app.data.db.AppDatabase.getInstance(applicationContext).chatDao())
             val providerRepo = com.openminis.app.data.repository.ProviderRepository(applicationContext)
-            val vm = androidx.lifecycle.ViewModelProvider(this,
-                object : androidx.lifecycle.ViewModelProvider.Factory {
-                    @Suppress("UNCHECKED_CAST")
-                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                        com.openminis.app.ui.chat.ChatViewModel(
-                            sessionId, chatRepo, providerRepo, applicationContext) as T
-                })[com.openminis.app.ui.chat.ChatViewModel::class.java]
+            // Built directly: this Activity is not a ViewModelStoreOwner, so there is no
+            // store to ask. The runtime does not need one to run a turn.
+            val vm = com.openminis.app.ui.chat.ChatViewModel(
+                sessionId, chatRepo, providerRepo, applicationContext)
             nanoVm = vm
             vm
         } catch (_: Exception) {
