@@ -1004,6 +1004,20 @@ class MainActivity : Activity() {
                 ))
                 prefs.edit().putBoolean(KEY_NANO_PROVIDER, true).apply()
             }
+            // The seed carries a model name meant for the bridge on 8080. Point the entry
+            // at the name the endpoint says it serves, or the turn comes back as an error
+            // bubble instead of an answer.
+            val served = endpoint.optString("model").trim()
+            if (served.isNotBlank()) {
+                // replaceEntries writes the instance's model list in one call, so the
+                // entry carries the name the endpoint actually serves.
+                repo.replaceEntries(NANO_PROVIDER_ID, listOf(
+                    com.openminis.app.data.model.LLMModel(
+                        id = served, displayName = served, provider = "peacock-laptop")))
+                repo.entriesFor(NANO_PROVIDER_ID).firstOrNull()?.let {
+                    repo.lastUsedEntryId = it.id
+                }
+            }
             if (key.isNotBlank()) repo.saveApiKey(NANO_PROVIDER_ID, key)
         } catch (_: Exception) {
             // No provider, no in-app answer: the caller falls back to the bridge.

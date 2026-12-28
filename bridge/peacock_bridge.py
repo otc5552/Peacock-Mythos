@@ -14278,12 +14278,24 @@ def model_endpoint_info():
         pass
     if not hosts:
         hosts = ["127.0.0.1"]
+    # The served model's real name, asked of the model server itself: a seed name that
+    # the endpoint does not serve is an error bubble, not an answer.
+    served = ""
+    try:
+        code, raw = _http_get_text(f"http://127.0.0.1:{port}/v1/models", timeout=3), ""
+        if isinstance(code, str) and code.strip():
+            data = json.loads(code)
+            items = data.get("data") if isinstance(data, dict) else None
+            if isinstance(items, list) and items:
+                served = str((items[0] or {}).get("id") or "").strip()
+    except Exception:
+        served = ""
     return {
         "base_url": f"http://{hosts[0]}:{port}/v1",
         "fallback_base_urls": [f"http://{h}:{port}/v1" for h in hosts[1:]],
         "api_key": key,
         "has_key": bool(key),
-        "model": os.environ.get("PEACOCK_MODEL_NAME", "peacock"),
+        "model": served or os.environ.get("PEACOCK_MODEL_NAME", "peacock"),
         "note_ar": (
             "العنوان ده هو اللي الموبايل يقدر يوصله، مش 127.0.0.1."
             if hosts and hosts[0] != "127.0.0.1"
