@@ -1,6 +1,8 @@
 package com.openminis.app
 
 import com.openminis.app.laptop.LaptopProof
+import com.openminis.app.laptop.LaptopResult
+import com.openminis.app.laptop.LaptopRuntimeState
 
 import android.Manifest
 import android.app.Activity
@@ -1623,12 +1625,11 @@ class MainActivity : Activity() {
                     val owner = o.optBoolean("owner_mode", false)
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
-                    when {
-                        !connected -> "غير متصل ❌"
-                        running -> "بينفّذ…"
-                        loaded -> "متصل ✅ جاهز"
-                        else -> "متصل ✅"
-                    }
+                    LaptopRuntimeState.from(
+                        server.removePrefix("http://").removePrefix("https://")
+                            .substringBefore('/').ifBlank { null },
+                        if (connected) LaptopResult.Ok(o) else null,
+                    ).line()
                 }
             } catch (_: Exception) { connected = false; "غير متصل ❌" }
             runOnUiThread {
