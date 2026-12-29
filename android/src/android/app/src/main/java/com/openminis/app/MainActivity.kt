@@ -2966,11 +2966,71 @@ class MainActivity : Activity() {
 
     // ---------- tiny HTTP helpers ----------
 
+    /** The last base that answered /hello with an HMAC of a token we hold. */
+    @Volatile private var provedBase: String? = null
+
+    private val NOT_TRUSTED =
+        "اللابتوب ما أثبتش إنه هو اللابتوب، فمفيش أي حاجة اتبعتت. جرّب تاني بعد شوية."
+    private val NOT_AVAILABLE = "اللابتوب مش متاح دلوقتي."
+
+    /**
+     * The laptop must prove it is the laptop before it ever sees a token.
+     *
+     * The tunnel address is published on a public topic, so anyone can put a
+     * convincing endpoint there. `GET /hello?nonce=N` must come back with
+     * HMAC-SHA256 of our own token over N; a fake can copy /health and
+     * /discover but cannot produce that. Null means proved, otherwise the
+     * Arabic sentence to show.
+     */
+    private fun proofFailure(base: String): String? {
+        val clean = base.trimEnd('/')
+        if (clean.isEmpty()) return null
+        if (provedBase == clean) return null
+        val keys = listOfNotNull(
+            deviceToken()?.takeIf { it.isNotBlank() },
+            accessToken().takeIf { it.isNotEmpty() },
+        ).distinct()
+        if (keys.isEmpty()) return null
+        val nonce = java.util.UUID.randomUUID().toString()
+        val answer: String? = try {
+            val conn = (java.net.URL("$clean/hello?nonce=$nonce").openConnection()
+                as java.net.HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                requestMethod = "GET"
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code in 200..299) org.json.JSONObject(body).optString("hmac") else ""
+        } catch (_: Exception) {
+            null
+        }
+        if (answer == null) return NOT_AVAILABLE
+        val proof = answer.trim()
+        if (proof.isEmpty()) return NOT_TRUSTED
+        for (key in keys) {
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            mac.init(javax.crypto.spec.SecretKeySpec(
+                key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val expect = mac.doFinal(nonce.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            if (expect.equals(proof, ignoreCase = true)) {
+                provedBase = clean
+                return null
+            }
+        }
+        return NOT_TRUSTED
+    }
+
     /** Authorization goes only to the configured bridge address.
      *  Update checks and any other host never see the device token. */
     private fun authorize(conn: HttpURLConnection, url: String) {
         val base = server
         if (base.isNotBlank() && url.startsWith(base)) {
+            val failure = proofFailure(base)
+            if (failure != null) throw IOException(failure)
             deviceToken()?.let {
                 conn.setRequestProperty("Authorization", "Bearer $it")
             }
