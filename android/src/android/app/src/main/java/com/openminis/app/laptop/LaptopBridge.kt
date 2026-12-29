@@ -291,6 +291,51 @@ class LaptopClient(private val pairing: LaptopPairing) {
         return first
     }
 
+    private enum class Trust { PROVEN, REFUSED, UNREACHABLE }
+
+    private var trustedBase: String? = null
+    private var trustedAt: Long = 0L
+
+    /** True only when this base answered /hello with an HMAC of our own token. */
+    private suspend fun provedTrust(base: String): Trust = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (trustedBase == base && now - trustedAt < 600_000L) return@withContext Trust.PROVEN
+        val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(base.trimEnd('/' ) + "/hello?nonce=" + nonce).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "peacock-app")
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) return@withContext Trust.REFUSED
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            val json = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext Trust.REFUSED
+            if (json.optString("nonce") != nonce) return@withContext Trust.REFUSED
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            mac.init(javax.crypto.spec.SecretKeySpec(pairing.token.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val expected = mac.doFinal(nonce.toByteArray(Charsets.UTF_8)).joinToString("") { b -> "%02x".format(b) }
+            val given = json.optString("sig")
+            val ok = given.length == expected.length && java.security.MessageDigest.isEqual(
+                given.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
+            if (ok) { trustedBase = base; trustedAt = now }
+            if (ok) Trust.PROVEN else Trust.REFUSED
+        } catch (timeout: java.net.SocketTimeoutException) {
+            Trust.UNREACHABLE
+        } catch (connect: java.net.ConnectException) {
+            Trust.UNREACHABLE
+        } catch (host: java.net.UnknownHostException) {
+            Trust.UNREACHABLE
+        } catch (error: Exception) {
+            Trust.REFUSED
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private suspend fun attempt(
         method: String,
         route: String,
@@ -298,6 +343,16 @@ class LaptopClient(private val pairing: LaptopPairing) {
         readTimeoutMs: Long = 120_000,
         base: String = pairing.baseUrl,
     ): LaptopResult = withContext(Dispatchers.IO) {
+        val targetBase = base.trimEnd('/' )
+        if (targetBase != pairing.lanUrl.trimEnd('/')) {
+            when (provedTrust(base)) {
+                Trust.REFUSED -> return@withContext LaptopResult.Failed(
+                    "اللابتوب ما أثبتش إنه هو اللابتوب، فمفيش أي حاجة اتبعتت. جرّب تاني بعد شوية.")
+                Trust.UNREACHABLE -> return@withContext LaptopResult.Failed(
+                    "اللابتوب مش متاح دلوقتي.")
+                Trust.PROVEN -> Unit
+            }
+        }
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(base + route).openConnection() as HttpURLConnection).apply {
