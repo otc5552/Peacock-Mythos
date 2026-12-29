@@ -1,5 +1,7 @@
 package com.openminis.app
 
+import com.openminis.app.laptop.LaptopProof
+
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -3003,23 +3005,19 @@ class MainActivity : Activity() {
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             conn.disconnect()
-            if (code in 200..299) org.json.JSONObject(body).optString("hmac") else ""
+            if (code in 200..299) {
+                val o = org.json.JSONObject(body)
+                o.optString("sig").ifBlank { o.optString("hmac") }
+            } else ""
         } catch (_: Exception) {
             null
         }
         if (answer == null) return NOT_AVAILABLE
         val proof = answer.trim()
         if (proof.isEmpty()) return NOT_TRUSTED
-        for (key in keys) {
-            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
-            mac.init(javax.crypto.spec.SecretKeySpec(
-                key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-            val expect = mac.doFinal(nonce.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            if (expect.equals(proof, ignoreCase = true)) {
-                provedBase = clean
-                return null
-            }
+        if (LaptopProof.matches(proof, nonce, keys)) {
+            provedBase = clean
+            return null
         }
         return NOT_TRUSTED
     }
