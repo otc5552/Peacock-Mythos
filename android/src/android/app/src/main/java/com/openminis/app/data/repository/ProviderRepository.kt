@@ -683,7 +683,7 @@ class ProviderRepository(private val context: Context) {
     fun ensurePeacockProvider() = synchronized(configLock) {
         ensureConfigLoaded()
         val existing = _config.value.instances.firstOrNull {
-            (it.customBaseURL ?: "").contains("100.111.86.87")
+            com.openminis.app.laptop.LaptopAddress.isLaptop(it.customBaseURL)
         }
         if (existing == null) {
             val instance = ProviderInstance(
@@ -691,7 +691,7 @@ class ProviderRepository(private val context: Context) {
                 label = "Peacock Mythos 4.5 (local)",
                 providerType = ProviderType.openAI,
                 credentialType = ProviderCredential.apiKey,
-                customBaseURL = "http://100.111.86.87:8080/v1",
+                customBaseURL = com.openminis.app.laptop.LaptopAddress.current() + "/v1",
                 appendV1Suffix = false,
             )
             addInstance(instance)

@@ -418,15 +418,15 @@ object LaptopEngine {
     fun name(context: Context): String? = LaptopBridgeStore(context).current()?.displayName
 
     /**
-     * No QR pairing: run the command through the python bridge on Tailscale
-     * (100.111.86.87:8080/agent/command), the same bridge that serves the model.
-     * It only accepts Tailscale clients and audit-logs every command.
+     * No QR pairing: run the command through the python bridge on the laptop
+     * (LaptopAddress.current() + /agent/command), the same bridge that serves the model.
+     * It only accepts localhost/Tailscale clients and audit-logs every command.
      */
     suspend fun tailscaleShell(command: String, timeoutMs: Int): LaptopResult =
         withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("http://100.111.86.87:8080/agent/command").openConnection()
+                connection = (URL(LaptopAddress.current() + "/agent/command").openConnection()
                     as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 5_000

@@ -31,17 +31,7 @@ spec = importlib.util.spec_from_file_location(
 b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 b.LOG = TMP / "audit.log"
 b.HOME = TMP / "home"; b.HOME.mkdir(parents=True, exist_ok=True)
-# The owner secret path comes from HOME at import time; keep it in the temp
-# dir so a test never writes a real secret into his profile.
-b.OWNER_SECRET_FILE = TMP / "owner-secret.bin"
-b._OWNER["secret"] = None
-b._OWNER_USED.clear()
-b.owner_secret_ensure()
 b._gh_cli_authed = lambda: False
-# This machine's git credential store can hold a real GitHub HTTPS credential.
-# The status check below is about the no-credential state, so pin it too.
-b._git_ssh_authed = lambda: False
-b._git_credential_present = lambda: False
 
 CHECKS = 0
 def check(cond, label):
@@ -152,14 +142,18 @@ for msg, ext in [
         ("اعمل ملف PDF بعنوان ملخص تنفيذي المحتوى: هذا ملخص مهم",
          ".pdf")]:
     code, out = b.agent_chat({"message": msg})
+    # The reply is what he reads: the sentence and the file name, never the machine
+    # block. FILE:, verified=true and the path stay in the step output and the log.
     check(out["status"] == "done" and out.get("deterministic")
-          and "FILE:" in out["reply"] and "verified=true" in out["reply"]
-          and ext in out["reply"], f"preroute {ext}: {out['reply'][:160]}")
+          and "عملت ملف" in out["reply"] and ext in out["reply"]
+          and "FILE:" not in out["reply"]
+          and "verified=true" not in out["reply"],
+          f"preroute {ext}: {out['reply'][:160]}")
 code, out = b.agent_chat({"message": "اقرأ ملف sales.docx"})
 check("المبيعات زادت" in out["reply"], "preroute read_document")
 code, out = b.agent_chat(
     {"message": "ضيف في ملف sales.docx: سطر من الشات مباشرة"})
-check("verified=true" in out["reply"]
+check("عدّلت ملف" in out["reply"] and "verified=true" not in out["reply"]
       and "سطر من الشات" in b.read_document_data(docx)["text"],
       "preroute edit append")
 # Replace needs approval; approving formats deterministically.
@@ -167,12 +161,10 @@ code, out = b.agent_chat(
     {"message": "استبدل بند أول بـ بند معدل في ملف sales.docx"})
 check(out["status"] == "approval_required"
       and out["approval"]["level"] == "C", "replace asks approval C")
-_pending = b._AGENT_PENDING[out["approval"]["id"]]
-_proof = b.owner_card_answer(
-    b.owner_card_new(_pending["tool"], _pending["args"], _pending["level"]))
 code, out = b.agent_approve(
-    {"id": out["approval"]["id"], "approved": True, "owner_proof": _proof})
-check(out["status"] == "done" and "verified=true" in out["reply"]
+    {"id": out["approval"]["id"], "approved": True})
+check(out["status"] == "done" and "عدّلت ملف" in out["reply"]
+      and "verified=true" not in out["reply"]
       and "بند معدل" in b.read_document_data(docx)["text"],
       "approved replace executed+verified, no model")
 
@@ -335,13 +327,6 @@ st = b.integration_status("github")
 check(st["account_status"] == "setup_required"
       and st["auth_method"] == "none"
       and st["status"] == "ready_readonly", "github status honest")
-# ...and with a git HTTPS credential on the machine the honest answer is ready.
-b._git_credential_present = lambda: True
-st = b.integration_status("github")
-check(st["status"] == "ready" and st["auth_method"] == "git_https"
-      and st["account_status"] == "setup_required"
-      and st["connected"] is True, f"github status with git https: {st}")
-b._git_credential_present = lambda: False
 gh_calls = []
 def fake_gh(method, path, payload=None):
     gh_calls.append((method, path, payload))
@@ -384,10 +369,6 @@ check(b.integration_status("github")["auth_method"] == "gh_cli",
       "github status gh_cli")
 b._GH_BACKEND = None
 b._gh_cli_authed = lambda: False
-# This machine's git credential store can hold a real GitHub HTTPS credential.
-# The status check below is about the no-credential state, so pin it too.
-b._git_ssh_authed = lambda: False
-b._git_credential_present = lambda: False
 
 # ---------- 6) Speed: slim prompt + search cache ----------
 full = b._AGENT_SYSTEM
@@ -444,7 +425,8 @@ check("daily_task_followup" in status["defaults"], "proactive status")
 
 code, out = b.agent_chat(
     {"message": "احفظ ملف وورد بعنوان محفوظ المحتوى: نص الملف المحفوظ"})
-check("FILE:" in out["reply"] and ".docx" in out["reply"],
+check("عملت ملف" in out["reply"] and ".docx" in out["reply"]
+      and "FILE:" not in out["reply"],
       f"save-file is a file, not a memory: {out}")
 code, out = b.agent_chat({"message": "افتكر ايه عن القهوة"})
 check("القهوة التركي" in out["reply"],

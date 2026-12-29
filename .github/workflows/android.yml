@@ -9,6 +9,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: >-
+          Publish this build to apk-latest and a versioned release. Default false. A push
+          to main now builds and tests only: apk-latest is what his phone reads, so a
+          commit reaches it when a person decides it should, by dispatching with this on.
+        type: boolean
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -115,6 +123,22 @@ jobs:
           } > "$GITHUB_WORKSPACE/android/keystore.properties"
           ls -l "$KEYSTORE_PATH"
 
+      # The laptop's own address is never in this repository. When PEACOCK_LAPTOP_ADDR is
+      # set as a secret the build is handed it through the gitignored properties file that
+      # build.gradle.kts reads; without it the app points at loopback and learns the real
+      # address when it pairs. Nothing here prints the value.
+      - name: Laptop address, when one is configured
+        env:
+          PEACOCK_LAPTOP_ADDR: ${{ secrets.PEACOCK_LAPTOP_ADDR }}
+        run: |
+          if [ -n "$PEACOCK_LAPTOP_ADDR" ]; then
+            printf 'PEACOCK_LAPTOP_ADDR=%s\n' "$PEACOCK_LAPTOP_ADDR" \
+              > "$GITHUB_WORKSPACE/android/src/android/app/provider-customization.properties"
+            echo "PEACOCK_LAPTOP_ADDR is set for this build"
+          else
+            echo "PEACOCK_LAPTOP_ADDR is not set: this build points at loopback and learns the address at pairing"
+          fi
+
       - name: assembleDebug
         working-directory: android/src/android
         run: |
@@ -178,7 +202,7 @@ jobs:
       # needs no third-party action. Debug-signed: it installs on a phone, it is not a store
       # build; `scripts/release-apk.sh` makes the signed one on a developer machine.
       - name: Publish the APK to the rolling release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -186,6 +210,22 @@ jobs:
           ls -l "$apk"
           sha256sum "$apk" > apk.sha256
           cat apk.sha256
+          # The one file the in-app updater reads: what the newest build is, where to get
+          # it and what its hash is. Public, and small enough to fetch on a phone.
+          export APK_SUM="$(cut -d' ' -f1 apk.sha256)"
+          export APK_VERSION_NAME="1.0.${{ github.run_number }}"
+          export APK_VERSION_CODE="$((1000 + ${{ github.run_number }}))"
+          python3 - <<'PYEOF'
+          import json, os
+          json.dump({
+              "versionName": os.environ["APK_VERSION_NAME"],
+              "versionCode": int(os.environ["APK_VERSION_CODE"]),
+              "sha256": os.environ["APK_SUM"],
+              "url": "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/app-debug.apk",
+              "commit": os.environ.get("GITHUB_SHA", ""),
+          }, open("apk-version.json", "w"), indent=2)
+          PYEOF
+          cat apk-version.json
           # the release's own notes are .github/release-notes.md, written when the release is
           # created and left alone after that, so the APK build and the Windows build never
           # overwrite each other's description
@@ -193,12 +233,12 @@ jobs:
             gh release create apk-latest --title "Peacock Mythos (latest builds)" \
               --notes-file .github/release-notes.md
           fi
-          gh release upload apk-latest "$apk" apk.sha256 --clobber
+          gh release upload apk-latest "$apk" apk.sha256 apk-version.json --clobber
           gh release view apk-latest --json url,assets \
             --jq '{url, assets: [.assets[] | {name, size}]}'
 
       - name: publish versioned release v1.0.${{ github.run_number }}
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

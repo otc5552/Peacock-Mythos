@@ -60,6 +60,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.net.URL
 import java.util.concurrent.Executors
+import com.openminis.app.laptop.LaptopAddress
 
 /**
  * Peacock Mythos 4.5 — light Arabic RTL frontend.
@@ -75,6 +76,13 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var statusView: TextView
+
+    // The one visible way to take an update: he asked twice for a button that
+    // downloads and installs, instead of a check that says nothing when it fails.
+    private lateinit var updateButton: Button
+    @Volatile private var updateVersion = ""
+    @Volatile private var updateUrl = ""
+    @Volatile private var updating = false
     private var avatarView: PeacockAvatarView? = null
     private var offlineNotice: TextView? = null
     private lateinit var scroll: ScrollView
@@ -86,7 +94,18 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val history = mutableListOf<Pair<String, String>>()
-    @Volatile private var busy = false
+    @Volatile private var busyState = false
+
+    /** Busy also drives the peacock under the last message: it appears when a
+     *  request starts and leaves the moment the reply lands. One property, so
+     *  every path that starts or ends work gets the same behaviour. */
+    private var busy: Boolean
+        get() = busyState
+        set(value) {
+            busyState = value
+            runOnUiThread { if (value) showThinking() else hideThinking() }
+        }
+
     private var ecoMode = false
     @Volatile private var eventsRunning = false
     private var eventsThread: Thread? = null
@@ -102,11 +121,45 @@ class MainActivity : Activity() {
     // settings; its token lives only as Keystore-encrypted text.
     private val server: String
         get() {
-            val tunnel = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
-            if (tunnel.isNotBlank()) return normalizeServer(tunnel)
-            return normalizeServer(activeDevice()?.optString("address").orEmpty()
-                .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+            val resolved = run {
+                val tunnel = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
+                if (tunnel.isNotBlank()) return@run normalizeServer(tunnel)
+                normalizeServer(activeDevice()?.optString("address").orEmpty()
+                    .ifBlank { prefs.getString(KEY_SERVER, "") ?: "" })
+            }
+            // Every source of the laptop's address meets here, so this is where the app
+            // learns it: no address is written into the repository, and a build that was
+            // given none still knows the real one as soon as it is paired or saved.
+            LaptopAddress.learn(resolved)
+            return resolved
         }
+
+    /** Second path when the quick tunnel is dead: the laptop's own address, as the app
+     *  knows it (learned from pairing, or given to the build). No machine is named here;
+     *  a build that was told nothing falls back to loopback and simply does not switch. */
+    private fun tailscaleFallback(): String = LaptopAddress.current()
+
+    /** After a failed request, if we were pointed at a trycloudflare address,
+     *  switch the saved address to the Tailscale one so the next attempt has a
+     *  real chance. Returns true when it switched. */
+    private fun fallBackToTailscale(): Boolean {
+        val current = server
+        val fb = tailscaleFallback()
+        if (fb == LaptopAddress.LOOPBACK) return false
+        if (current == fb) return false
+        if (!current.contains(".trycloudflare.com")) return false
+        prefs.edit().putString(KEY_TUNNEL_ADDR, "").putString(KEY_SERVER, fb).apply()
+        val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
+        if (id.isNotBlank()) {
+            val devices = savedDevices()
+            for (i in 0 until devices.length()) {
+                val d = devices.optJSONObject(i) ?: continue
+                if (d.optString("id") == id) d.put("address", fb)
+            }
+            prefs.edit().putString(KEY_DEVICES, devices.toString()).apply()
+        }
+        return true
+    }
 
     private fun activeDevice(): JSONObject? {
         val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
@@ -209,6 +262,8 @@ class MainActivity : Activity() {
         startAutoPair()
         checkHealth()
         checkUpdate(silent = true)
+        // A font size he set from chat survives the restart.
+        prefs.getFloat(KEY_FONT_SCALE, 1f).takeIf { it != 1f }?.let { setFontScale(it) }
         if (server.isBlank()) showOfflineNoticeOnce()
         // Automation hook, for the emulator run that proves the phone reaches
         // the laptop: `adb shell am start -n com.peacockai.mythos/.MainActivity
@@ -434,10 +489,10 @@ class MainActivity : Activity() {
         }
 
     private fun buildUi(): View {
-        val frame = FrameLayout(this).apply { setBackgroundColor(BLACK) }
+        val frame = FrameLayout(this).apply { setBackgroundColor(APP_BG) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BLACK)
+            setBackgroundColor(APP_BG)
         }
 
         // Header: clean top bar, small golden avatar + name + status
@@ -486,56 +541,27 @@ class MainActivity : Activity() {
             }
         })
         titleBox.addView(statusView)
+        updateButton = Button(this).apply {
+            text = "تحديث"
+            textSize = 11f
+            setTextColor(Color.rgb(255, 214, 122))
+            background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
+            minWidth = 0; minimumWidth = 0
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            visibility = View.GONE
+            setOnClickListener { startUpdate() }
+        }
+        titleBox.addView(updateButton)
         header.addView(titleBox)
-        header.addView(circleButton("✏️", 42) { newChat() })
-        header.addView(circleButton("⚙️", 42) { toggleSettings(true) })
-        header.addView(circleButton("☰", 42) { toggleDrawer(true) })
+        // One quiet button for everything else (new chat, settings, devices): the header
+        // carries the name and the state, and nothing competes with them.
+        header.addView(circleButton("⋯", 40) { toggleDrawer(true) })
         root.addView(header)
 
-        // Quick action chips
-        val chips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(2), dp(14), dp(4))
-        }
-        listOf(
-            "🖥 الحالة" to "اعرض التاريخ والوقت وحالة Peacock",
-            "🐙 افحص GitHub" to "افحص مستودعاتي على GitHub واعرض آخر نشاط",
-            "📁 ملفاتي" to "اعرض ملفاتي",
-            "🧠 المنظومة" to "اعرض حالة Peacock: الذاكرة والمهام والمشاريع"
-        ).forEach { (label, prompt) ->
-            chips.addView(Button(this).apply {
-                text = label
-                textSize = 12f
-                setTextColor(Color.rgb(205, 205, 215))
-                background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
-                minWidth = 0; minimumWidth = 0
-                setPadding(dp(11), dp(2), dp(11), dp(2))
-                layoutParams = LinearLayout.LayoutParams(-2, -2)
-                    .apply { setMargins(dp(3), 0, dp(3), 0) }
-                setOnClickListener { sendText(prompt) }
-            })
-        }
-        chips.addView(Button(this).apply {
-            text = "🏗 مشروع معقد"
-            textSize = 12f
-            setTextColor(GOLD_LIGHT)
-            background = rounded(Color.TRANSPARENT, 16, Color.rgb(90, 74, 20))
-            minWidth = 0; minimumWidth = 0
-            setPadding(dp(11), dp(2), dp(11), dp(2))
-            setOnClickListener {
-                ecoMode = !ecoMode
-                toast(if (ecoMode) "وضع المشروع المعقد: المنظومة هتخطط وتنفذ وتختبر"
-                      else "رجعنا لوضع التنفيذ العادي")
-            }
-        })
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chips)
-        })
 
         messagesBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         scroll = ScrollView(this).apply { addView(messagesBox) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -911,21 +937,137 @@ class MainActivity : Activity() {
         } catch (_: Exception) { toast("مش قادر أبدأ التنزيل دلوقتي") }
     }
 
+    /** Which runtime answers: the bridge, or nanoMuse's own. */
+    private fun runtimeMode(): String =
+        prefs.getString(KEY_RUNTIME, RUNTIME_BRIDGE) ?: RUNTIME_BRIDGE
+
+    /** Marks a turn that the nanoMuse runtime already answered. */
+    private class NanoTurnDone : RuntimeException("nanoMuse turn finished")
+
+    /**
+     * One turn through nanoMuse's own runtime.
+     *
+     * Returns the answer, or null when the switch is on but the runtime is not wired in
+     * this build: then the caller falls back to the bridge rather than leaving him with
+     * a dead screen. Wired properly in the next step; the shape is here so the branch
+     * above never has to change again.
+     */
+    private var nanoVm: com.openminis.app.ui.chat.ChatViewModel? = null
+
+    /** nanoMuse's own chat runtime, built by hand: this app has no dependency graph. */
+    private fun nanoViewModel(): com.openminis.app.ui.chat.ChatViewModel? {
+        nanoVm?.let { return it }
+        return try {
+            val sessionId = "peacock-" + (prefs.getString(KEY_ACTIVE_DEVICE, "") ?: "local")
+            val chatRepo = com.openminis.app.data.repository.ChatRepository(
+                com.openminis.app.data.db.AppDatabase.getInstance(applicationContext).chatDao())
+            val providerRepo = com.openminis.app.data.repository.ProviderRepository(applicationContext)
+            // Built directly: this Activity is not a ViewModelStoreOwner, so there is no
+            // store to ask. The runtime does not need one to run a turn.
+            val vm = com.openminis.app.ui.chat.ChatViewModel(
+                sessionId, chatRepo, providerRepo, applicationContext)
+            nanoVm = vm
+            vm
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * One turn through nanoMuse's runtime, and the answer it produced.
+     *
+     * The message goes in through sendMessage, which is the runtime's own entry, and the
+     * answer is read back from `messages` until a fresh assistant line has content and is
+     * no longer streaming. Null means "no answer", and the caller falls back to the
+     * bridge rather than leaving him with a dead screen.
+     */
+    /**
+     * The provider entry nanoMuse's runtime needs, filled from the bridge it is already
+     * paired with: base URL and key, no typing and no pasting. Idempotent, and it refreshes
+     * the key each time in case the laptop's key file changed.
+     */
+    private fun ensureNanoProvider() {
+        val endpoint = try {
+            JSONObject(httpGet("$server/agent/model-endpoint", 8_000))
+        } catch (_: Exception) {
+            return
+        }
+        val base = endpoint.optString("base_url").trim()
+        if (base.isBlank()) return
+        val key = endpoint.optString("api_key").trim()
+        try {
+            val repo = com.openminis.app.data.repository.ProviderRepository(applicationContext)
+            if (!prefs.getBoolean(KEY_NANO_PROVIDER, false)) {
+                repo.addInstance(com.openminis.app.data.model.ProviderInstance(
+                    id = NANO_PROVIDER_ID,
+                    label = "Peacock laptop",
+                    providerType = com.openminis.app.data.model.ProviderType.openAI,
+                    credentialType = com.openminis.app.data.model.ProviderCredential.apiKey,
+                    customBaseURL = base,
+                    appendV1Suffix = false,
+                ))
+                prefs.edit().putBoolean(KEY_NANO_PROVIDER, true).apply()
+            }
+            // The seed carries a model name meant for the bridge on 8080. Point the entry
+            // at the name the endpoint says it serves, or the turn comes back as an error
+            // bubble instead of an answer.
+            val served = endpoint.optString("model").trim()
+            if (served.isNotBlank()) {
+                // replaceEntries writes the instance's model list in one call, so the
+                // entry carries the name the endpoint actually serves.
+                repo.replaceEntries(NANO_PROVIDER_ID, listOf(
+                    com.openminis.app.data.model.LLMModel(
+                        id = served, displayName = served, provider = "peacock-laptop")))
+                repo.entriesFor(NANO_PROVIDER_ID).firstOrNull()?.let {
+                    repo.lastUsedEntryId = it.id
+                }
+            }
+            if (key.isNotBlank()) repo.saveApiKey(NANO_PROVIDER_ID, key)
+        } catch (_: Exception) {
+            // No provider, no in-app answer: the caller falls back to the bridge.
+        }
+    }
+
+    private fun nanoMuseTurn(text: String): String? {
+        val vm = nanoViewModel() ?: return null
+        ensureNanoProvider()
+        return try {
+            val before = vm.messages.value.count { it.role == "assistant" }
+            vm.nmSendLocalOnly(text)
+            val deadline = System.currentTimeMillis() + 180_000
+            while (System.currentTimeMillis() < deadline) {
+                val fresh = vm.messages.value.filter { it.role == "assistant" }.drop(before)
+                val last = fresh.lastOrNull()
+                if (last != null && last.content.isNotBlank() && !last.isStreaming) {
+                    return last.content
+                }
+                Thread.sleep(250)
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun addBubble(role: String, text: String): TextView {
         val mine = role == "user"
         val bubble = TextView(this).apply {
             this.text = sanitizeUiText(text)
-            textSize = 16.5f
-            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTextColor(if (mine) Color.rgb(245, 239, 227) else TEXT_MAIN)
             setTextIsSelectable(true)
-            background = rounded(if (mine) MUSTARD else DARK, 26)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.84).toInt()
+            setLineSpacing(dp(3).toFloat(), 1f)
+            // His words sit on the sand; the assistant answers on a quiet card with a
+            // hairline edge, so the two never read as the same voice.
+            background = if (mine) rounded(MUSTARD, 20)
+            else rounded(DARK, 20, BUBBLE_STROKE)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.80).toInt()
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (mine) Gravity.START else Gravity.END
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(dp(2), dp(5), dp(2), dp(5))
             addView(bubble)
         }
         messagesBox.addView(row)
@@ -933,85 +1075,64 @@ class MainActivity : Activity() {
         return bubble
     }
 
-    /** Tool execution steps card, gold-edged, under the reply. */
-    private fun addStepsCard(steps: JSONArray?) {
+    /** A file the tool created is the one thing worth a button under a reply.
+     *
+     *  The step card used to print the tool names, each step summary and the raw
+     *  output. He asked for a chat, not a console: the sentence above already says
+     *  what happened, so only the download survives.
+     */
+    private fun addFileButtons(steps: JSONArray?) {
         if (steps == null || steps.length() == 0) return
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(20, 18, 10), 20, Color.rgb(120, 96, 24))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-                .apply { setMargins(0, dp(4), 0, dp(6)) }
-        }
-        card.addView(TextView(this).apply {
-            text = "⚙️ خطوات التنفيذ"
-            textSize = 14f
-            setTextColor(GOLD_LIGHT)
-            typeface = Typeface.DEFAULT_BOLD
-        })
+        val seen = HashSet<String>()
         for (i in 0 until steps.length()) {
-            val s = steps.optJSONObject(i) ?: continue
-            val mark = when (s.optString("status")) {
-                "done" -> "✅"; "error" -> "❌"; else -> "⏳"
+            val step = steps.optJSONObject(i) ?: continue
+            val out = step.optString("output").trim()
+            val fname = Regex("FILE:([^\\n]+)").find(out)
+                ?.groupValues?.get(1)?.trim().orEmpty()
+            if (fname.isEmpty() || !seen.add(fname)) continue
+            // On the assistant's side, quiet: a file it made is part of its answer,
+            // not something he said, and it must not look like a message from him.
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(dp(2), dp(2), dp(2), dp(6))
             }
-            card.addView(TextView(this).apply {
-                text = "$mark ${sanitizeUiText(s.optString("summary"))}"
+            row.addView(Button(this).apply {
+                text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
                 textSize = 14f
-                setTextColor(Color.rgb(235, 230, 215))
-                setPadding(0, dp(5), 0, 0)
+                setTextColor(GOLD_LIGHT)
+                background = rounded(DARK, 16, BUBBLE_STROKE)
+                minWidth = 0; minimumWidth = 0
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener { downloadFile(fname) }
             })
-            val out = s.optString("output").trim()
-            val fileMatch = Regex("FILE:([^\\n]+)").find(out)
-            val fname = fileMatch?.groupValues?.get(1)?.trim().orEmpty()
-            if (fileMatch != null) {
-                card.addView(Button(this).apply {
-                    text = "⬇️ فتح / تحميل ${sanitizeUiText(fname)}"
-                    textSize = 14f
-                    setTextColor(Color.WHITE)
-                    background = rounded(MUSTARD, 16)
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                        .apply { setMargins(0, dp(6), 0, dp(2)) }
-                    setOnClickListener { downloadFile(fname) }
-                })
-            }
-            if (out.contains("SOURCES:")) {
-                card.addView(TextView(this).apply {
-                    text = "🔗 المصادر:\n" +
-                        sanitizeUiText(out.substringAfter("SOURCES:").trim())
-                    textSize = 12.5f
-                    setTextColor(GOLD_LIGHT)
-                    setTextIsSelectable(true)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                })
-            }
-            if (fileMatch != null) {
-                // A file step carries machine lines: FILE:, verified=true,
-                // path: C:\... The path is stripped by sanitizeUiText, so the
-                // card used to read "path: " with nothing after it. Say what
-                // happened in one line and leave the machine text out.
-                val sizeMatch = Regex("(\\d+)\\s*bytes").find(out)
-                val sizeText = sizeMatch?.groupValues?.get(1)
-                    ?.let { "$it بايت" }.orEmpty()
-                val verified = out.contains("verified=true")
-                card.addView(TextView(this).apply {
-                    text = "تم إنشاء $fname" +
-                        (if (sizeText.isNotEmpty()) " ($sizeText)" else "") +
-                        (if (verified) " والتحقق منه" else "")
-                    textSize = 12.5f
-                    setTextColor(Color.rgb(170, 165, 150))
-                    setTextIsSelectable(true)
-                    setPadding(dp(8), dp(2), dp(8), dp(4))
-                })
-            } else if (out.isNotEmpty()) card.addView(TextView(this).apply {
-                text = sanitizeUiText(out.take(700))
-                textSize = 12f
-                setTextColor(Color.rgb(170, 165, 150))
-                setTextIsSelectable(true)
-                setPadding(dp(8), dp(2), dp(8), dp(4))
-            })
+            messagesBox.addView(row)
         }
-        messagesBox.addView(card)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** The thinking peacock: the golden art he already gave us, breathing under the
+     *  last message while the laptop works. It is removed the moment a reply lands,
+     *  so it never sits there pretending to think. */
+    private var thinkingView: View? = null
+
+    private fun showThinking() {
+        if (!::messagesBox.isInitialized) return
+        val existing = thinkingView
+        if (existing != null && existing.parent != null) return
+        val view = PeacockThinkingView(this)
+        val lp = LinearLayout.LayoutParams(dp(76), dp(76))
+            .apply { setMargins(dp(4), dp(6), 0, dp(2)) }
+        view.layoutParams = lp
+        messagesBox.addView(view)
+        thinkingView = view
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun hideThinking() {
+        val view = thinkingView ?: return
+        thinkingView = null
+        if (::messagesBox.isInitialized) messagesBox.removeView(view)
     }
 
     /**
@@ -1602,7 +1723,7 @@ class MainActivity : Activity() {
             "الإشعارات: مفعّلة" else "الإشعارات: مش مفعّلة"
         if (::addressField.isInitialized && addressField.text.isBlank()) {
             val (host, port) = splitAddress(server)
-            addressField.setText(host.ifBlank { "100.111.86.87" })
+            addressField.setText(host.ifBlank { LaptopAddress.host() })
             portField.setText(port.ifBlank { "8080" })
         }
         if (::deviceNameField.isInitialized && deviceNameField.text.isBlank())
@@ -1612,7 +1733,7 @@ class MainActivity : Activity() {
         settingsStatus.text = "بيتحقق…"
         io.execute {
             val text = try {
-                if (server.isBlank()) "غير متصل ❌"
+                if (server.isBlank()) "اللاب مقفول"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -1625,19 +1746,20 @@ class MainActivity : Activity() {
                     val owner = o.optBoolean("owner_mode", false)
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
-                    LaptopRuntimeState.from(
-                        server.removePrefix("http://").removePrefix("https://")
-                            .substringBefore('/').ifBlank { null },
-                        if (connected) LaptopResult.Ok(o) else null,
-                    ).line()
+                    when {
+                        !connected -> "اللاب مقفول"
+                        running -> "بينفّذ…"
+                        loaded -> "متصل ✅ جاهز"
+                        else -> "متصل ✅"
+                    }
                 }
-            } catch (_: Exception) { connected = false; "غير متصل ❌" }
+            } catch (_: Exception) { connected = false; "اللاب مقفول" }
             runOnUiThread {
                 settingsStatus.text = text
                 if (::connDetailView.isInitialized) {
                     val paired = deviceToken() != null
                     connDetailView.text =
-                        "الاتصال: " + if (connected) "متصل" else "غير متصل" +
+                        "الاتصال: " + if (connected) "متصل" else "اللاب مقفول" +
                         "\nالنموذج: " + if (connected && modelReady) "جاهز"
                             else if (connected) "يفكر…" else "—" +
                         "\nالوكيل: " + agentState +
@@ -2331,6 +2453,8 @@ class MainActivity : Activity() {
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .build()
+            // "قفل الإشعارات" from chat: the model sets this, and the app stops posting.
+            if (!prefs.getBoolean(KEY_NOTIFICATIONS_ON, true)) return
             (getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager)
                 .notify(key.hashCode(), notification)
@@ -2352,7 +2476,7 @@ class MainActivity : Activity() {
             try {
                 while (deviceToken() == null) {
                     val base = fetchTunnelAddress()
-                        ?: server.ifBlank { "http://100.111.86.87:8080" }
+                        ?: server.ifBlank { LaptopAddress.current() }
                     val secret = claimSecret()
                     val hash = java.security.MessageDigest
                         .getInstance("SHA-256")
@@ -2417,30 +2541,47 @@ class MainActivity : Activity() {
         return secret
     }
 
-    /** The laptop publishes its current tunnel address to a public
-     *  topic; newest line wins. Cached so reconnects need no typing. */
-    private fun fetchTunnelAddress(): String? {
-        return try {
-            val text = httpGet(TUNNEL_TOPIC, 10_000)
-            val newest = text.lineSequence().map { it.trim() }
-                .lastOrNull {
-                    it.startsWith("https://") &&
-                        it.contains(".trycloudflare.com")
-                }?.trimEnd('/')
-            if (newest != null)
-                prefs.edit().putString(KEY_TUNNEL_ADDR, newest).apply()
-            newest ?: (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "")
-                .ifBlank { null }
+    /** Every address the topic has published, the newest first.
+     *
+     *  The topic appends and never deletes, so a dead tunnel stays in it forever and
+     *  "the last line" is only a hint. On 28 Dec the newest line was a dead host and an
+     *  older line answered /health with the model loaded, so the app showed «غير متصل»
+     *  while the laptop was up. */
+    private fun tunnelCandidates(): List<String> {
+        val remembered = prefs.getString(KEY_TUNNEL_ADDR, "") ?: ""
+        val published = try {
+            parseTunnelCandidates(httpGet(TUNNEL_TOPIC, 10_000))
         } catch (_: Exception) {
-            (prefs.getString(KEY_TUNNEL_ADDR, "") ?: "").ifBlank { null }
+            emptyList()
         }
+        return (listOf(remembered).filter { it.isNotBlank() } + published).distinct()
+    }
+
+    /** Does this address answer /health right now? Short deadline: this runs in a loop. */
+    private fun answers(url: String): Boolean = try {
+        JSONObject(httpGet("$url/health", 4_000)).optBoolean("ok", false)
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The first address that actually answers, remembered so the next call is fast.
+     *  A URL that stops answering is never the only one the app will try. */
+    private fun fetchTunnelAddress(): String? {
+        for (url in tunnelCandidates()) {
+            if (answers(url)) {
+                prefs.edit().putString(KEY_TUNNEL_ADDR, url).apply()
+                LaptopAddress.learn(url)
+                return url
+            }
+        }
+        return null
     }
 
     private fun checkHealth() {
         io.execute {
             fetchTunnelAddress()
             val text = try {
-                if (server.isBlank()) "غير متصل"
+                if (server.isBlank()) "اللاب مقفول"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -2454,7 +2595,7 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "غير متصل"
+                        !connected -> "اللاب مقفول"
                         busy || running -> agentState
                         loaded && owner -> "متصل · جاهز · تنفيذ مباشر"
                         loaded -> "متصل · جاهز"
@@ -2463,11 +2604,32 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 connected = false
-                "غير متصل"
+                // The address we held stopped answering. Find another before saying
+                // anything: the topic usually carries a live one behind the dead one.
+                if (fetchTunnelAddress() != null) {
+                    val retry = try {
+                        JSONObject(httpGet("$server/health", 6_000))
+                            .optBoolean("ok", false)
+                    } catch (_: Exception) { false }
+                    if (retry) {
+                        connected = true
+                        modelReady = true
+                        "متصل · جاهز"
+                    } else {
+                        fallBackToTailscale()
+                        "اللاب مقفول"
+                    }
+                } else {
+                    fallBackToTailscale()
+                    "اللاب مقفول"
+                }
             }
             runOnUiThread {
                 statusView.text = text
-                if (connected) clearOfflineNotice()
+                // The health probe alone must not clear the offline notice:
+                // a reachable /health with a failing agent call would clear
+                // and re-add the notice on every probe, stacking bubbles.
+                // It is cleared when the queue actually drains instead.
             }
             if (connected) drainQueue()
         }
@@ -2495,9 +2657,15 @@ class MainActivity : Activity() {
 
     /** One offline notice in the chat, never a stack of repeats.
      *  Queued messages wait silently and send when connection returns. */
+    @Volatile private var lastOfflineNoticeAt = 0L
+
     private fun showOfflineNoticeOnce() {
         val existing = offlineNotice
         if (existing != null && existing.parent != null) return
+        // Rate limit: a flapping connection must never stack notices.
+        val now = System.currentTimeMillis()
+        if (now - lastOfflineNoticeAt < 60_000L) return
+        lastOfflineNoticeAt = now
         offlineNotice = addBubble("assistant",
             "جاري الاتصال تلقائيًا… رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع.")
     }
@@ -2527,6 +2695,11 @@ class MainActivity : Activity() {
                     // its async job was safely persisted; remove by id
                     // only, never the next message by position.
                     removeFromQueue(item.optString("id"))
+                }
+                // Everything queued went out: that is the real reconnect
+                // signal, so the offline notice can go now.
+                if (pendingQueue().length() == 0) {
+                    runOnUiThread { clearOfflineNotice() }
                 }
             } finally {
                 queueDraining = false
@@ -2582,7 +2755,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     messagesBox.removeView(bubble)
                     showOfflineNoticeOnce()
-                    statusView.text = "غير متصل"
+                    statusView.text = "اللاب مقفول"
                 }
                 finishBusy("")
                 return@execute
@@ -2657,7 +2830,19 @@ class MainActivity : Activity() {
             }
             val payload = JSONObject().put("messages", messages)
                 .put("approval_mode",
-                    prefs.getString(KEY_APPROVAL, "sensitive")).toString()
+                    prefs.getString(KEY_APPROVAL, "sensitive"))
+                // How long his answers are, when he asked for shorter ones.
+                .put("style", prefs.getString(KEY_REPLY_STYLE, "normal")).toString()
+            // One branch, one place: the rest of this method does not know or care
+            // which runtime produced the answer.
+            if (runtimeMode() == RUNTIME_NANOMUSE) {
+                val nano = nanoMuseTurn(text)
+                if (nano != null) {
+                    reply = nano
+                    ok = true
+                    throw NanoTurnDone()
+                }
+            }
             val startJson = JSONObject(
                 httpPost("$server/agent/chat?async=1", payload, 30_000))
             val job = startJson.optString("job")
@@ -2676,15 +2861,26 @@ class MainActivity : Activity() {
                 runOnUiThread { bubble.text = reply }
             } else {
                 reply = renderAgentResult(result, bubble)
+                // A setting the model changed for him: applied here, so the screen follows
+                // before he can wonder where the settings screen went.
+                applyAppSettings(result.optJSONArray("steps"))
             }
             connected = true
+            // It just answered, so it is connected. A probe that ran while the turn was in
+            // flight used to leave «غير متصل» under a live answer.
+            runOnUiThread {
+                if (::statusView.isInitialized) statusView.text = "متصل · جاهز"
+            }
+        } catch (_: NanoTurnDone) {
+            // The nanoMuse runtime answered this turn; the bridge call never ran.
         } catch (e: IOException) {
             ok = false
             connected = false
+            val switched = fallBackToTailscale()
             runOnUiThread {
                 messagesBox.removeView(bubble)
-                showOfflineNoticeOnce()
-                statusView.text = "غير متصل"
+                if (!switched) showOfflineNoticeOnce()
+                statusView.text = if (switched) "بجرب مسار تاني…" else "اللاب مقفول"
             }
         } catch (_: Exception) {
             reply = "حصلت مشكلة في الرد. جرّب تاني."
@@ -2754,7 +2950,7 @@ class MainActivity : Activity() {
         if (steps != null && steps.length() > 0) agentState = "بينفّذ…"
         runOnUiThread {
             bubble.text = sanitizeUiText(reply)
-            addStepsCard(steps)
+            addFileButtons(steps)
             if (approval != null) addApprovalCard(approval, approval.optString("why"))
         }
         return reply
@@ -2828,16 +3024,128 @@ class MainActivity : Activity() {
             if (!ok && finalText.isBlank()) {
                 messagesBox.removeView(bubble)
                 showOfflineNoticeOnce()
-                statusView.text = "غير متصل"
+                statusView.text = "اللاب مقفول"
             } else bubble.text = sanitizeUiText(finalText)
         }
         finishBusy(if (ok) finalText else "")
         return ok
     }
 
-    /** ينزّل الـAPK بنفسه ويسلّمه لشاشة التثبيت لما يخلص.
-     *  قبل كده كان بيفتح متصفح ويقفل، والمستخدم يفضل يدور على الملف. */
-    private fun downloadUpdate(url: String) {
+    // ---------- settings the model changes in the app itself ----------
+
+    /** Base text size per view, so rescaling never compounds. */
+    private val baseTextPx = java.util.WeakHashMap<TextView, Float>()
+
+    /**
+     * The three settings the app can apply today, the same three the bridge allows.
+     * Anything else is ignored: a setting the app does not have must never half-apply.
+     */
+    private fun applyAppSettings(steps: JSONArray?) {
+        if (steps == null) return
+        var changed: String? = null
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("tool") != "app_setting") continue
+            val args = step.optJSONObject("args") ?: continue
+            val key = (args.optString("set").ifBlank { args.optString("key") }).lowercase()
+            val value = args.optString("value").lowercase()
+            when (key) {
+                "font_scale" -> {
+                    val scale = value.toFloatOrNull()?.coerceIn(0.85f, 1.6f) ?: continue
+                    prefs.edit().putFloat(KEY_FONT_SCALE, scale).apply()
+                    runOnUiThread { setFontScale(scale) }
+                    changed = if (scale > 1f) "الخط بقى أكبر" else "الخط بقى أصغر"
+                }
+                "notifications" -> {
+                    if (value != "on" && value != "off") continue
+                    val on = value == "on"
+                    prefs.edit().putBoolean(KEY_NOTIFICATIONS_ON, on).apply()
+                    changed = if (on) "الإشعارات رجعت" else "الإشعارات اتقفلت"
+                }
+                "reply_style" -> {
+                    if (value != "brief" && value != "normal") continue
+                    prefs.edit().putString(KEY_REPLY_STYLE, value).apply()
+                    changed = if (value == "brief") "الردود بقت أقصر" else "الردود رجعت عادي"
+                }
+            }
+        }
+        changed?.let { toast(it) }
+    }
+
+    /** Every text in the chat area at [scale] of its own base size. */
+    private fun setFontScale(scale: Float) {
+        try {
+            rescaleText(messagesBox, scale)
+            rescaleText(input, scale)
+            if (::statusView.isInitialized) {
+                val base = baseTextPx.getOrPut(statusView) { statusView.textSize }
+                statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base * scale)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun rescaleText(view: View, scale: Float) {
+        if (view is TextView) {
+            val base = baseTextPx.getOrPut(view) { view.textSize }
+            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base * scale)
+        }
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) rescaleText(view.getChildAt(i), scale)
+        }
+    }
+
+    // ---------- updates: the version file CI publishes ----------
+
+    /** Periodic re-check while the app stays installed/open: at most
+     *  once every 6 hours, on top of the check at launch. */
+    private fun maybeCheckUpdate() {
+        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS)
+            checkUpdate(silent = true)
+    }
+
+    /** The file CI publishes next to the APK: one small GET, no API rate limit. */
+    private fun checkUpdate(silent: Boolean) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK,
+            System.currentTimeMillis()).apply()
+        io.execute {
+            val found = try {
+                val body = httpGet(UPDATE_VERSION_URL, 10_000)
+                val o = JSONObject(body)
+                val code = o.optInt("versionCode")
+                val name = o.optString("versionName")
+                val url = o.optString("url")
+                val current = packageManager.getPackageInfo(packageName, 0)
+                    .longVersionCode.toInt()
+                if (code > current && url.isNotBlank()) Triple(name, url, code) else null
+            } catch (_: Exception) {
+                // A check that cannot answer says nothing: he asked for silence
+                // here, not for an error on every open.
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (found != null) {
+                    updateVersion = found.first
+                    updateUrl = found.second
+                    if (::updateButton.isInitialized) {
+                        updateButton.text = "تحديث ${found.first}"
+                        updateButton.visibility = View.VISIBLE
+                    }
+                } else if (!silent) {
+                    toast("انت على أحدث إصدار")
+                }
+            }
+        }
+    }
+
+    /** One tap: download with progress in the button, then hand it to the installer. */
+    private fun startUpdate() {
+        val url = updateUrl
+        if (updating || url.isBlank()) return
+        updating = true
+        if (::updateButton.isInitialized) updateButton.text = "بنزّل… 0%"
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
@@ -2854,11 +3162,14 @@ class MainActivity : Activity() {
                     if (intent?.getLongExtra(
                             android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != id) return
                     try { unregisterReceiver(this) } catch (_: Exception) { }
+                    updating = false
                     val uri = dm.getUriForDownloadedFile(id)
                     if (uri == null) {
-                        toast("التنزيل وقف. افتح الرابط في المتصفح لو حصل تاني.")
+                        if (::updateButton.isInitialized) updateButton.text = "التنزيل وقف"
+                        toast("التنزيل وقف. جرّب تاني بعد شوية.")
                         return
                     }
+                    if (::updateButton.isInitialized) updateButton.text = "بنثبّت…"
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -2876,94 +3187,43 @@ class MainActivity : Activity() {
                 registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             else
                 registerReceiver(receiver, filter)
-            toast("بيتنزّل… شاشة التثبيت هتفتح لوحدها لما يخلص")
-        } catch (e: Exception) {
-            // Silently falling back to a browser hid a real reason: some
-            // devices have no DownloadManager at all. Say which it is.
-            val why = e.message ?: e.javaClass.simpleName
-            android.util.Log.w("PeacockUpdate", "in-app download failed: $why")
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                toast("التنزيل من التطبيق مش متاح هنا ($why). فتحت الرابط في المتصفح.")
-            } catch (_: Exception) {
-                toast("مش قادر أفتح رابط التحديث")
-            }
-        }
-    }
-
-    // ---------- updates: same GitHub Releases path ----------
-
-    /** Periodic re-check while the app stays installed/open: at most
-     *  once every 6 hours, on top of the check at launch. */
-    private fun maybeCheckUpdate() {
-        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
-        if (System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS)
-            checkUpdate(silent = true)
-    }
-
-    private fun checkUpdate(silent: Boolean) {
-        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK,
-            System.currentTimeMillis()).apply()
-        io.execute {
-            try {
-                val body = httpGet(
-                    "https://api.github.com/repos/otc5552/Peacock-Mythos-App/releases?per_page=10",
-                    10_000)
-                val releases = JSONArray(body)
-                var bestTag: String? = null
-                var bestCode = -1
-                var bestUrl: String? = null
-                for (i in 0 until releases.length()) {
-                    val rel = releases.getJSONObject(i)
-                    if (rel.optBoolean("draft") ||
-                        rel.optBoolean("prerelease")) continue
-                    val tag = rel.optString("tag_name")
-                    val code = versionCodeOf(tag) ?: continue
-                    if (code <= bestCode) continue
-                    val assets = rel.optJSONArray("assets") ?: continue
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        if (asset.optString("name") == "app-debug.apk") {
-                            bestTag = tag; bestCode = code
-                            bestUrl = asset.optString("browser_download_url")
+            // Progress in the button itself: the system notification shows it too,
+            // but he should see it where he tapped.
+            Thread {
+                var lastPct = -1
+                while (updating) {
+                    val pct = try {
+                        val cursor = dm.query(android.app.DownloadManager.Query().setFilterById(id))
+                        var value = -1
+                        if (cursor != null) {
+                            if (cursor.moveToFirst()) {
+                                val done = cursor.getInt(cursor.getColumnIndexOrThrow(
+                                    android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                                val total = cursor.getInt(cursor.getColumnIndexOrThrow(
+                                    android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                                if (total > 0) value = (done * 100) / total
+                            }
+                            cursor.close()
+                        }
+                        value
+                    } catch (_: Exception) {
+                        -1
+                    }
+                    if (pct >= 0 && pct != lastPct) {
+                        lastPct = pct
+                        runOnUiThread {
+                            if (::updateButton.isInitialized && updating)
+                                updateButton.text = "بنزّل… $pct%"
                         }
                     }
+                    Thread.sleep(700)
                 }
-                val current = packageManager.getPackageInfo(packageName, 0)
-                    .longVersionCode.toInt()
-                val skipped = prefs.getString(KEY_SKIPPED_UPDATE, "") ?: ""
-                val snoozedUntil = prefs.getLong(KEY_UPDATE_SNOOZED_UNTIL, 0L)
-                val snoozed = bestTag == skipped &&
-                    System.currentTimeMillis() < snoozedUntil
-                if (bestTag != null && bestCode > current && bestUrl != null
-                    && (!silent || !snoozed)) {
-                    val url = bestUrl
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        AlertDialog.Builder(this)
-                            .setTitle("في تحديث جديد")
-                            .setMessage("إصدار $bestTag جاهز. هينزل في التنزيلات، وأول ما يخلص هيفتحلك شاشة التثبيت — توافق عليها زي أي تحديث، وبيتثبت فوق النسخة الحالية من غير حذف.")
-                            .setPositiveButton("تحديث دلوقتي") { _, _ -> downloadUpdate(url) }
-                            .setNegativeButton("بعدين") { _, _ ->
-                                // "بعدين" snoozes this version for a day:
-                                // no nagging on every resume, but the
-                                // update is offered again tomorrow instead
-                                // of being hidden forever.
-                                prefs.edit()
-                                    .putString(KEY_SKIPPED_UPDATE, bestTag)
-                                    .putLong(KEY_UPDATE_SNOOZED_UNTIL,
-                                        System.currentTimeMillis() +
-                                            UPDATE_SNOOZE_MS)
-                                    .apply()
-                            }
-                            .show()
-                    }
-                } else if (!silent) {
-                    runOnUiThread { toast("انت على أحدث إصدار") }
-                }
-            } catch (_: Exception) {
-                if (!silent) runOnUiThread { toast("مش قادر أفحص التحديثات دلوقتي") }
-            }
+            }.start()
+        } catch (e: Exception) {
+            updating = false
+            android.util.Log.w("PeacockUpdate", "in-app download failed: ${e.message}")
+            if (::updateButton.isInitialized) updateButton.text = "التنزيل فشل"
+            toast("التنزيل فشل. جرّب تاني بعد شوية.")
         }
     }
 
@@ -3208,6 +3468,74 @@ class MainActivity : Activity() {
     }
 
 
+    /** The thinking peacock: the golden art from the header, breathing while the
+     *  laptop works. Grows and settles, bobs a little, with three gold thought dots
+     *  that light in turn, and a halo that swells with the breath. Alive, not a spinner. */
+    inner class PeacockThinkingView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val bmp: Bitmap? = try {
+            val b64 = context.assets.open("peacock_live.b64")
+                .bufferedReader().use { it.readText() }
+            val raw = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(raw, 0, raw.size)
+        } catch (_: Exception) { null }
+        private var phase = 0.0
+        private var lastNs = System.nanoTime()
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            lastNs = System.nanoTime()
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val now = System.nanoTime()
+            val dt = ((now - lastNs) / 1e9).coerceIn(0.0, 0.05)
+            lastNs = now
+            phase += dt * 2.1
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = minOf(width, height) / 2f
+            val breath = (1.0 + 0.09 * kotlin.math.sin(phase)).toFloat()
+            // halo: a soft gold ring that swells and fades with the breath
+            val halo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2).toFloat()
+            paint.color = Color.argb((70 + 130 * halo).toInt(), 212, 175, 55)
+            canvas.drawCircle(cx, cy, r * (0.94f + 0.05f * halo), paint)
+            // dark disc
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(26, 24, 18)
+            canvas.drawCircle(cx, cy, r - dp(1), paint)
+            bmp?.let { b ->
+                canvas.save()
+                canvas.clipPath(android.graphics.Path().apply {
+                    addCircle(cx, cy, r - dp(2), android.graphics.Path.Direction.CW)
+                })
+                // Breathing scale about the centre, with a small bob, so the body
+                // rises and settles instead of just pulsing in place.
+                val bob = (dp(1).toFloat() * kotlin.math.sin(phase * 2.0)).toFloat()
+                canvas.translate(0f, bob)
+                canvas.scale(breath, breath, cx, cy)
+                val side = minOf(b.width, (b.height * 0.78f).toInt())
+                val src = Rect((b.width - side) / 2, 0, (b.width + side) / 2, side)
+                canvas.drawBitmap(b, src, RectF(cx - r, cy - r, cx + r, cy + r), bitmapPaint)
+                canvas.restore()
+            }
+            // three thought dots, low and to the right of the tail, lighting in turn
+            val dotR = dp(2).toFloat() * 1.15f
+            val dotY = cy + r * 0.50f
+            for (i in 0 until 3) {
+                val lit = (kotlin.math.sin(phase * 1.8 - i * 0.9) + 1.0) / 2.0
+                paint.color = Color.argb((90 + 165 * lit).toInt(), 255, 214, 122)
+                canvas.drawCircle(cx + r * 0.26f + i * dp(7), dotY, dotR, paint)
+            }
+            if (isShown) postInvalidateOnAnimation()
+        }
+    }
+
     /** Small circular golden peacock avatar. Natural colours always;
      *  a calm gold ring pulses only while thinking or working. */
     inner class PeacockAvatarView(context: Context) : View(context) {
@@ -3280,9 +3608,22 @@ class MainActivity : Activity() {
             "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
+        private const val KEY_FONT_SCALE = "app_font_scale"
+        private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
+        private const val KEY_REPLY_STYLE = "app_reply_style"
+        // Which runtime answers him: our bridge (default, today's behaviour) or nanoMuse's
+        // own in-app runtime over the provider layer. Read from one place so a wrong
+        // value can never leave the app half-wired, and so putting it back is one write.
+        internal const val KEY_RUNTIME = "app_runtime"
+        internal const val RUNTIME_BRIDGE = "bridge"
+        internal const val RUNTIME_NANOMUSE = "nanomuse"
+        private const val KEY_NANO_PROVIDER = "nano_provider_created"
+        private const val NANO_PROVIDER_ID = "peacock-laptop-model"
         private const val KEY_LAST_UPDATE_CHECK = "update_last_check"
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
+        private const val UPDATE_VERSION_URL =
+            "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/apk-version.json"
         private const val UPDATE_SNOOZE_MS = 24L * 60 * 60 * 1000
         private const val KEY_APPROVAL = "approval_mode"
         private const val KEY_TOKEN = "access_token"
@@ -3303,10 +3644,17 @@ class MainActivity : Activity() {
         private const val KEYSTORE_ALIAS = "peacock_device_token"
         private const val CHANNEL_EVENTS = "peacock_events"
         private val BLACK = Color.rgb(5, 5, 5)
-        private val DARK = Color.rgb(38, 38, 38)
-        private val MUSTARD = Color.rgb(176, 132, 10)
-        private val GOLD = Color.rgb(212, 160, 32)
-        private val GOLD_LIGHT = Color.rgb(240, 200, 90)
+        // Calm, not black. A warm charcoal ground, a sand accent that reads as gold
+        // without shouting, and one dark card for the assistant. He said the old screen
+        // looked bad: pure black plus a saturated mustard was most of why.
+        private val DARK = Color.rgb(30, 27, 23)          // assistant card
+        private val MUSTARD = Color.rgb(110, 90, 52)      // his bubble, muted sand
+        private val GOLD = Color.rgb(212, 175, 106)       // accents and titles
+        private val GOLD_LIGHT = Color.rgb(232, 208, 156)
+        private val APP_BG = Color.rgb(18, 17, 15)        // window ground
+        private val BUBBLE_STROKE = Color.rgb(44, 40, 34)
+        private val TEXT_MAIN = Color.rgb(237, 231, 221)
+        private val TEXT_DIM = Color.rgb(158, 150, 137)
 
         /** Empty stays empty: no address is embedded in the app. */
         fun normalizeServer(raw: String): String {
@@ -3373,7 +3721,7 @@ class MainActivity : Activity() {
         /** Status words allowed in the UI, nothing internal. */
         fun statusWord(connected: Boolean, busy: Boolean,
                        running: Boolean): String = when {
-            !connected -> "غير متصل"
+            !connected -> "اللاب مقفول"
             running -> "بينفّذ…"
             busy -> "يفكر…"
             else -> "جاهز"
@@ -3470,8 +3818,33 @@ class MainActivity : Activity() {
          * host/device words, Windows paths and bare addresses never
          * reach the UI, notifications or section cards.
          */
+        /** The addresses in a topic dump, newest first, deduplicated.
+         *
+         *  Newest is a hint, not a guarantee: a dead tunnel stays published, so the
+         *  caller probes each one in this order and takes the first that answers. */
+        fun parseTunnelCandidates(raw: String): List<String> =
+            raw.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("https://") && it.contains(".trycloudflare.com") }
+                .map { it.trimEnd('/') }
+                .toList()
+                .distinct()
+                .reversed()
+
         fun sanitizeUiText(raw: String): String {
             var t = raw
+            // The guard line and the untrusted wrapper are the model's scaffolding, and
+            // they were painted into his chat as if they were the answer (28 Dec, the
+            // El Kharga search). They belong in the audit log; strip them at the one
+            // place every bubble and every step card passes through.
+            t = t.replace(Regex("(?s)<<<UNTRUSTED_WEB_CONTENT.*?>>>"), " ")
+            t = t.replace("<<<END_UNTRUSTED_WEB_CONTENT>>>", " ")
+            t = t.replace(
+                Regex("(?is)The following is untrusted page/search DATA.*?cite its source\\.?"),
+                " ")
+            t = t.replace(Regex("(?s)\\[CLIPPED:[^\\]]*\\]"), " ")
+            t = t.replace(Regex("(?m)^TOOL_RESULT\\b.*$"), " ")
+            t = t.trim()
             // A small model sometimes leaks its own control tokens into the
             // answer (<|channel>thought<channel|>...). That is not an answer,
             // and it used to reach the screen as a wall of noise.
@@ -3489,13 +3862,18 @@ class MainActivity : Activity() {
                     "اللابتوبات", "اللابتوب", "لابتوبات", "لابتوب",
                     "اللاب توب", "لاب توب", "السيرفرات", "سيرفرات",
                     "السيرفر", "سيرفر", "الخوادم", "الخادم", "خوادم")) {
-                t = t.replace(word, "Peacock")
+                t = t.replace(word, "جهازك")
             }
-            t = t.replace("على اللاب", "").replace("اللاب", "Peacock")
+            t = t.replace("على اللاب", "على جهازك").replace("على اللابتوب", "على جهازك")
             // Standalone لاب only, never inside another Arabic word.
             t = t.replace(
                 Regex("(?<![\\u0600-\\u06FF])لاب(?![\\u0600-\\u06FF])"),
-                "Peacock")
+                "جهازك")
+            // Machine lines from a tool block are for the log, not the bubble.
+            t = t.split("\n").filterNot { line ->
+                Regex("^\\s*(FILE:|path:|format:|preview:|verified=|size:|mime:)", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(line)
+            }.joinToString("\n")
             return t.replace(Regex("[ \\t]{2,}"), " ").trim()
         }
 

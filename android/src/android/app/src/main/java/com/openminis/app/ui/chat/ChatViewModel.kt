@@ -6358,6 +6358,23 @@ class ChatViewModel(
 
     // Peacock Mythos: only a send from the local composer may nominate personal Feed material.
     fun sendMessage(text: String) = nmRouteMessage(text, null)
+
+    /**
+     * One turn on the in-app runtime, skipping the two laptop routes.
+     *
+     * nmRouteMessage sends the turn to the paired laptop when there is one, and to the
+     * remote bridge client after that; both are Peacock Mythos's own. This entry exists so
+     * the app can ask for nanoMuse's own runtime instead, with the same funnel every other
+     * composer turn uses. Nothing else about routing changes.
+     */
+    fun nmSendLocalOnly(text: String) {
+        if (!sessionLoaded.value) return
+        if (_isStreaming.value) {
+            enqueuePrompt(text, null, true)
+            return
+        }
+        sendMessage(text, skipContextCheck = false, feedScope = null, localApproval = true)
+    }
     fun nmSendComposer(text: String) = nmRouteMessage(text,
         io.github.peacockmythos.feed.FeedChatEvidence.scope(context, realSessionId.ifEmpty { sessionId }, _memoryEnabled.value),
         localApproval = true)
@@ -6394,8 +6411,7 @@ class ChatViewModel(
                 // No QR pairing is not "no laptop": when the model provider is the laptop
                 // bridge over Tailscale, peacock-laptop reaches his accounts from the app.
                 val tailscaleBridge = providerRepository.config.value.instances.any { instance ->
-                    val url = instance.customBaseURL.orEmpty()
-                    url.contains("100.111.86.87") || url.contains(":8080")
+                    com.openminis.app.laptop.LaptopAddress.isLaptop(instance.customBaseURL)
                 }
                 _laptopRuntime.value = com.openminis.app.laptop.LaptopRuntimeState.from(
                     null, null, tailscaleBridge,

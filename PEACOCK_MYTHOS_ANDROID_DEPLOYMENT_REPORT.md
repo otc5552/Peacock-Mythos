@@ -8,7 +8,7 @@ Peacock Mythos (github.com/otc5552/Peacock-Mythos-App), GPL-3.0-or-later, Androi
 ## Changes
 - App label Peacock Mythos in all locales; applicationId com.peacockai.mythos. Kotlin package and Gradle namespace intentionally kept (upstream AGENTS.md: never rename them, keeps subtree pullable).
 - Launcher icons replaced with Peacock logo (all densities, day/night).
-- New first provider in providers.json (all five catalogue copies): peacock-mythos, OpenAI protocol, base http://100.111.86.87:8080/v1, default chat/hands model peacock-mythos-4.4, auth none/key. Editable in app provider settings (custom base URL support already upstream). Streaming is upstream provider behaviour for OpenAI-compatible endpoints.
+- New first provider in providers.json (all five catalogue copies): peacock-mythos, OpenAI protocol, base http://<laptop>:8080/v1, default chat/hands model peacock-mythos-4.4, auth none/key. Editable in app provider settings (custom base URL support already upstream). Streaming is upstream provider behaviour for OpenAI-compatible endpoints.
 - Cleartext HTTP already enabled upstream with network security config, required for local/Tailscale endpoint.
 - README Peacock Mythos header with attribution; LICENSE/NOTICE/THIRD_PARTY notices preserved.
 - Existing .github/workflows/android.yml builds arm64 debug APK (JDK21, NDK r27c, natives, unit tests); artifact renamed PeacockMythos-debug-apk. Workflow file cannot be pushed via integration (403 known), parent must update it in browser; existing workflow in fork already builds APK on push.

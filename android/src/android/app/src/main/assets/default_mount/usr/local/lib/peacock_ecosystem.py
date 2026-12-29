@@ -7,8 +7,8 @@
     peacock-ecosystem memory "<query>"
     peacock-ecosystem remember "<fact>"
 
-The bridge on the laptop (default http://100.111.86.87:8080) only accepts
-localhost/Tailscale clients. Override with PEACOCK_BRIDGE.
+The bridge on the laptop (PEACOCK_BRIDGE, loopback by default) only accepts
+localhost/Tailscale clients.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-BRIDGE = os.environ.get("PEACOCK_BRIDGE", "http://100.111.86.87:8080").rstrip("/")
+BRIDGE = os.environ.get("PEACOCK_BRIDGE", "http://127.0.0.1:8080").rstrip("/")
 
 
 def _request(path, payload=None, timeout=120):
