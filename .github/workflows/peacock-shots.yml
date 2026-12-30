@@ -41,6 +41,12 @@ jobs:
             echo "waiting for the APK of $GITHUB_SHA ($i)"
             sleep 60
           done
+          if [ -z "$run_id" ]; then
+            # this commit touched no Android code: the branch's newest APK is it
+            run_id="$(gh run list --workflow=android.yml --branch "$GITHUB_REF_NAME" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+          fi
           echo "android run: $run_id"
           test -n "$run_id"
           gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
@@ -97,6 +103,16 @@ jobs:
             adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
             sleep 6
             adb exec-out screencap -p > shots/5-gate.png
+            # the Google button: the emulator has no account, so this ends on the
+            # failure state that offers the way into the chat behind it
+            adb shell input tap 160 437
+            sleep 7
+            adb exec-out screencap -p > shots/6-signin-result.png
+            adb shell input tap 160 575
+            sleep 4
+            adb exec-out screencap -p > shots/7-chat.png
+            sleep 2
+            adb exec-out screencap -p > shots/8-chat-again.png
             adb logcat -d -s AndroidRuntime:E | tail -40
             ls -l shots
 
