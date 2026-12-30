@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private lateinit var messagesBox: LinearLayout
     private lateinit var input: EditText
     private lateinit var sendButton: Button
+    private lateinit var cloudLine: TextView
     private lateinit var drawer: View
     private lateinit var scrim: View
     private val io = Executors.newSingleThreadExecutor()
@@ -108,6 +109,7 @@ class MainActivity : Activity() {
     @Volatile private var reconnectRunning = false
     private var reconnectThread: Thread? = null
     @Volatile private var connected = false
+@Volatile private var cloudOn = true
     @Volatile private var agentState = "جاهز"
     @Volatile private var modelReady = false
     @Volatile private var queueDraining = false
@@ -598,6 +600,16 @@ class MainActivity : Activity() {
             setOnClickListener { send() }
         }
         composer.addView(sendButton)
+        // The model that answered, and the Auto Smart switch, in one line
+        // above the composer: the place he looks right after sending.
+        cloudLine = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(168, 168, 180))
+            setPadding(dp(22), dp(2), dp(22), 0)
+            text = "Peacock 4.5 • بيتحقق…"
+            setOnClickListener { toggleCloud() }
+        }
+        root.addView(cloudLine)
         root.addView(composer)
 
 
@@ -1708,6 +1720,51 @@ class MainActivity : Activity() {
         if (open) refreshSettings()
     }
 
+    /**
+     * The model that answered and the switch that decides whether the cloud
+     * pool is used at all. The bridge does the switching between providers;
+     * this line only names the product and lets him turn it off.
+     */
+    private fun refreshCloudLine() {
+        val base = server
+        if (base.isBlank()) {
+            if (::cloudLine.isInitialized) cloudLine.text = "Peacock 4.5 • مفيش لاب متوصل"
+            return
+        }
+        io.execute {
+            val text = try {
+                val o = JSONObject(httpGet("$base/cloud/status", 8_000)).optJSONObject("cloud")
+                cloudOn = o?.optBoolean("enabled", true) ?: true
+                val lane = o?.optJSONObject("last")?.optString("lane").orEmpty()
+                val reachable = o?.optBoolean("reachable", false) ?: false
+                when {
+                    !cloudOn -> "Peacock 4.5 • الموديل المحلي (السحابة مقفولة — دوس تشغّلها)"
+                    !reachable -> "Peacock 4.5 • الموديل المحلي (السحابة مش متاحة دلوقتي)"
+                    lane == "cloud" -> "Peacock 4.5 • أوتوماتيك"
+                    lane == "local" -> "Peacock 4.5 • الموديل المحلي"
+                    else -> "Peacock 4.5 • أوتوماتيك جاهز"
+                }
+            } catch (_: Exception) { "Peacock 4.5 • مش قادر أقرأ الحالة" }
+            runOnUiThread { if (::cloudLine.isInitialized) cloudLine.text = text }
+        }
+    }
+
+    /** Auto Smart on/off. The bridge keeps routing; this is only the switch. */
+    private fun toggleCloud() {
+        val base = server
+        if (base.isBlank()) { toast("مفيش لاب متوصل"); return }
+        val wanted = !cloudOn
+        toast(if (wanted) "بشغّل السحابة…" else "بقفل السحابة…")
+        io.execute {
+            try {
+                httpPost("$base/cloud/config",
+                    JSONObject().put("enabled", wanted).toString(), 15_000)
+                cloudOn = wanted
+            } catch (_: Exception) { }
+            refreshCloudLine()
+        }
+    }
+
     private fun refreshSettings() {
         val mode = prefs.getString(KEY_APPROVAL, "sensitive")
         approvalModeView.text = if (mode == "always")
@@ -1726,6 +1783,7 @@ class MainActivity : Activity() {
             deviceNameField.setText(
                 activeDevice()?.optString("name").orEmpty().ifBlank { "موبايلي" })
         refreshDevicesBox()
+        refreshCloudLine()
         settingsStatus.text = "بيتحقق…"
         io.execute {
             val text = try {
