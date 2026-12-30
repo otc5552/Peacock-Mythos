@@ -342,7 +342,16 @@ class OpenAIProvider private constructor(
      * Bearer`. Centralized so the Azure branch can't accidentally set the wrong
      * one. Mirrors iOS OpenAIProvider.applyKeyAuth.
      */
-    private fun Request.Builder.applyKeyAuth(token: String): Request.Builder =
+    private fun Request.Builder.applyKeyAuth(token: String): Request.Builder {
+        // Peacock Mythos: a call that goes to the laptop goes through the bridge, which
+        // authenticates with the token the pairing put on this device. No provider key
+        // ever travels for a laptop call.
+        val laptop = com.openminis.app.laptop.LaptopAddress
+        val effective = if (laptop.isLaptop(basePath)) laptop.pairingToken().ifEmpty { token } else token
+        return applyKeyAuthRaw(effective)
+    }
+
+    private fun Request.Builder.applyKeyAuthRaw(token: String): Request.Builder =
         // [T-empty-key-compat-endpoints] A keyless third-party endpoint
         // (ollama, LM Studio, LiteLLM, private relays) is a supported
         // configuration. Send NO auth header rather than a malformed

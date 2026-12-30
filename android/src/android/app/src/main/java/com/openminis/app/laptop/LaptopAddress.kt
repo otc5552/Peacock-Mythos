@@ -44,6 +44,17 @@ object LaptopAddress {
             .trimEnd('/')
             .substringBefore('/')
 
+    /** The pairing token this device was given, so a laptop call can authenticate to the bridge. */
+    @Volatile
+    private var pairedToken: String = ""
+
+    fun learnToken(token: String?) {
+        val clean = (token ?: "").trim()
+        if (clean.isNotEmpty()) pairedToken = clean
+    }
+
+    fun pairingToken(): String = pairedToken
+
     /** True when [url] points at the laptop rather than at a public API. */
     fun isLaptop(url: String?): Boolean {
         if (url.isNullOrBlank()) return false

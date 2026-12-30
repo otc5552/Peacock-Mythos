@@ -128,6 +128,7 @@ class LaptopBridgeStore(context: Context) {
         val raw = prefs.getString(KEY_PAIRING, null) ?: return null
         return runCatching { LaptopPairing.fromJson(JSONObject(raw)) }.getOrNull()
             ?.takeIf { it.host.isNotBlank() && it.port > 0 && it.token.isNotBlank() }
+            ?.also { LaptopAddress.learnToken(it.token) }
     }
 
     fun save(pairing: LaptopPairing) {
