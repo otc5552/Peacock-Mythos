@@ -660,6 +660,8 @@ class MainActivity : Activity() {
     }
 
     // ---------- first launch: Google, then the provider on the laptop ----------
+    // The gate is the first screen of the app: the account first, the provider
+    // after it, and the chat only then.
     //
     // He asked for the app to open on a Google sign-in and only then connect to the
     // provider. The account is checked on the phone; nothing about the provider
