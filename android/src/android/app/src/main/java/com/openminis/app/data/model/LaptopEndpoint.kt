@@ -1,5 +1,6 @@
 package com.openminis.app.data.model
 
+import com.openminis.app.laptop.publishedAddress
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -67,8 +68,8 @@ object LaptopEndpoint {
                     // The topic is a log, oldest first: the newest address is
                     // the last line that looks like one.
                     val newest = text.lineSequence()
-                        .map { it.trim() }
-                        .lastOrNull { it.startsWith("https://") && it.contains(".trycloudflare.com") }
+                        .mapNotNull { publishedAddress(it) }
+                        .lastOrNull()
                     if (newest != null) {
                         published = newest
                         fetchedAt = System.currentTimeMillis()

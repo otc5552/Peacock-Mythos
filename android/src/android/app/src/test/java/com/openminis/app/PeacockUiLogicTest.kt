@@ -105,10 +105,18 @@ class PeacockUiLogicTest {
             tunnel up: https://a-b.trycloudflare.com/
             some other log line
             https://a-b.trycloudflare.com
-            http://not-a-tunnel.example.com
+            https://desktop-o73us63.tail49a8a8.ts.net
         """.trimIndent()
-        assertEquals(listOf("https://a-b.trycloudflare.com"),
-            MainActivity.parseTunnelCandidates(raw))
+        // Newest first. A line that is not a URL is noise and is skipped; every
+        // real address is kept, because the laptop publishes a Cloudflare quick
+        // tunnel or its fixed tailnet name, and the app must accept both.
+        assertEquals(
+            listOf(
+                "https://desktop-o73us63.tail49a8a8.ts.net",
+                "https://a-b.trycloudflare.com",
+            ),
+            MainActivity.parseTunnelCandidates(raw),
+        )
     }
 
     @Test fun approvalDecisionIsOnceAndPermanent() {

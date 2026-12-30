@@ -50,8 +50,26 @@ object LaptopAddress {
         val u = url.trim().lowercase().trimEnd('/')
         if (u.contains(":8080")) return true
         if (u.contains(".trycloudflare.com")) return true
+        if (u.contains(".ts.net")) return true  // the fixed tailnet name
         if (u.contains("peacock-bridge")) return true
         val known = current().lowercase()
         return known.isNotBlank() && u.startsWith(known)
     }
+}
+
+/**
+ * A laptop address as the laptop publishes it, or null when the line is not one.
+ *
+ * The topic is a plain log of whatever the laptop wrote: a Cloudflare quick
+ * tunnel used to be the only thing it ever published, and it now also writes
+ * the fixed tailnet name (https://<machine>.<tailnet>.ts.net). So the test is
+ * "an http(s) URL with a host", not one domain, and a line that is prose,
+ * empty or malformed is skipped rather than treated as an address.
+ */
+fun publishedAddress(line: String): String? {
+    val text = line.trim()
+    if (!text.startsWith("http://") && !text.startsWith("https://")) return null
+    val uri = runCatching { java.net.URI(text) }.getOrNull() ?: return null
+    if (uri.host.isNullOrBlank()) return null
+    return text.trimEnd('/')
 }

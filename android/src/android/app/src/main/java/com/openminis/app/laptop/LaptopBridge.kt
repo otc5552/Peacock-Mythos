@@ -55,10 +55,10 @@ object TunnelAddress {
                 // the newest one is the last line that looks like an address.
                 val text = connection.inputStream.bufferedReader().use { it.readText() }
                 val newest = text.lineSequence()
-                    .map { it.trim() }
-                    .lastOrNull { it.startsWith("https://") && it.contains(".trycloudflare.com") }
+                    .mapNotNull { publishedAddress(it) }
+                    .lastOrNull()
                 if (newest != null) {
-                    value = newest.trimEnd('/')
+                    value = newest
                     fetchedAt = System.currentTimeMillis()
                 }
             }
@@ -77,8 +77,12 @@ data class LaptopPairing(
      * one is preferred because it works on any network; the LAN address stays
      * as the fallback for when the tunnel is down.
      */
-    val baseUrl: String get() = TunnelAddress.cached() ?: "http://$host:$port"
-    val lanUrl: String get() = "http://$host:$port"
+    val baseUrl: String get() = TunnelAddress.cached() ?: directUrl()
+    val lanUrl: String get() = directUrl()
+
+    /** The address as typed or paired: https when it is a TLS port (443). */
+    private fun directUrl(): String =
+        (if (port == 443) "https" else "http") + "://" + host + ":" + port
     val displayName: String get() = name.ifBlank { "$host:$port" }
 
     fun toJson(): JSONObject = JSONObject().apply {

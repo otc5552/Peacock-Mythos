@@ -57,6 +57,7 @@ import javax.crypto.spec.GCMParameterSpec
 import java.net.URL
 import java.util.concurrent.Executors
 import com.openminis.app.laptop.LaptopAddress
+import com.openminis.app.laptop.publishedAddress
 
 /**
  * Peacock Mythos 4.5 — light Arabic RTL frontend.
@@ -145,7 +146,7 @@ class MainActivity : Activity() {
         val fb = tailscaleFallback()
         if (fb == LaptopAddress.LOOPBACK) return false
         if (current == fb) return false
-        if (!current.contains(".trycloudflare.com")) return false
+        if (!current.contains(".trycloudflare.com") && !current.contains(".ts.net")) return false
         prefs.edit().putString(KEY_TUNNEL_ADDR, "").putString(KEY_SERVER, fb).apply()
         val id = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
         if (id.isNotBlank()) {
@@ -3823,8 +3824,7 @@ class MainActivity : Activity() {
         fun parseTunnelCandidates(raw: String): List<String> =
             raw.lineSequence()
                 .map { it.trim() }
-                .filter { it.startsWith("https://") && it.contains(".trycloudflare.com") }
-                .map { it.trimEnd('/') }
+                .mapNotNull { publishedAddress(it) }
                 .toList()
                 .distinct()
                 .reversed()
