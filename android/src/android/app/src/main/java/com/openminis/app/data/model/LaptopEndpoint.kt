@@ -51,6 +51,11 @@ object LaptopEndpoint {
         return host.trimEnd('/') + path
     }
 
+    /** Forget how fresh the published address is, so the next [resolve] reads the topic again. */
+    fun invalidate() {
+        fetchedAt = 0L
+    }
+
     private fun refreshInBackground() {
         val now = System.currentTimeMillis()
         if (inFlight) return

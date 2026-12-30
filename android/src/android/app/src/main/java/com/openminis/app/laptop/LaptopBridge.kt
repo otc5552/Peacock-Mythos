@@ -3,6 +3,7 @@ package com.openminis.app.laptop
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import com.openminis.app.data.model.LaptopEndpoint
 import com.openminis.app.util.EncryptedPrefsFactory
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -287,12 +288,26 @@ class LaptopClient(private val pairing: LaptopPairing) {
     ): LaptopResult {
         TunnelAddress.refresh()
         val published = TunnelAddress.cached()
-        val first = attempt(method, route, body, readTimeoutMs, published ?: pairing.lanUrl)
-        if (published != null && first !is LaptopResult.Ok) {
-            val second = attempt(method, route, body, readTimeoutMs, pairing.lanUrl)
-            if (second is LaptopResult.Ok) return second
+        val firstBase = published ?: pairing.lanUrl
+        var last = attempt(method, route, body, readTimeoutMs, firstBase)
+        if (last is LaptopResult.Ok) return last
+        // The laptop may have just woken, or the tunnel may have moved while this
+        // app held an older address. Read the topic again now instead of waiting for
+        // the five-minute cache to expire, and try the address it names.
+        TunnelAddress.refresh(force = true)
+        val fresh = TunnelAddress.cached()
+        if (fresh != null && fresh != firstBase) {
+            last = attempt(method, route, body, readTimeoutMs, fresh)
+            if (last is LaptopResult.Ok) return last
         }
-        return first
+        if (firstBase != pairing.lanUrl) {
+            last = attempt(method, route, body, readTimeoutMs, pairing.lanUrl)
+            if (last is LaptopResult.Ok) return last
+        }
+        // Nothing answered: let the model path re-read the published address too,
+        // so the next turn is not stuck on a dead one.
+        LaptopEndpoint.invalidate()
+        return last
     }
 
     private suspend fun attempt(

@@ -193,7 +193,7 @@ class PeacockUiLogicTest {
     }
 
     @Test fun statusWordsAreOnlyTheAllowedOnes() {
-        assertEquals("غير متصل", MainActivity.statusWord(false, false, false))
+        assertEquals("اللاب مقفول", MainActivity.statusWord(false, false, false))
         assertEquals("بينفّذ…", MainActivity.statusWord(true, true, true))
         assertEquals("يفكر…", MainActivity.statusWord(true, true, false))
         assertEquals("جاهز", MainActivity.statusWord(true, false, false))
