@@ -6,6 +6,10 @@ name: Peacock shots
 # the pictures as an artifact.
 on:
   workflow_dispatch:
+  # Dispatch needs the workflow on the default branch, so a push that touches this
+  # file runs it on its own branch: that is how it is started from a working branch.
+  push:
+    paths: [".github/workflows/peacock-shots.yml"]
 
 permissions:
   contents: read
