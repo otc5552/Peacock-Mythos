@@ -3835,7 +3835,8 @@ class MainActivity : Activity() {
          * the signing certificate is what makes it usable; without it the gate says
          * so instead of pretending to sign in.
          */
-        private const val GOOGLE_WEB_CLIENT_ID = ""
+        private const val GOOGLE_WEB_CLIENT_ID =
+            "22121475360-ftuqf54e9cio87oqfaj8d24o35nqg4mm.apps.googleusercontent.com"
         private const val CHANNEL_EVENTS = "peacock_events"
         // Light ground. The window is a warm off-white with the peacock-in-space
         // backdrop behind it, so every line of text sits on a calm, readable surface.
