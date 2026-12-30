@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Continue'
 $root = 'C:\Users\SMarTech\PeacockBridge'
 $target = Join-Path $root 'peacock_bridge.py'
 $log = 'C:\Users\Public\deploy-backend-any.log'
-$base = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos-App/$Sha"
+$base = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos/$Sha"
 
 function Say($m) {
     $line = (Get-Date -Format 'HH:mm:ss') + ' ' + $m

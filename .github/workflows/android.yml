@@ -221,7 +221,7 @@ jobs:
               "versionName": os.environ["APK_VERSION_NAME"],
               "versionCode": int(os.environ["APK_VERSION_CODE"]),
               "sha256": os.environ["APK_SUM"],
-              "url": "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/app-debug.apk",
+              "url": "https://github.com/otc5552/Peacock-Mythos/releases/download/apk-latest/app-debug.apk",
               "commit": os.environ.get("GITHUB_SHA", ""),
           }, open("apk-version.json", "w"), indent=2)
           PYEOF

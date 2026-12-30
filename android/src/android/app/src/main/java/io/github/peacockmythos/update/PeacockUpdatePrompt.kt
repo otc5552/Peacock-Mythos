@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Peacock Mythos in-app updates: on launch, check the GitHub releases of
- * otc5552/Peacock-Mythos-App. If a newer APK exists, offer it; one tap
+ * otc5552/Peacock-Mythos. If a newer APK exists, offer it; one tap
  * downloads it and hands it to the system installer. Android always asks
  * the user to confirm the install itself, and the new APK must carry the
  * same signing key as the installed one, otherwise Android refuses the

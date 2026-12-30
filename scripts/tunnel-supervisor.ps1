@@ -19,7 +19,7 @@ $urlFile = Join-Path $root 'tunnel-url.txt'
 $stateLog = Join-Path $root 'tunnel-supervisor.log'
 $repoFile = 'tunnel-url.txt'
 $owner = 'otc5552'
-$repo = 'Peacock-Mythos-App'
+$repo = 'Peacock-Mythos'
 
 function Log($m) {
     $line = (Get-Date -Format 'HH:mm:ss') + ' ' + $m

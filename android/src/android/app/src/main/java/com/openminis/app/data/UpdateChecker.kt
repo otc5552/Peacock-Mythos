@@ -40,7 +40,7 @@ object UpdateChecker {
     // mirror — every API call 404'd, which we mistranslated as "no release
     // published". The 0.1-preview release is published as a prerelease on
     // OpenMinis/OpenMinis with a MinisApp-*.apk asset attached.
-    private const val REPO = "Peacock-Mythos-App"
+    private const val REPO = "Peacock-Mythos"
     private const val DOWNLOAD_FILENAME = "peacock-mythos-update.apk"
     /**
      * Sub-directory of `filesDir` where we stage downloaded update APKs. We
@@ -264,7 +264,7 @@ object UpdateChecker {
     }
 
     /** Public so UI can deep-link users to manual download when GitHub is blocked. */
-    const val RELEASES_URL: String = "https://github.com/otc5552/Peacock-Mythos-App/releases"
+    const val RELEASES_URL: String = "https://github.com/otc5552/Peacock-Mythos/releases"
 
     /** Returns (downloadUrl, sizeBytes) for the first .apk asset, or (null, 0). */
     private fun findApkAsset(assets: JSONArray?): Pair<String?, Long> {
