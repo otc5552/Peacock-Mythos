@@ -108,7 +108,7 @@ jobs:
             adb shell input tap 160 437
             sleep 7
             adb exec-out screencap -p > shots/6-signin-result.png
-            adb shell input tap 160 575
+            adb shell input tap 160 554
             sleep 4
             adb exec-out screencap -p > shots/7-chat.png
             sleep 2
