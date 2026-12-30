@@ -750,6 +750,8 @@ class MainActivity : Activity() {
         })
         return ScrollView(this).apply {
             isFillViewport = true
+            // Opaque: the gate is its own screen, not a card floating over the chat.
+            setBackgroundColor(Color.rgb(250, 247, 241))
             addView(page)
         }
     }

@@ -27,14 +27,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: the debug APK this branch built
+      - name: the debug APK this commit built
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run_id="$(gh run list --workflow=android.yml --branch "${GITHUB_REF_NAME}" \
-            --json databaseId,conclusion \
-            --jq '[.[] | select(.conclusion=="success")][0].databaseId')"
+          run_id=""
+          for i in $(seq 1 25); do
+            run_id="$(gh run list --workflow=android.yml --commit "$GITHUB_SHA" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+            if [ -n "$run_id" ]; then break; fi
+            echo "waiting for the APK of $GITHUB_SHA ($i)"
+            sleep 60
+          done
           echo "android run: $run_id"
           test -n "$run_id"
           gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
@@ -81,9 +87,13 @@ jobs:
             adb shell input keyevent KEYCODE_ALL_APPS
             sleep 3
             adb exec-out screencap -p > shots/3-drawer.png
-            adb shell input swipe 160 520 160 140 300
-            sleep 3
-            adb exec-out screencap -p > shots/4-drawer-swipe.png
+            adb shell input swipe 160 520 160 140 200
+            sleep 1
+            adb shell input swipe 160 520 160 140 200
+            sleep 1
+            adb shell input swipe 160 520 160 140 200
+            sleep 2
+            adb exec-out screencap -p > shots/4-drawer-end.png
             adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
             sleep 6
             adb exec-out screencap -p > shots/5-gate.png
