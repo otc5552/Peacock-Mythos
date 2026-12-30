@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- T153 — light-mode window theme. Pair with values-night/themes.xml
-     so the OS-painted first frame (cold start / Activity recreation)
-     matches the Compose theme on each side. Without an explicit
-     windowBackground the platform falls back to the system default,
-     which on AOSP/Pixel light mode is white but on some OEM light
-     skins is a light grey — visible as a 1-frame jog during nav
-     transitions. -->
+<!-- Peacock Mythos: the OS-painted first frame is the peacock in space, then the
+     light chat ground. Pair with values-night/themes.xml so a phone in dark mode
+     shows the same opening frame: the app's own screen is light either way. -->
 <resources>
     <style name="Theme.Minis" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
-        <item name="android:colorBackground">@android:color/white</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:colorBackground">@color/peacock_ground</item>
     </style>
 </resources>
-

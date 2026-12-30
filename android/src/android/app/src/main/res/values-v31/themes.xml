@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later paint their own splash: the peacock on the space ground,
+     so the very first frame is his picture rather than the launcher icon on a
+     system colour. -->
+<resources>
+    <style name="Theme.Minis" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:colorBackground">@color/peacock_ground</item>
+        <item name="android:windowSplashScreenBackground">@color/peacock_space</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/peacock_splash_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/peacock_space</item>
+    </style>
+</resources>

@@ -11,4 +11,9 @@
       can't resolve the app's ?attr tints.
     -->
     <color name="shortcut_icon_fg">#1F2933</color>
+
+    <!-- Peacock Mythos: the light ground of the chat, and the space ground the
+         launcher icon and the opening frame sit on. -->
+    <color name="peacock_ground">#FAF7F1</color>
+    <color name="peacock_space">#090F1D</color>
 </resources>
