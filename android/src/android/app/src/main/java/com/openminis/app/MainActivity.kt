@@ -3810,6 +3810,8 @@ class MainActivity : Activity() {
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val UPDATE_VERSION_URL =
+            // The repository is Peacock-Mythos; the name is spelled out here rather
+            // than followed through a redirect, so an update never depends on one.
             "https://github.com/otc5552/Peacock-Mythos/releases/download/apk-latest/apk-version.json"
         private const val UPDATE_SNOOZE_MS = 24L * 60 * 60 * 1000
         private const val KEY_APPROVAL = "approval_mode"
