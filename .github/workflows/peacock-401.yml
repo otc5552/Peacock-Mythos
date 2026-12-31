@@ -96,6 +96,7 @@ jobs:
             adb shell run-as com.peacockai.mythos cp /data/local/tmp/peacock-frontend.xml shared_prefs/peacock-frontend.xml
             adb shell run-as com.peacockai.mythos ls -l shared_prefs
             adb shell am force-stop com.peacockai.mythos
+            adb logcat -c || true
             adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
             sleep 6
             # through the gate the way he would: Google first (no account here, so it
@@ -113,6 +114,7 @@ jobs:
             sleep 12
             adb exec-out screencap -p > shots/2-reply.png
             echo "--- requests so far:"; wc -l /tmp/mock/requests.log
+            tail -30 /tmp/mock/requests.log
             echo "expired" > /tmp/mock/state
             adb shell input tap 150 610
             sleep 1
@@ -126,6 +128,13 @@ jobs:
             adb exec-out screencap -p > shots/4-still-stopped.png
             echo "--- requests 30s later:"; wc -l /tmp/mock/requests.log
             tail -20 /tmp/mock/requests.log
+            # everything needed to see what the app actually did
+            PID=$(adb shell pidof com.peacockai.mythos | tr -d '\r')
+            if [ -n "$PID" ]; then adb logcat -d --pid="$PID" > shots/logcat.txt || true; fi
+            adb shell run-as com.peacockai.mythos cat shared_prefs/peacock-frontend.xml \
+              > shots/prefs.txt || true
+            cp /tmp/mock/requests.log shots/requests.log || true
+            cp /tmp/mock/server.log shots/server.log || true
             ls -l shots
 
       - uses: actions/upload-artifact@v4
