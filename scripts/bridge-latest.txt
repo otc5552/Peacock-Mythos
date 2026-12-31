@@ -1300,7 +1300,7 @@ def self_update(cfg):
 # and roll back; the Peacock backend is the same job with a different path
 # and a service to restart afterwards.
 
-PEACOCK_REPO_DEFAULT = "otc5552/Peacock-Mythos-App"
+PEACOCK_REPO_DEFAULT = "otc5552/Peacock-Mythos"
 PEACOCK_PATH = "bridge/peacock_bridge.py"
 PEACOCK_FILE = "peacock_bridge.py"
 PEACOCK_HEALTH = "http://127.0.0.1:8080/health"

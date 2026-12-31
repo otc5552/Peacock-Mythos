@@ -17,7 +17,7 @@ touching anything; it exists so the restart does not depend on remembering.
   could not read the key. Proof: the current file started on port 8081 reported
   `loaded=True, mythos=ok (HTTP 200, gemma loaded=True)`.
 - **APK v1.0.240 is published** and is the build he installs:
-  <https://github.com/otc5552/Peacock-Mythos-App/releases/download/v1.0.240/app-debug.apk>
+  <https://github.com/otc5552/Peacock-Mythos/releases/download/v1.0.240/app-debug.apk>
 
 ## The one next action
 
@@ -55,7 +55,7 @@ Start the bridge on his laptop, once. Then, in this order and nothing else:
   reset-header backoff, and two guard fixes (program-folder path normalization;
   the read-only allowlist now refuses parent traversal). Tests: security 12/12,
   resilience 30/30, etag 5/5.
-- `Peacock-Mythos-App` main `cdedd9b`: `scripts/parity_check.py`,
+- `Peacock-Mythos` main `cdedd9b`: `scripts/parity_check.py`,
   `scripts/diag-model.ps1`, `scripts/deploy-backend.ps1`.
 
 ## Known gaps, unchanged

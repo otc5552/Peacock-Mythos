@@ -1,0 +1,164 @@
+name: Peacock 401
+
+# The failure he saw on the phone: the bridge refuses the device's token and the
+# app keeps asking, leaving «جارٍ التفكير» on the screen for ever. This runs the
+# app against a small bridge that answers, then flips it to 401, and shows what
+# the screen does: a reply first, the expiry sentence after, and a loop that stops.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/peacock-401.yml"
+      - "android/**"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: peacock-401-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rejected-token:
+    name: a reply, then a refused token
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: the debug APK this commit built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id=""
+          for i in $(seq 1 2); do
+            run_id="$(gh run list --workflow=android.yml --commit "$GITHUB_SHA" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+            if [ -n "$run_id" ]; then break; fi
+            echo "waiting for the APK of $GITHUB_SHA ($i)"
+            sleep 60
+          done
+          if [ -z "$run_id" ]; then
+            run_id="$(gh run list --workflow=android.yml --branch "$GITHUB_REF_NAME" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+          fi
+          test -n "$run_id"
+          gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
+          ls -l apk
+
+      - name: the small bridge that answers, then refuses
+        run: |
+          mkdir -p /tmp/mock
+          nohup python3 scripts/mock_bridge_401.py > /tmp/mock/server.log 2>&1 &
+          for i in $(seq 1 10); do
+            if curl -sf http://127.0.0.1:8099/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -s http://127.0.0.1:8099/health
+          echo
+          printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+          <map>
+              <string name=\"server\">http://10.0.2.2:8099</string>
+              <boolean name=\"google_signed_in\" value=\"true\" />
+              <string name=\"google_account\">test@example.com</string>
+          </map>" | sed 's/^ *//' > /tmp/peacock-frontend.xml
+
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p shots
+            adb install -r apk/app-debug.apk
+            adb shell pm grant com.peacockai.mythos android.permission.POST_NOTIFICATIONS || true
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            # the app is debuggable, so run-as writes its own preferences with its own
+            # permissions and SELinux label: no root, nothing left behind
+            adb push /tmp/peacock-frontend.xml /data/local/tmp/peacock-frontend.xml
+            adb shell run-as com.peacockai.mythos mkdir -p shared_prefs
+            adb shell run-as com.peacockai.mythos cp /data/local/tmp/peacock-frontend.xml shared_prefs/peacock-frontend.xml
+            adb shell run-as com.peacockai.mythos ls -l shared_prefs
+            adb shell am force-stop com.peacockai.mythos
+            # The app finds the laptop through a public topic when it is not paired
+            # yet; on the emulator that real address would win over the mock and the
+            # test would prove nothing. No DNS, no topic, so the mock stays the laptop.
+            adb shell settings put global private_dns_mode hostname
+            adb shell settings put global private_dns_specifier blocked.invalid
+            adb logcat -c || true
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
+            sleep 6
+            # through the gate the way he would: Google first (no account here, so it
+            # offers the way in), then the chat
+            # Taps by the text on screen, not by a remembered pixel: the gate's
+            # buttons move when the sign-in attempt changes the layout.
+            sleep 6
+            sh scripts/tap_text.sh "تسجيل الدخول بجوجل"
+            sleep 8
+            sh scripts/tap_text.sh "متابعة إلى المحادثة"
+            sleep 3
+            adb exec-out screencap -p > shots/1-paired.png
+            sh scripts/tap_text.sh "مراسلة"
+            sleep 1
+            adb shell input text "test%sone"
+            sleep 1
+            adb shell input keyevent 66
+            adb shell input tap 45 372
+            sleep 12
+            # the keyboard covers the newest messages, and the proof is in them
+            adb shell input keyevent 4
+            sleep 2
+            adb exec-out screencap -p > shots/2-reply.png
+            echo "--- requests so far:"; wc -l /tmp/mock/requests.log
+            echo "chat calls so far: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
+            tail -30 /tmp/mock/requests.log
+            echo "expired" > /tmp/mock/state
+            sh scripts/tap_text.sh "مراسلة"
+            sleep 1
+            adb shell input text "test%stwo"
+            sleep 1
+            adb shell input keyevent 66
+            adb shell input tap 45 372
+            sleep 15
+            adb shell input keyevent 4
+            sleep 2
+            adb exec-out screencap -p > shots/3-refused.png
+            echo "--- requests after the 401:"; wc -l /tmp/mock/requests.log
+            echo "chat calls after: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
+            sleep 30
+            adb exec-out screencap -p > shots/4-still-stopped.png
+            echo "--- requests 30s later:"; wc -l /tmp/mock/requests.log
+            echo "chat calls 30s later: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
+            tail -20 /tmp/mock/requests.log
+            # everything needed to see what the app actually did
+            adb logcat -d > shots/logcat.txt || true
+            adb shell run-as com.peacockai.mythos cat shared_prefs/peacock-frontend.xml > shots/prefs.txt || true
+            adb shell dumpsys activity processes | grep -i mythos >> shots/prefs.txt || true
+            cp /tmp/mock/requests.log shots/requests.log || true
+            cp /tmp/mock/server.log shots/server.log || true
+            ls -l shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peacock-401
+          path: shots/
+          if-no-files-found: warn
+
+# run again after the reply fix

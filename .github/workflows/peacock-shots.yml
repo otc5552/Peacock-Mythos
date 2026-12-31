@@ -1,0 +1,128 @@
+name: Peacock shots
+
+# Screenshots of one build on a real Android runtime, so the icon, the opening
+# frame and the first screens are seen rather than assumed. Manual only, and it
+# never publishes anything: it installs the debug APK of this branch and uploads
+# the pictures as an artifact.
+on:
+  workflow_dispatch:
+  # Dispatch needs the workflow on the default branch, so a push that touches this
+  # file runs it on its own branch: that is how it is started from a working branch.
+  push:
+    paths:
+      - ".github/workflows/peacock-shots.yml"
+      - "android/**"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: peacock-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: icon, splash, first screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: the debug APK this commit built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id=""
+          for i in $(seq 1 12); do
+            run_id="$(gh run list --workflow=android.yml --commit "$GITHUB_SHA" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+            if [ -n "$run_id" ]; then break; fi
+            echo "waiting for the APK of $GITHUB_SHA ($i)"
+            sleep 60
+          done
+          if [ -z "$run_id" ]; then
+            # this commit touched no Android code: the branch's newest APK is it
+            run_id="$(gh run list --workflow=android.yml --branch "$GITHUB_REF_NAME" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+          fi
+          echo "android run: $run_id"
+          test -n "$run_id"
+          gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
+          ls -l apk
+
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p shots
+            adb install -r apk/app-debug.apk
+            adb shell wm size
+            adb shell wm density
+            adb shell pm grant com.peacockai.mythos android.permission.POST_NOTIFICATIONS
+            adb shell pm grant com.peacockai.mythos android.permission.RECORD_AUDIO
+            adb shell pm grant com.peacockai.mythos android.permission.ACCESS_FINE_LOCATION
+            adb shell pm grant com.peacockai.mythos android.permission.READ_CONTACTS
+            adb shell pm grant com.peacockai.mythos android.permission.READ_CALENDAR
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            adb shell cmd package resolve-activity --brief com.peacockai.mythos
+            adb shell am force-stop com.peacockai.mythos
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
+            sleep 0.3
+            adb exec-out screencap -p > shots/1-opening.png
+            sleep 6
+            adb exec-out screencap -p > shots/2-first-screen.png
+            adb shell pidof com.peacockai.mythos
+            adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            adb shell input keyevent KEYCODE_ALL_APPS
+            sleep 3
+            adb exec-out screencap -p > shots/3-drawer.png
+            adb shell input swipe 160 520 160 140 200
+            sleep 1
+            adb shell input swipe 160 520 160 140 200
+            sleep 1
+            adb shell input swipe 160 520 160 140 200
+            sleep 2
+            adb exec-out screencap -p > shots/4-drawer-end.png
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
+            sleep 6
+            adb exec-out screencap -p > shots/5-gate.png
+            # the Google button: the emulator has no account, so this ends on the
+            # failure state that offers the way into the chat behind it
+            adb shell input tap 160 437
+            sleep 7
+            adb exec-out screencap -p > shots/6-signin-result.png
+            adb shell input tap 160 554
+            sleep 4
+            adb exec-out screencap -p > shots/7-chat.png
+            sleep 2
+            adb exec-out screencap -p > shots/8-chat-again.png
+            adb logcat -d -s AndroidRuntime:E | tail -40
+            ls -l shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peacock-shots
+          path: shots/
+          if-no-files-found: warn
+
+# run again after a build so the newest APK of the branch is the one photographed

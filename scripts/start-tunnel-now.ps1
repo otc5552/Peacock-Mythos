@@ -15,7 +15,7 @@ function Say($m) {
 }
 
 Say '=== start tunnel now ==='
-$url = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos-App/$sha/scripts/tunnel-supervisor.ps1"
+$url = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos/$sha/scripts/tunnel-supervisor.ps1"
 try {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $sup -TimeoutSec 60
     Say ('supervisor downloaded, ' + (Get-Item $sup).Length + ' bytes')

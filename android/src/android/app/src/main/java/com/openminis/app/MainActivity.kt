@@ -34,6 +34,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -58,6 +59,15 @@ import java.net.URL
 import java.util.concurrent.Executors
 import com.openminis.app.laptop.LaptopAddress
 import com.openminis.app.laptop.publishedAddress
+import android.widget.ImageView
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Peacock Mythos 4.5 — light Arabic RTL frontend.
@@ -114,6 +124,11 @@ class MainActivity : Activity() {
     @Volatile private var agentState = "جاهز"
     @Volatile private var modelReady = false
     @Volatile private var queueDraining = false
+    // Set when the bridge answered 401: no probe, no drain, no retry until the
+    // device pairs again. The loop that filled the chat with «جارٍ التفكير» ends here.
+    @Volatile private var authBlocked = false
+    @Volatile private var rePairRunning = false
+    private var thinkingBubble: TextView? = null
 
     // Peacock Mythos: connection is user-configured and paired, never
     // embedded. A saved device (name + address) is selected in
@@ -242,13 +257,22 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("peacock-frontend", MODE_PRIVATE)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        window.statusBarColor = BLACK
-        window.navigationBarColor = BLACK
+        // Light window: warm off-white bars with dark icons, so the status bar and
+        // the navigation bar belong to the same quiet ground as the chat.
+        window.statusBarColor = Color.rgb(251, 248, 242)
+        window.navigationBarColor = Color.rgb(251, 248, 242)
+        @Suppress("DEPRECATION")
+        run {
+            var flags = window.decorView.systemUiVisibility
+            if (Build.VERSION.SDK_INT >= 23) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = flags
+        }
         setContentView(buildUi())
         loadHistory()
         if (history.isEmpty()) {
             addBubble("assistant",
-                "أهلًا  🦚 أنا Peacock Mythos 4.5، بنفّذ أوامر فعلًا: ملفات وأوامر وبحث ومنظومة. اكتب طلبك، والأمر الحساس هيظهرلك بطاقة موافقة قبل ما يتنفذ.")
+                "أهلًا بك 🦚 أنا بيكوك ميثوس ٤٫٥، أنفّذ الأوامر فعليًا: الملفات والأوامر والبحث والمنظومة. اكتب طلبك، وسيظهر لك الأمر الحساس في بطاقة موافقة قبل تنفيذه.")
         } else {
             history.forEach { (role, text) -> addBubble(role, text) }
         }
@@ -294,6 +318,7 @@ class MainActivity : Activity() {
         if (pending.isBlank()) {
             input.postDelayed({ resumePendingJob() }, 1500)
         }
+        showGateIfNeeded()
     }
 
     override fun onResume() {
@@ -323,7 +348,7 @@ class MainActivity : Activity() {
                 if (approval != null && age in 0..1_800_000L &&
                     !isApprovalDecided(approval.optString("id"),
                         prefs.getString(KEY_DECIDED_APPROVALS, "") ?: "")) {
-                    addBubble("assistant", "في موافقة كانت مستنياك:")
+                    addBubble("assistant", "توجد موافقة كانت في انتظارك:")
                     addApprovalCard(approval, saved.optString("why"))
                 } else {
                     prefs.edit().remove(KEY_PENDING_APPROVAL).apply()
@@ -337,16 +362,16 @@ class MainActivity : Activity() {
             if (raw.isNotBlank()) {
                 val task = JSONObject(raw)
                 addBubble("assistant",
-                    "في مهمة كانت شغالة قبل ما التطبيق يقفل: " +
+                    "كانت هناك مهمة تعمل قبل إغلاق التطبيق: " +
                     sanitizeUiText(task.optString("goal").take(160)) +
-                    "\nهتابع حالتها أول ما الاتصال يرجع.")
+                    "\nسأتابع حالتها فور عودة الاتصال.")
             }
         } catch (_: Exception) { }
         try {
             val rawDecision = prefs.getString(KEY_PENDING_DECISION, "") ?: ""
             if (rawDecision.isNotBlank()) {
                 val d = JSONObject(rawDecision)
-                addBubble("assistant", "في قرار موافقة كان مستني الاتصال، هبعته دلوقتي.")
+                addBubble("assistant", "يوجد قرار موافقة كان ينتظر الاتصال، وسأرسله الآن.")
                 decideApproval(d.optString("id"), d.optBoolean("approved"),
                     d.optBoolean("explicit"))
             }
@@ -408,6 +433,7 @@ class MainActivity : Activity() {
     private fun probeConnection(): Boolean {
         val base = server
         if (base.isBlank()) return false
+        if (authBlocked) return false
         return try {
             val (code, body) = httpGetWithCode("$base/discover", 6_000)
             if (code in 200..299) {
@@ -434,15 +460,15 @@ class MainActivity : Activity() {
         if (prefs.getBoolean(KEY_NOTIF_ASKED, false)) return
         prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
         AlertDialog.Builder(this)
-            .setTitle("🔔 إشعارات Peacock")
-            .setMessage("هنبعتلك إشعار على الموبايل لما: تتم كتابة آمنة، " +
-                "أو مهمة تخلص، أو مهمة تفشل، أو إجراء يحتاج موافقتك. " +
-                "تقدر تقفل الإشعارات أي وقت من إعدادات أندرويد.")
-            .setPositiveButton("فعّل الإشعارات") { _, _ ->
+            .setTitle("🔔 إشعارات بيكوك ميثوس")
+            .setMessage("سنرسل إليك إشعارًا على الهاتف عندما: تتم كتابة آمنة، " +
+                "أو تكتمل مهمة، أو تفشل مهمة، أو يحتاج إجراء موافقتك. " +
+                "يمكنك إيقاف الإشعارات في أي وقت من إعدادات أندرويد.")
+            .setPositiveButton("تفعيل الإشعارات") { _, _ ->
                 requestPermissions(
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
             }
-            .setNegativeButton("مش دلوقتي", null)
+            .setNegativeButton("ليس الآن", null)
             .show()
     }
 
@@ -475,7 +501,7 @@ class MainActivity : Activity() {
         Button(this).apply {
             text = label
             textSize = 19f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(DARK)
@@ -488,10 +514,14 @@ class MainActivity : Activity() {
         }
 
     private fun buildUi(): View {
-        val frame = FrameLayout(this).apply { setBackgroundColor(APP_BG) }
+        // The peacock in space, lifted to a light wash: the picture is behind the
+        // conversation, never under the words, so the text stays readable.
+        val frame = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.peacock_bg_light)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(APP_BG)
+            setBackgroundColor(Color.TRANSPARENT)
         }
 
         // Header: clean top bar, small golden avatar + name + status
@@ -502,7 +532,7 @@ class MainActivity : Activity() {
         }
         avatarView = PeacockAvatarView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-            contentDescription = "Peacock Mythos"
+            contentDescription = "بيكوك ميثوس"
         }
         header.addView(avatarView)
         val titleBox = LinearLayout(this).apply {
@@ -511,15 +541,15 @@ class MainActivity : Activity() {
                 .apply { marginStart = dp(12) }
         }
         titleBox.addView(TextView(this).apply {
-            text = "Peacock Mythos 4.5"
+            text = "بيكوك ميثوس"
             textSize = 16.5f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
         })
         statusView = TextView(this).apply {
-            text = "بيتحقق…"
+            text = "جارٍ التحقق…"
             textSize = 12f
-            setTextColor(Color.rgb(165, 165, 175))
+            setTextColor(TEXT_DIM)
         }
         statusView.addTextChangedListener(object : TextWatcher {
             private var rewriting = false
@@ -529,8 +559,8 @@ class MainActivity : Activity() {
                 avatarView?.invalidate()
                 if (rewriting) return
                 val mapped = when (e?.toString()) {
-                    "يفكر…" -> "جاري التفكير..."
-                    "بينفّذ…" -> "جاري العمل..."
+                    "جارٍ التفكير…" -> "جارٍ التفكير…"
+                    "جارٍ التنفيذ…" -> "جارٍ العمل…"
                     "جاهز" -> "متصل · جاهز"
                     else -> null
                 } ?: return
@@ -543,8 +573,8 @@ class MainActivity : Activity() {
         updateButton = Button(this).apply {
             text = "تحديث"
             textSize = 11f
-            setTextColor(Color.rgb(255, 214, 122))
-            background = rounded(Color.TRANSPARENT, 16, Color.rgb(62, 58, 48))
+            setTextColor(GOLD)
+            background = rounded(Color.TRANSPARENT, 16, BUBBLE_STROKE)
             minWidth = 0; minimumWidth = 0
             setPadding(dp(10), dp(2), dp(10), dp(2))
             visibility = View.GONE
@@ -578,8 +608,8 @@ class MainActivity : Activity() {
         input = EditText(this).apply {
             hint = "مراسلة"
             textSize = 17f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(180, 180, 190))
+            setTextColor(INK)
+            setHintTextColor(Color.rgb(140, 130, 115))
             setBackgroundColor(Color.TRANSPARENT)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 5
@@ -590,7 +620,7 @@ class MainActivity : Activity() {
         sendButton = Button(this).apply {
             text = "➤"
             textSize = 18f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(MUSTARD)
@@ -605,9 +635,9 @@ class MainActivity : Activity() {
         // above the composer: the place he looks right after sending.
         cloudLine = TextView(this).apply {
             textSize = 12f
-            setTextColor(Color.rgb(168, 168, 180))
+            setTextColor(TEXT_DIM)
             setPadding(dp(22), dp(2), dp(22), 0)
-            text = "Peacock 4.5 • بيتحقق…"
+            text = "بيكوك ميثوس ٤٫٥ • جارٍ التحقق…"
             setOnClickListener { toggleCloud() }
         }
         root.addView(cloudLine)
@@ -631,7 +661,213 @@ class MainActivity : Activity() {
         frame.addView(sectionPanel, FrameLayout.LayoutParams(-1, -1))
         settingsPanel = buildSettings()
         frame.addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
+        gatePanel = buildGate()
+        frame.addView(gatePanel, FrameLayout.LayoutParams(-1, -1))
         return frame
+    }
+
+    // ---------- first launch: Google, then the provider on the laptop ----------
+    // The gate is the first screen of the app: the account first, the provider
+    // after it, and the chat only then.
+    //
+    // He asked for the app to open on a Google sign-in and only then connect to the
+    // provider. The account is checked on the phone; nothing about the provider
+    // (address, key) is typed or stored here, because the laptop holds all of it.
+
+    private lateinit var gatePanel: View
+    private lateinit var gateStatus: TextView
+    private lateinit var gateButton: Button
+    private lateinit var gateSkip: Button
+
+    private fun buildGate(): View {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(26), dp(46), dp(26), dp(26))
+        }
+        page.addView(ImageView(this).apply {
+            setImageResource(R.drawable.peacock_splash_icon)
+            layoutParams = LinearLayout.LayoutParams(dp(136), dp(136))
+            contentDescription = "بيكوك ميثوس"
+        })
+        page.addView(TextView(this).apply {
+            text = "بيكوك ميثوس"
+            textSize = 27f
+            setTextColor(INK)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+        })
+        page.addView(TextView(this).apply {
+            text = "مساعدك الشخصي، يعمل بالكامل على جهازك."
+            textSize = 14.5f
+            setTextColor(TEXT_DIM)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(22))
+        })
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(DARK, 22, BUBBLE_STROKE)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        card.addView(TextView(this).apply {
+            text = "الخطوة الأولى: تسجيل الدخول بحساب Google"
+            textSize = 16f
+            setTextColor(INK)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(this).apply {
+            text = "يتم تسجيل الدخول على هذا الهاتف، ولا تُطلب كلمة المرور داخل التطبيق."
+            textSize = 13.5f
+            setTextColor(TEXT_DIM)
+            setPadding(0, dp(6), 0, dp(12))
+        })
+        gateButton = Button(this).apply {
+            text = "تسجيل الدخول بجوجل"
+            textSize = 16f
+            setTextColor(INK)
+            background = rounded(MUSTARD, 18)
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+            setOnClickListener { signInWithGoogle() }
+        }
+        card.addView(gateButton)
+        gateStatus = TextView(this).apply {
+            text = "لم يتم تسجيل الدخول بعد."
+            textSize = 13f
+            setTextColor(TEXT_DIM)
+            setPadding(0, dp(10), 0, 0)
+        }
+        card.addView(gateStatus)
+        page.addView(card)
+
+        gateSkip = Button(this).apply {
+            text = "متابعة إلى المحادثة دون تسجيل الدخول الآن"
+            textSize = 13f
+            setTextColor(GOLD)
+            background = rounded(Color.TRANSPARENT, 14)
+            visibility = View.GONE
+            setOnClickListener { hideGate() }
+        }
+        page.addView(gateSkip)
+        page.addView(TextView(this).apply {
+            text = "الخطوة الثانية: الربط بمزوّد NVIDIA على جهازك يبدأ تلقائيًا بعد تسجيل الدخول."
+            textSize = 12.5f
+            setTextColor(TEXT_DIM)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        })
+        return ScrollView(this).apply {
+            isFillViewport = true
+            // Opaque: the gate is its own screen, not a card floating over the chat.
+            setBackgroundColor(Color.rgb(250, 247, 241))
+            addView(page)
+        }
+    }
+
+    /** True while the Google account that signed in is still on the phone. */
+    /**
+     * The sign-in is remembered, so a restart opens straight on the chat.
+     *
+     * It used to ask the phone for its Google accounts and drop the flag when the
+     * saved address was not in the answer. Android hides accounts from apps, so that
+     * answer is empty or partial on most phones, and a signed-in man was sent back to
+     * the gate on every launch. The only sign-out is his own tap, or a Google account
+     * that is genuinely gone, which he sees the moment a request is refused.
+     */
+    private fun refreshSignIn() {
+        if (prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
+        // A build that lost the flag but kept the account still counts as signed in.
+        val saved = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
+        if (saved.isNotBlank()) {
+            prefs.edit().putBoolean(KEY_GOOGLE_SIGNED_IN, true).commit()
+        }
+    }
+
+    private fun signOutOfGoogle() {
+        prefs.edit()
+            .putBoolean(KEY_GOOGLE_SIGNED_IN, false)
+            .putBoolean(KEY_GATE_DONE, false)
+            .remove(KEY_GOOGLE_ACCOUNT)
+            .commit()
+        gatePanel.visibility = View.VISIBLE
+        gateStatus.text = "تم تسجيل الخروج. سجّل الدخول بحساب Google للمتابعة."
+        gateSkip.visibility = View.VISIBLE
+        toast("تم تسجيل الخروج")
+    }
+
+    /** Shown at every launch until a Google account has signed in once. */
+    private fun showGateIfNeeded() {
+        if (!::gatePanel.isInitialized) return
+        refreshSignIn()
+        if (prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
+        // He chose «متابعة إلى المحادثة دون تسجيل الدخول» once: that is an answer,
+        // not a mistake to correct on every launch. The settings screen still
+        // offers the sign-in whenever he wants it.
+        if (prefs.getBoolean(KEY_GATE_DONE, false)) return
+        gatePanel.visibility = View.VISIBLE
+        gateStatus.text = "لم يتم تسجيل الدخول بعد."
+        if (GOOGLE_WEB_CLIENT_ID.isBlank()) {
+            gateStatus.text = "تسجيل الدخول بجوجل يحتاج تفعيله على جهازك أولًا."
+            gateSkip.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideGate() {
+        prefs.edit().putBoolean(KEY_GATE_DONE, true).commit()
+        if (::gatePanel.isInitialized) gatePanel.visibility = View.GONE
+    }
+
+    private fun signInWithGoogle() {
+        if (GOOGLE_WEB_CLIENT_ID.isBlank()) {
+            gateStatus.text = "تسجيل الدخول بجوجل يحتاج تفعيله على جهازك أولًا."
+            gateSkip.visibility = View.VISIBLE
+            return
+        }
+        gateStatus.text = "جارٍ فتح نافذة اختيار حساب Google…"
+        gateButton.isEnabled = false
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val option = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(GOOGLE_WEB_CLIENT_ID)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(option)
+                    .build()
+                val result = CredentialManager.create(this@MainActivity)
+                    .getCredential(this@MainActivity, request)
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(credential.data)
+                    onGoogleAccount(token.id, token.displayName.orEmpty())
+                } else {
+                    gateStatus.text = "لم يكتمل تسجيل الدخول. حاول مرة أخرى."
+                    gateSkip.visibility = View.VISIBLE
+                    gateButton.isEnabled = true
+                }
+            } catch (e: Exception) {
+                gateStatus.text = "لم يكتمل تسجيل الدخول. حاول مرة أخرى."
+                gateSkip.visibility = View.VISIBLE
+                gateButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun onGoogleAccount(email: String, name: String) {
+        // commit(), not apply(): the answer must be on disk before anything can
+        // restart the app and read it back.
+        prefs.edit()
+            .putBoolean(KEY_GOOGLE_SIGNED_IN, true)
+            .putString(KEY_GOOGLE_ACCOUNT, email)
+            .commit()
+        hideGate()
+        val who = if (name.isNotBlank()) "$name ($email)" else email
+        addBubble("assistant", "تم تسجيل الدخول بحساب Google: " + who)
+        addBubble("assistant", "جارٍ الربط بمزوّد NVIDIA على جهازك…")
+        checkHealth()
     }
 
     private fun buildDrawer(): View {
@@ -641,15 +877,15 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(26), dp(20), dp(16))
         }
         panel.addView(TextView(this).apply {
-            text = "Peacock Mythos 4.5"
+            text = "بيكوك ميثوس"
             textSize = 24f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
         })
         panel.addView(TextView(this).apply {
             text = "الأقسام"
             textSize = 13f
-            setTextColor(Color.rgb(150, 150, 160))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(18), 0, dp(10))
         })
         fun item(icon: String, label: String, selected: Boolean = false,
@@ -657,12 +893,12 @@ class MainActivity : Activity() {
             TextView(this).apply {
                 text = "$icon   $label"
                 textSize = 18f
-                setTextColor(Color.WHITE)
+                setTextColor(INK)
                 if (selected) background = rounded(DARK, 18)
                 setPadding(dp(16), dp(13), dp(16), dp(13))
                 setOnClickListener { toggleDrawer(false); action() }
             }
-        panel.addView(item("💬", "دردشة أساسية", true) { })
+        panel.addView(item("💬", "المحادثة", true) { })
         panel.addView(item("✏️", "محادثة جديدة") { newChat() })
         panel.addView(item("🧠", "الذاكرة") {
             sendText("استرجع من ذاكرتك أهم المعلومات المحفوظة عني وعن مشاريعي واعرضها") })
@@ -672,7 +908,7 @@ class MainActivity : Activity() {
             sendText("افحص مستودعاتي على GitHub واعرض آخر نشاط") })
         panel.addView(item("🏗", "مشروع معقد") {
             ecoMode = true
-            toast("اكتب هدف المشروع وابعته، المنظومة هتبنيه")
+            toast("اكتب هدف المشروع وأرسله، وستبنيه المنظومة")
             input.requestFocus()
         })
         panel.addView(item("📰", "الموجز") { openSection("feed") })
@@ -684,9 +920,9 @@ class MainActivity : Activity() {
         panel.addView(item("🔌", "التكاملات") { openSection("integrations") })
         panel.addView(item("⚙️", "إعدادات الواجهة") { toggleSettings(true) })
         panel.addView(TextView(this).apply {
-            text = "كل قسم هنا بيتنفذ فعلًا."
+            text = "كل قسم هنا يُنفَّذ فعليًا."
             textSize = 14f
-            setTextColor(Color.rgb(170, 170, 180))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(18), 0, dp(10))
         })
         panel.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
@@ -698,7 +934,7 @@ class MainActivity : Activity() {
         bottom.addView(Button(this).apply {
             text = "🔍  بحث"
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = rounded(DARK, 28)
             layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f)
                 .apply { setMargins(dp(8), 0, dp(8), 0) }
@@ -730,13 +966,13 @@ class MainActivity : Activity() {
             .setTitle("تنفيذ")
             .setItems(labels) { _, which ->
                 when (which) {
-                    0 -> sendText("اعرض التاريخ والوقت وحالة Peacock")
+                    0 -> sendText("اعرض التاريخ والوقت وحالة بيكوك ميثوس")
                     1 -> sendText("افحص مستودعاتي على GitHub واعرض آخر نشاط")
                     2 -> sendText("اعرض ملفاتي")
                     3 -> { input.setText("ابحث في الويب عن: ")
                            input.setSelection(input.text.length); input.requestFocus() }
                     4 -> { ecoMode = true
-                           toast("اكتب هدف المشروع وابعته، المنظومة هتبنيه")
+                           toast("اكتب هدف المشروع وأرسله، وستبنيه المنظومة")
                            input.requestFocus() }
                     5 -> toggleSettings(true)
                 }
@@ -772,7 +1008,7 @@ class MainActivity : Activity() {
                         val intent = Intent(Intent.ACTION_INSERT)
                             .setData(android.provider.CalendarContract.Events.CONTENT_URI)
                             .putExtra(android.provider.CalendarContract.Events.TITLE,
-                                "موعد من Peacock")
+                                "موعد من بيكوك ميثوس")
                         startActivity(intent)
                     }
                     4 -> quickActions()
@@ -785,7 +1021,7 @@ class MainActivity : Activity() {
             PackageManager.PERMISSION_GRANTED) {
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 7)
-            toast("فعّل صلاحية الموقع وبعدين جرّب تاني")
+            toast("فعّل صلاحية الموقع ثم حاول مرة أخرى")
             return
         }
         try {
@@ -798,15 +1034,15 @@ class MainActivity : Activity() {
             if (loc != null) {
                 input.setText("موقعي الحالي: ${loc.latitude}, ${loc.longitude} — ")
                 input.setSelection(input.text.length)
-            } else toast("الموقع لسه مش جاهز، شغّل GPS وجرّب تاني")
-        } catch (_: Exception) { toast("مش قادر أقرأ الموقع دلوقتي") }
+            } else toast("الموقع غير جاهز بعد، شغّل تحديد الموقع ثم حاول مرة أخرى")
+        } catch (_: Exception) { toast("لا أستطيع قراءة الموقع الآن") }
     }
 
     private fun voiceInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
-            toast("فعّل صلاحية الميكروفون للإملاء الصوتي وبعدين جرّب تاني")
+            toast("فعّل صلاحية الميكروفون للإملاء الصوتي ثم حاول مرة أخرى")
             return
         }
         try {
@@ -814,12 +1050,12 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدّث")
             }
             @Suppress("DEPRECATION")
             startActivityForResult(intent, 42)
         } catch (_: Exception) {
-            toast("التعرف الصوتي مش متاح على الجهاز ده")
+            toast("التعرف الصوتي غير متاح على هذا الجهاز")
         }
     }
 
@@ -852,7 +1088,7 @@ class MainActivity : Activity() {
                     }
                 } catch (_: Exception) { }
             }
-            input.setText("جهة الاتصال اللي اخترتها: $name — ")
+            input.setText("جهة الاتصال التي اخترتها: $name — ")
             input.setSelection(input.text.length)
         }
     }
@@ -861,7 +1097,7 @@ class MainActivity : Activity() {
      *  with the paired device token and honest percent progress.
      *  Falls back to /upload only when /agent/upload is absent. */
     private fun uploadAttachment(uri: Uri) {
-        if (server.isBlank()) { toast("اعمل إعداد الاتصال الأول من الإعدادات"); return }
+        if (server.isBlank()) { toast("أكمل إعداد الاتصال أولًا من الإعدادات"); return }
         var name = "ملف"
         var size = -1L
         try {
@@ -875,10 +1111,10 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) { }
         if (size > 100L * 1024 * 1024) {
-            toast("الملف أكبر من ١٠٠ ميجا، مش هقدر أرفعه"); return
+            toast("حجم الملف أكبر من ١٠٠ ميجابايت، ولا أستطيع رفعه"); return
         }
         val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-        val bubble = addBubble("assistant", "بيرفع المرفق… ٠٪")
+        val bubble = addBubble("assistant", "جارٍ رفع المرفق… ٠٪")
         io.execute {
             try {
                 var lastPct = -1
@@ -890,7 +1126,7 @@ class MainActivity : Activity() {
                         if (pct != lastPct) {
                             lastPct = pct
                             runOnUiThread {
-                                bubble.text = "بيرفع المرفق… $pct٪"
+                                bubble.text = "جارٍ رفع المرفق… $pct٪"
                             }
                         }
                         }
@@ -907,18 +1143,18 @@ class MainActivity : Activity() {
                     .ifBlank { o.optString("filename") }.ifBlank { name }
                 val ref = o.optString("id").ifBlank { o.optString("file_id") }
                 runOnUiThread {
-                    bubble.text = "اترفع المرفق ✅ " + sanitizeUiText(stored)
+                    bubble.text = "تم رفع المرفق ✅ " + sanitizeUiText(stored)
                     val prefix = "المرفق المرفوع: " + stored +
                         (if (ref.isNotBlank()) " (مرجع: $ref)" else "") +
-                        "\nحلّل المرفق ده وقولي أهم ما فيه: "
+                        "\nحلّل هذا المرفق وأخبرني بأهم ما فيه: "
                     input.setText(prefix + input.text.toString())
                     input.setSelection(input.text.length)
                     input.requestFocus()
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    bubble.text = "مش قادر أرفع المرفق دلوقتي. " +
-                        "اتأكد إنك متصل وجرّب تاني."
+                    bubble.text = "لا أستطيع رفع المرفق الآن. " +
+                        "تأكد من الاتصال ثم حاول مرة أخرى."
                 }
             }
         }
@@ -927,12 +1163,12 @@ class MainActivity : Activity() {
     /** Authenticated download through the system download manager:
      *  the token travels in a header, never in the visible address. */
     private fun downloadFile(fname: String) {
-        if (server.isBlank()) { toast("اعمل إعداد الاتصال الأول من الإعدادات"); return }
+        if (server.isBlank()) { toast("أكمل إعداد الاتصال أولًا من الإعدادات"); return }
         try {
             val request = DownloadManager.Request(
                 Uri.parse("$server/agent/file?name=" + Uri.encode(fname)))
                 .setTitle(sanitizeUiText(fname))
-                .setDescription("Peacock Mythos 4.5")
+                .setDescription("بيكوك ميثوس ٤٫٥")
                 .setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(
@@ -943,12 +1179,15 @@ class MainActivity : Activity() {
             (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager)
                 .enqueue(request)
             toast("بدأ التنزيل")
-        } catch (_: Exception) { toast("مش قادر أبدأ التنزيل دلوقتي") }
+        } catch (_: Exception) { toast("لا أستطيع بدء التنزيل الآن") }
     }
 
     /** Which runtime answers: the bridge, or nanoMuse's own. */
     private fun runtimeMode(): String =
         prefs.getString(KEY_RUNTIME, RUNTIME_BRIDGE) ?: RUNTIME_BRIDGE
+
+    /** The bridge is up and rejects this device's pairing token. */
+    private class UnauthorizedException : IOException("unauthorized")
 
     /** Marks a turn that the nanoMuse runtime already answered. */
     private class NanoTurnDone : RuntimeException("nanoMuse turn finished")
@@ -1009,7 +1248,7 @@ class MainActivity : Activity() {
             if (!prefs.getBoolean(KEY_NANO_PROVIDER, false)) {
                 repo.addInstance(com.openminis.app.data.model.ProviderInstance(
                     id = NANO_PROVIDER_ID,
-                    label = "Peacock laptop",
+                    label = "بيكوك ميثوس على جهازي",
                     providerType = com.openminis.app.data.model.ProviderType.openAI,
                     credentialType = com.openminis.app.data.model.ProviderCredential.apiKey,
                     customBaseURL = base,
@@ -1063,7 +1302,7 @@ class MainActivity : Activity() {
         val bubble = TextView(this).apply {
             this.text = sanitizeUiText(text)
             textSize = 16f
-            setTextColor(if (mine) Color.rgb(245, 239, 227) else TEXT_MAIN)
+            setTextColor(if (mine) INK else TEXT_MAIN)
             setTextIsSelectable(true)
             setLineSpacing(dp(3).toFloat(), 1f)
             // His words sit on the sand; the assistant answers on a quiet card with a
@@ -1171,7 +1410,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = if (explicit)
                 rounded(Color.rgb(46, 10, 10), 22, Color.rgb(220, 60, 50))
-            else rounded(Color.rgb(34, 24, 6), 22, GOLD)
+            else rounded(Color.rgb(255, 249, 238), 22, GOLD)
             setPadding(dp(16), dp(13), dp(16), dp(13))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
                 .apply { setMargins(0, dp(5), 0, dp(7)) }
@@ -1181,27 +1420,27 @@ class MainActivity : Activity() {
                 "⛔ موافقة صريحة منفصلة — إجراء لا يمكن التراجع عنه"
             else "⚠️ محتاج موافقتك قبل التنفيذ"
             textSize = 16f
-            setTextColor(if (explicit) Color.rgb(255, 150, 140) else GOLD_LIGHT)
+            setTextColor(if (explicit) Color.rgb(176, 40, 30) else GOLD_LIGHT)
             typeface = Typeface.DEFAULT_BOLD
         })
         if (explicit) card.addView(TextView(this).apply {
-            text = "ده إجراء خطير: حذف نهائي أو دفع أو حاجة حساسة، " +
-                "ومش هينفع نرجع فيه بعد التنفيذ. اقرأ التفاصيل كويس، " +
+            text = "هذا إجراء خطير: حذف نهائي أو دفع أو أمر حساس، " +
+                "ولا يمكن التراجع عنه بعد التنفيذ. اقرأ التفاصيل جيدًا، " +
                 "وموافقتك هنا منفصلة عن أي موافقة عادية."
             textSize = 14.5f
-            setTextColor(Color.rgb(255, 215, 210))
+            setTextColor(Color.rgb(120, 45, 35))
             setPadding(0, dp(6), 0, 0)
         })
         card.addView(TextView(this).apply {
             text = sanitizeUiText(approval.optString("summary")) +
                 if (why.isNotBlank()) "\n" + sanitizeUiText(why) else ""
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             setPadding(0, dp(6), 0, dp(10))
         })
         val status = TextView(this).apply {
             textSize = 13.5f
-            setTextColor(Color.rgb(255, 190, 180))
+            setTextColor(Color.rgb(160, 50, 40))
             visibility = View.GONE
             setPadding(0, 0, 0, dp(8))
         }
@@ -1209,7 +1448,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val approveBtn = Button(this).apply {
             text = if (explicit) "أنا موافق صراحة" else "✅ وافق ونفّذ"
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = rounded(
                 if (explicit) Color.rgb(150, 35, 28) else MUSTARD, 20)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -1217,8 +1456,8 @@ class MainActivity : Activity() {
         }
         val rejectBtn = Button(this).apply {
             text = "⛔ ارفض ووقّف"
-            setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(70, 70, 78), 20)
+            setTextColor(INK)
+            background = rounded(Color.rgb(236, 231, 221), 20)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 .apply { setMargins(dp(4), 0, dp(4), 0) }
         }
@@ -1244,8 +1483,8 @@ class MainActivity : Activity() {
             if (explicit && !armed) {
                 // Step 1 of 2: arm only, nothing is sent yet.
                 armed = true
-                status.text = "خطوة أخيرة: دوس «تأكيد نهائي» عشان يتنفذ، " +
-                    "أو «ارفض ووقّف» عشان يتلغي خالص."
+                status.text = "خطوة أخيرة: اضغط «تأكيد نهائي» ليُنفَّذ، " +
+                    "أو «ارفض ووقّف» ليُلغى تمامًا."
                 status.visibility = View.VISIBLE
                 approveBtn.text = "⛔ تأكيد نهائي: نفّذ"
                 approveBtn.background =
@@ -1275,14 +1514,31 @@ class MainActivity : Activity() {
                 // Old builds saved a repeated offline bubble per retry.
                 // The header status carries that state now; drop them.
                 if (role == "assistant" &&
-                    (text.startsWith("غير متصل دلوقتي") ||
-                     text.startsWith("غير متصل عشان"))) continue
+                    (text.startsWith("غير متصل الآن") ||
+                     text.startsWith("غير متصل بسبب"))) continue
                 history.add(role to text)
             }
         } catch (_: Exception) { history.clear() }
     }
 
+    /** Keeps the window small and the memory long: the oldest turns fold into a
+     *  short digest that still travels with the next question, so he can come back
+     *  to a thread hours later and be understood without a wall of old messages. */
+    private fun compressHistory() {
+        if (history.size <= 24) return
+        val drop = history.size - 16
+        val digest = history.take(drop).joinToString("؛ ") { (role, text) ->
+            val who = if (role == "user") "هو" else "بيكوك ميثوس"
+            who + ": " + text.replace("\n", " ").trim().take(70)
+        }
+        val merged = (prefs.getString(KEY_HISTORY_SUMMARY, "").orEmpty() + " " + digest)
+            .replace(Regex("\\s+"), " ").trim().takeLast(1800)
+        prefs.edit().putString(KEY_HISTORY_SUMMARY, merged).apply()
+        repeat(drop) { if (history.isNotEmpty()) history.removeAt(0) }
+    }
+
     private fun saveHistory() {
+        compressHistory()
         val arr = JSONArray()
         history.takeLast(60).forEach { (role, text) ->
             arr.put(JSONObject().put("role", role).put("text", text.take(6000)))
@@ -1296,7 +1552,7 @@ class MainActivity : Activity() {
         history.clear(); saveHistory()
         offlineNotice = null
         messagesBox.removeAllViews()
-        addBubble("assistant", "محادثة جديدة  🦚 اكتب طلبك وهنفّذ.")
+        addBubble("assistant", "محادثة جديدة 🦚 اكتب طلبك وسننفّذه.")
     }
 
     // ---------- real sections from the agent backend ----------
@@ -1324,7 +1580,7 @@ class MainActivity : Activity() {
         head.addView(circleButton("→", 48) { toggleSection(null) })
         sectionTitle = TextView(this).apply {
             textSize = 23f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), 0, 0, 0)
         }
@@ -1352,20 +1608,20 @@ class MainActivity : Activity() {
         card.addView(TextView(this).apply {
             text = sanitizeUiText(title)
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
         })
         if (detail.isNotBlank()) card.addView(TextView(this).apply {
             text = sanitizeUiText(detail)
             textSize = 14f
-            setTextColor(Color.rgb(205, 205, 215))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(5), 0, 0)
         })
         if (actionLabel != null && action != null) {
             card.addView(Button(this).apply {
                 text = sanitizeUiText(actionLabel)
                 textSize = 14.5f
-                setTextColor(Color.WHITE)
+                setTextColor(INK)
                 background = rounded(MUSTARD, 16)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                     .apply { setMargins(0, dp(9), 0, 0) }
@@ -1388,7 +1644,7 @@ class MainActivity : Activity() {
             else -> "🧾 سجل النشاط"
         }
         sectionBody.removeAllViews()
-        sectionCard("بيحمّل…", "")
+        sectionCard("جارٍ التحميل…", "")
         if (section == "tasks") { openTasks(); return }
         if (section == "integrations") { openIntegrations(); return }
         io.execute {
@@ -1402,8 +1658,8 @@ class MainActivity : Activity() {
                             "➕ إضافة هدف") { addGoalDialog() }
                     }
                     if (items.length() == 0) {
-                        sectionCard("فاضي لسه",
-                            "مفيش محتوى هنا دلوقتي، هيظهر لما يبقى فيه شغل أو ملفات أو أهداف.")
+                        sectionCard("فارغ حتى الآن",
+                            "لا يوجد محتوى هنا الآن، وسيظهر عندما يكون هناك عمل أو ملفات أو أهداف.")
                     }
                     for (i in 0 until items.length()) {
                         val item = items.optJSONObject(i)
@@ -1424,7 +1680,7 @@ class MainActivity : Activity() {
                                 (if (item.optBoolean("done")) "✅ " else "🎯 ") +
                                     item.optString("title"),
                                 item.optString("detail"),
-                                if (item.optBoolean("done")) "إرجاع كهدف نشط"
+                                if (item.optBoolean("done")) "إعادة كهدف نشط"
                                 else "تعليم كمنجز") {
                                 goalAction(item.optString("id"))
                             }
@@ -1441,14 +1697,14 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     sectionBody.removeAllViews()
-                    sectionCard("مش متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
+                    sectionCard("غير متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
                 }
             }
         }
     }
 
     private fun addGoalDialog() {
-        val field = EditText(this).apply { hint = "هدفك ايه؟" }
+        val field = EditText(this).apply { hint = "ما هدفك؟" }
         AlertDialog.Builder(this)
             .setTitle("هدف جديد")
             .setView(field)
@@ -1461,7 +1717,7 @@ class MainActivity : Activity() {
                             .toString(), 15_000)
                         runOnUiThread { openSection("goals") }
                     } catch (_: Exception) {
-                        runOnUiThread { toast("مش قادر أحفظ الهدف دلوقتي") }
+                        runOnUiThread { toast("لا أستطيع حفظ الهدف الآن") }
                     }
                 }
             }
@@ -1476,7 +1732,7 @@ class MainActivity : Activity() {
                     .put("action", "toggle").put("id", id).toString(), 15_000)
                 runOnUiThread { openSection("goals") }
             } catch (_: Exception) {
-                runOnUiThread { toast("مش قادر أحدّث الهدف دلوقتي") }
+                runOnUiThread { toast("لا أستطيع تحديث الهدف الآن") }
             }
         }
     }
@@ -1503,14 +1759,14 @@ class MainActivity : Activity() {
                 sectionBody.removeAllViews()
                 if (status == null && scheduled.length() == 0 &&
                     eco.length() == 0) {
-                    sectionCard("مش متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
+                    sectionCard("غير متصل", "افتح الإعدادات ← الاتصال والاقتران، واكتب العنوان والمنفذ ورمز الاقتران، واضغط اقتران.")
                     return@runOnUiThread
                 }
                 val stopped = status?.optBoolean("stopped") == true
                 sectionCard(
-                    if (stopped) "⛔ كل الوكلاء واقفين" else "✅ الوكلاء شغالين",
-                    if (stopped) "مفيش مهام جديدة هتتنفذ لحد ما تستأنف."
-                    else "تقدر توقف كل حاجة فورًا في أي وقت.",
+                    if (stopped) "⛔ كل الوكلاء متوقفون" else "✅ الوكلاء يعملون",
+                    if (stopped) "لن تُنفَّذ مهام جديدة حتى تستأنف."
+                    else "يمكنك إيقاف كل شيء فورًا في أي وقت.",
                     if (stopped) "▶ استئناف الكل" else "⛔ إيقاف الكل فورًا") {
                     agentStopResume(stopped)
                 }
@@ -1534,7 +1790,7 @@ class MainActivity : Activity() {
                 active.forEach { t ->
                     sectionCard("⏰ " + t.optString("name").ifBlank { "مهمة مجدولة" },
                         "الحالة: " + taskStatusAr(t.optString("status")) +
-                            " — اتنفذت ${t.optInt("run_count")} مرة",
+                            " — نُفِّذت ${t.optInt("run_count")} مرة",
                         "⏸ إيقاف مؤقت") { schedulerEnable(t.optString("id"), false) }
                 }
                 ecoActive.forEach { t ->
@@ -1551,7 +1807,7 @@ class MainActivity : Activity() {
                 past.forEach { t ->
                     sectionCard("⏰ " + t.optString("name").ifBlank { "مهمة مجدولة" },
                         "الحالة: " + taskStatusAr(t.optString("status")) +
-                            " — اتنفذت ${t.optInt("run_count")} مرة",
+                            " — نُفِّذت ${t.optInt("run_count")} مرة",
                         "▶ استئناف") { schedulerEnable(t.optString("id"), true) }
                 }
                 ecoPast.forEach { t ->
@@ -1570,12 +1826,12 @@ class MainActivity : Activity() {
                     else "$server/agent/stop-all",
                     JSONObject().toString(), 15_000)
                 runOnUiThread {
-                    toast(if (currentlyStopped) "استؤنف الشغل"
-                          else "اتوقف كل حاجة فورًا")
+                    toast(if (currentlyStopped) "تم استئناف العمل"
+                          else "تم إيقاف كل شيء فورًا")
                     openSection("tasks")
                 }
             } catch (_: Exception) {
-                runOnUiThread { toast("مش قادر أنفّذ دلوقتي، جرّب تاني") }
+                runOnUiThread { toast("لا أستطيع التنفيذ الآن، حاول مرة أخرى") }
             }
         }
     }
@@ -1588,20 +1844,20 @@ class MainActivity : Activity() {
                         .toString(), 15_000)
                 runOnUiThread { openSection("tasks") }
             } catch (_: Exception) {
-                runOnUiThread { toast("مش قادر أحدّث المهمة دلوقتي") }
+                runOnUiThread { toast("لا أستطيع تحديث المهمة الآن") }
             }
         }
     }
 
     private fun ecoResume(id: String) {
-        toast("المهمة بتستأنف، هتاخد وقتها…")
+        toast("جارٍ استئناف المهمة، وسيستغرق ذلك بعض الوقت…")
         io.execute {
             try {
                 httpPost("$server/eco/resume",
                     JSONObject().put("id", id).toString(), 7_200_000)
-                runOnUiThread { toast("المهمة خلّصت مرحلتها"); openSection("tasks") }
+                runOnUiThread { toast("أكملت المهمة مرحلتها"); openSection("tasks") }
             } catch (_: Exception) {
-                runOnUiThread { toast("المهمة وقفت، شوف حالتها في المهام") }
+                runOnUiThread { toast("توقفت المهمة، راجع حالتها في المهام") }
             }
         }
     }
@@ -1630,13 +1886,13 @@ class MainActivity : Activity() {
             runOnUiThread {
                 sectionBody.removeAllViews()
                 if (found == null) {
-                    sectionCard("حالة التكاملات مش متاحة دلوقتي",
-                        "مش قادر أجيب الحالة الحقيقية، فمش هعرض قائمة " +
-                            "مش مؤكدة. جرّب تاني بعد شوية.")
+                    sectionCard("حالة التكاملات غير متاحة الآن",
+                        "لا أستطيع جلب الحالة الحقيقية، ولن أعرض قائمة " +
+                            "غير مؤكدة. حاول مرة أخرى بعد قليل.")
                     return@runOnUiThread
                 }
                 if (found.length() == 0) {
-                    sectionCard("مفيش تكاملات معرّفة لسه", "")
+                    sectionCard("لا توجد تكاملات معرّفة بعد", "")
                     return@runOnUiThread
                 }
                 for (i in 0 until found.length()) {
@@ -1657,14 +1913,14 @@ class MainActivity : Activity() {
                         integrationStatusAr(item.optString("status")) +
                             " — " + name,
                         detail,
-                        if (google && needsSetup) "🔗 اربط Google"
+                        if (google && needsSetup) "🔗 ربط Google"
                         else null) {
                         if (google && needsSetup) connectGoogle()
                     }
                 }
                 sectionCard("تسجيل الدخول بنفسك",
-                    "أي تكامل يحتاج إعداد، تسجيل دخوله بيتم بنفسك " +
-                        "ومش هنطلب منك كلمة سر أو كود في الشات أبدًا.")
+                    "أي تكامل يحتاج إعدادًا، يتم تسجيل الدخول إليه بنفسك " +
+                        "ولن نطلب منك كلمة مرور أو رمزًا في المحادثة أبدًا.")
             }
         }
     }
@@ -1676,7 +1932,7 @@ class MainActivity : Activity() {
      * ever typed in the app or chat.
      */
     private fun connectGoogle() {
-        toast("بنجهز شاشة موافقة Google…")
+        toast("جارٍ تجهيز شاشة موافقة Google…")
         io.execute {
             val msg = try {
                 val body = httpPost(
@@ -1690,9 +1946,9 @@ class MainActivity : Activity() {
                 val json = raw.substringAfter(": ", "")
                 try {
                     JSONObject(json).optString("detail_ar")
-                        .ifBlank { "الربط لسه محتاج إعداد Google الأول" }
+                        .ifBlank { "الربط يحتاج إعداد Google أولًا" }
                 } catch (_: Exception) {
-                    "الربط لسه محتاج إعداد Google الأول"
+                    "الربط يحتاج إعداد Google أولًا"
                 }
             }
             runOnUiThread {
@@ -1729,7 +1985,7 @@ class MainActivity : Activity() {
     private fun refreshCloudLine() {
         val base = server
         if (base.isBlank()) {
-            if (::cloudLine.isInitialized) cloudLine.text = "Peacock 4.5 • مفيش لاب متوصل"
+            if (::cloudLine.isInitialized) cloudLine.text = "بيكوك ميثوس ٤٫٥ • لا يوجد جهاز متصل"
             return
         }
         io.execute {
@@ -1739,13 +1995,13 @@ class MainActivity : Activity() {
                 val lane = o?.optJSONObject("last")?.optString("lane").orEmpty()
                 val reachable = o?.optBoolean("reachable", false) ?: false
                 when {
-                    !cloudOn -> "Peacock 4.5 • الموديل المحلي (السحابة مقفولة — دوس تشغّلها)"
-                    !reachable -> "Peacock 4.5 • الموديل المحلي (السحابة مش متاحة دلوقتي)"
-                    lane == "cloud" -> "Peacock 4.5 • أوتوماتيك"
-                    lane == "local" -> "Peacock 4.5 • الموديل المحلي"
-                    else -> "Peacock 4.5 • أوتوماتيك جاهز"
+                    !cloudOn -> "بيكوك ميثوس ٤٫٥ • الموديل المحلي (السحابة متوقفة — اضغط للتشغيل)"
+                    !reachable -> "بيكوك ميثوس ٤٫٥ • الموديل المحلي (السحابة غير متاحة الآن)"
+                    lane == "cloud" -> "بيكوك ميثوس ٤٫٥ • تلقائي"
+                    lane == "local" -> "بيكوك ميثوس ٤٫٥ • الموديل المحلي"
+                    else -> "بيكوك ميثوس ٤٫٥ • تلقائي وجاهز"
                 }
-            } catch (_: Exception) { "Peacock 4.5 • مش قادر أقرأ الحالة" }
+            } catch (_: Exception) { "بيكوك ميثوس ٤٫٥ • لا أستطيع قراءة الحالة" }
             runOnUiThread { if (::cloudLine.isInitialized) cloudLine.text = text }
         }
     }
@@ -1753,9 +2009,9 @@ class MainActivity : Activity() {
     /** Auto Smart on/off. The bridge keeps routing; this is only the switch. */
     private fun toggleCloud() {
         val base = server
-        if (base.isBlank()) { toast("مفيش لاب متوصل"); return }
+        if (base.isBlank()) { toast("لا يوجد جهاز متصل"); return }
         val wanted = !cloudOn
-        toast(if (wanted) "بشغّل السحابة…" else "بقفل السحابة…")
+        toast(if (wanted) "جارٍ تشغيل السحابة…" else "جارٍ إيقاف السحابة…")
         io.execute {
             try {
                 httpPost("$base/cloud/config",
@@ -1774,7 +2030,7 @@ class MainActivity : Activity() {
         notifView.text = if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED)
-            "الإشعارات: مفعّلة" else "الإشعارات: مش مفعّلة"
+            "الإشعارات: مفعّلة" else "الإشعارات: غير مفعّلة"
         if (::addressField.isInitialized && addressField.text.isBlank()) {
             val (host, port) = splitAddress(server)
             addressField.setText(host.ifBlank { LaptopAddress.host() })
@@ -1785,10 +2041,10 @@ class MainActivity : Activity() {
                 activeDevice()?.optString("name").orEmpty().ifBlank { "موبايلي" })
         refreshDevicesBox()
         refreshCloudLine()
-        settingsStatus.text = "بيتحقق…"
+        settingsStatus.text = "جارٍ التحقق…"
         io.execute {
             val text = try {
-                if (server.isBlank()) "اللاب مقفول"
+                if (server.isBlank()) "الخدمة غير متاحة الآن"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -1802,23 +2058,23 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "اللاب مقفول"
-                        running -> "بينفّذ…"
+                        !connected -> "الخدمة غير متاحة الآن"
+                        running -> "جارٍ التنفيذ…"
                         loaded -> "متصل ✅ جاهز"
                         else -> "متصل ✅"
                     }
                 }
-            } catch (_: Exception) { connected = false; "اللاب مقفول" }
+            } catch (_: Exception) { connected = false; "الخدمة غير متاحة الآن" }
             runOnUiThread {
                 settingsStatus.text = text
                 if (::connDetailView.isInitialized) {
                     val paired = deviceToken() != null
                     connDetailView.text =
-                        "الاتصال: " + if (connected) "متصل" else "اللاب مقفول" +
+                        "حالة الخدمة: " + if (connected) "متصلة" else "غير متاحة الآن" +
                         "\nالنموذج: " + if (connected && modelReady) "جاهز"
-                            else if (connected) "يفكر…" else "—" +
+                            else if (connected) "جارٍ التفكير…" else "—" +
                         "\nالوكيل: " + agentState +
-                        "\nالاقتران: " + if (paired) "مقترن ✅" else "مش مقترن" +
+                        "\nالاقتران: " + if (paired) "مقترن ✅" else "غير مقترن" +
                         "\nفي الانتظار: " + pendingQueue().length() + " رسالة"
                 }
             }
@@ -1830,9 +2086,9 @@ class MainActivity : Activity() {
         val field = EditText(this).apply {
             this.hint = hint
             textSize = 15f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(160, 160, 170))
-            background = rounded(Color.rgb(24, 24, 28), 14)
+            setTextColor(INK)
+            setHintTextColor(TEXT_DIM)
+            background = rounded(Color.rgb(246, 242, 234), 14)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -1848,8 +2104,8 @@ class MainActivity : Activity() {
     /** Probe GET /discover on the entered address before saving. */
     private fun discoverEntered() {
         val base = enteredAddress()
-        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
-        toast("بيفحص…")
+        if (base.isBlank()) { toast("اكتب العنوان أولًا"); return }
+        toast("جارٍ الفحص…")
         io.execute {
             val msg = try {
                 val (code, body) = httpGetWithCode("$base/discover", 8_000)
@@ -1857,17 +2113,17 @@ class MainActivity : Activity() {
                     code in 200..299 -> {
                         val o = JSONObject(body)
                         val name = sanitizeUiText(
-                            o.optString("name").ifBlank { "Peacock" })
-                        "لقيناه ✅ $name" +
+                            o.optString("name").ifBlank { "بيكوك ميثوس" })
+                        "تم العثور عليه ✅ $name" +
                             if (o.optBoolean("pairing", true))
                                 " — جاهز للاقتران" else ""
                     }
-                    code == 404 -> "وصلنا، بس الاكتشاف مش متاح لسه. " +
+                    code == 404 -> "تم الوصول، لكن الاكتشاف غير متاح بعد. " +
                         "جرّب الاقتران أو احفظ العنوان."
-                    else -> "مش متصل ❌ اتأكد من العنوان والمنفذ"
+                    else -> "غير متصل ❌ تأكد من العنوان والمنفذ"
                 }
             } catch (_: Exception) {
-                "مش متصل ❌ اتأكد من العنوان والمنفذ"
+                "غير متصل ❌ تأكد من العنوان والمنفذ"
             }
             runOnUiThread { toast(msg) }
         }
@@ -1876,7 +2132,7 @@ class MainActivity : Activity() {
     private fun saveEnteredAddress(pairedToken: String? = null,
                                    pairedId: String = "") {
         val base = enteredAddress()
-        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
+        if (base.isBlank()) { toast("اكتب العنوان أولًا"); return }
         val name = deviceNameField.text.toString().trim()
             .ifBlank { "جهازي" }
         val devices = savedDevices()
@@ -1894,7 +2150,7 @@ class MainActivity : Activity() {
             .put("address", base)
         if (found >= 0) devices.put(found, entry) else devices.put(entry)
         if (pairedToken != null && !storeDeviceToken(id, pairedToken)) {
-            toast("مش قادر أحفظ الاقتران بأمان على الجهاز ده")
+            toast("لا أستطيع حفظ الاقتران بأمان على هذا الجهاز")
             return
         }
         saveDevices(devices, id)
@@ -1909,10 +2165,10 @@ class MainActivity : Activity() {
     private fun pairEntered() {
         val base = enteredAddress()
         val code = pairCodeField.text.toString().trim()
-        if (base.isBlank()) { toast("اكتب العنوان الأول"); return }
+        if (base.isBlank()) { toast("اكتب العنوان أولًا"); return }
         if (code.isBlank()) { toast("اكتب رمز الاقتران المؤقت"); return }
         val name = deviceNameField.text.toString().trim().ifBlank { "موبايلي" }
-        toast("بيقترن…")
+        toast("جارٍ الاقتران…")
         io.execute {
             try {
                 val payload = JSONObject().put("code", code)
@@ -1938,7 +2194,7 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    toast("الاقتران ما تمش. اتأكد من الرمز والعنوان وجرّب تاني.")
+                    toast("لم يتم الاقتران. تأكد من الرمز والعنوان وحاول مرة أخرى.")
                 }
             }
         }
@@ -1950,9 +2206,9 @@ class MainActivity : Activity() {
         val devices = savedDevices()
         if (devices.length() == 0) {
             devicesBox.addView(TextView(this).apply {
-                text = "مفيش أجهزة محفوظة لسه."
+                text = "لا توجد أجهزة محفوظة بعد."
                 textSize = 13.5f
-                setTextColor(Color.rgb(190, 190, 200))
+                setTextColor(TEXT_DIM)
                 setPadding(0, dp(8), 0, 0)
             })
             return
@@ -1970,11 +2226,11 @@ class MainActivity : Activity() {
                 text = (if (id == activeId) "✅ " else "") +
                     sanitizeUiText(d.optString("name").ifBlank { "جهاز" })
                 textSize = 15f
-                setTextColor(Color.WHITE)
+                setTextColor(INK)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (id != activeId) row.addView(Button(this).apply {
                 text = "تبديل"; textSize = 13f
-                setTextColor(Color.WHITE)
+                setTextColor(INK)
                 background = rounded(MUSTARD, 14)
                 setOnClickListener {
                     saveDevices(savedDevices(), id)
@@ -1985,13 +2241,13 @@ class MainActivity : Activity() {
             })
             row.addView(Button(this).apply {
                 text = "حذف"; textSize = 13f
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(70, 70, 78), 14)
+                setTextColor(INK)
+                background = rounded(Color.rgb(236, 231, 221), 14)
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("حذف الجهاز المحفوظ؟")
-                        .setMessage("هيتمسح من التطبيق ده بس، " +
-                            "وهتحتاج اقتران جديد لو رجعتله.")
+                        .setMessage("سيُحذف من هذا التطبيق فقط، " +
+                            "وستحتاج اقترانًا جديدًا إذا عدت إليه.")
                         .setPositiveButton("احذف") { _, _ ->
                             val kept = JSONArray()
                             val all = savedDevices()
@@ -2028,13 +2284,13 @@ class MainActivity : Activity() {
         head.addView(TextView(this).apply {
             text = "⚙️ إعدادات الواجهة"
             textSize = 23f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), 0, 0, 0)
         })
         panel.addView(head)
         panel.addView(TextView(this).apply {
-            text = "🦚 Peacock Mythos 4.5"
+            text = "🦚 بيكوك ميثوس"
             textSize = 15f
             setTextColor(GOLD_LIGHT)
             setPadding(0, dp(8), 0, dp(14))
@@ -2051,7 +2307,7 @@ class MainActivity : Activity() {
             c.addView(TextView(this).apply {
                 text = title
                 textSize = 16.5f
-                setTextColor(Color.WHITE)
+                setTextColor(INK)
                 typeface = Typeface.DEFAULT_BOLD
             })
             panel.addView(c)
@@ -2062,8 +2318,8 @@ class MainActivity : Activity() {
             parent.addView(Button(this).apply {
                 text = label
                 textSize = 15f
-                setTextColor(Color.WHITE)
-                background = rounded(if (gold) MUSTARD else Color.rgb(58, 58, 66), 18)
+                setTextColor(INK)
+                background = rounded(if (gold) MUSTARD else Color.rgb(236, 231, 221), 18)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                     .apply { setMargins(0, dp(8), 0, 0) }
                 setOnClickListener { onClick() }
@@ -2072,27 +2328,47 @@ class MainActivity : Activity() {
 
         val conn = card("الحالة")
         settingsStatus = TextView(this).apply {
-            text = "بيتحقق…"
+            text = "جارٍ التحقق…"
             textSize = 15f
-            setTextColor(Color.rgb(220, 220, 228))
+            setTextColor(TEXT_MAIN)
             setPadding(0, dp(6), 0, 0)
         }
         conn.addView(settingsStatus)
         connDetailView = TextView(this).apply {
             textSize = 14f
-            setTextColor(Color.rgb(200, 200, 210))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(6), 0, 0)
         }
         conn.addView(connDetailView)
         action(conn, "تحديث الحالة", true) { refreshSettings(); checkHealth() }
+        // Re-pairing from here needs nothing but this tap: no reinstall, no new code.
+        action(conn, "إعادة الاقتران", true) {
+            authBlocked = false
+            autoPairStop = false
+            toast("جارٍ إعادة الاقتران…")
+            io.execute { rePairOnce() }
+        }
+
+        val account = card("حساب Google")
+        val signedIn = prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)
+        val who = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
+        account.addView(TextView(this).apply {
+            text = if (signedIn && who.isNotBlank())
+                "مسجل الدخول: " + who + "\nيبقى تسجيل الدخول محفوظًا بعد إغلاق التطبيق، ولا يُطلب مرة أخرى إلا إذا سجّلت الخروج أو أُزيل الحساب من الهاتف."
+            else "لم يتم تسجيل الدخول بعد."
+            textSize = 13.5f
+            setTextColor(TEXT_DIM)
+            setPadding(0, dp(6), 0, 0)
+        })
+        if (signedIn) action(account, "تسجيل الخروج من Google") { signOutOfGoogle() }
 
         val pairing = card("الاتصال والاقتران")
         pairing.addView(TextView(this).apply {
-            text = "اكتب العنوان والمنفذ، واعمل اقتران بالرمز " +
-                "المؤقت اللي بيظهر عندك. الاقتران بيتحفظ بأمان " +
-                "على الموبايل ده بس."
+            text = "اكتب العنوان والمنفذ، وأجرِ اقترانًا بالرمز " +
+                "المؤقت الذي يظهر عندك. يُحفظ الاقتران بأمان " +
+                "على هذا الهاتف فقط."
             textSize = 13.5f
-            setTextColor(Color.rgb(190, 190, 200))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(6), 0, 0)
         })
         addressField = fieldHint(pairing, "العنوان")
@@ -2102,7 +2378,7 @@ class MainActivity : Activity() {
         action(pairing, "🔍 فحص الاكتشاف") { discoverEntered() }
         action(pairing, "🔗 اقتران", true) { pairEntered() }
         action(pairing, "حفظ العنوان") {
-            saveEnteredAddress(); toast("اتحفظ ✅")
+            saveEnteredAddress(); toast("تم الحفظ ✅")
         }
         pairing.addView(TextView(this).apply {
             text = "الأجهزة المحفوظة"
@@ -2118,16 +2394,16 @@ class MainActivity : Activity() {
 
         val notif = card("الإشعارات")
         notif.addView(TextView(this).apply {
-            text = "إشعار على الموبايل لما تتم كتابة آمنة، أو مهمة " +
-                "تخلص، أو مهمة تفشل، أو إجراء يحتاج موافقتك. " +
-                "كل حدث بيوصلك مرة واحدة بس."
+            text = "إشعار على الهاتف عندما تتم كتابة آمنة، أو مهمة " +
+                "تكتمل، أو مهمة تفشل، أو إجراء يحتاج موافقتك. " +
+                "كل حدث يصلك مرة واحدة فقط."
             textSize = 13.5f
-            setTextColor(Color.rgb(190, 190, 200))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(6), 0, 0)
         })
         notifView = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.rgb(220, 220, 228))
+            setTextColor(TEXT_MAIN)
             setPadding(0, dp(6), 0, 0)
         }
         notif.addView(notifView)
@@ -2152,7 +2428,7 @@ class MainActivity : Activity() {
         val appr = card("الموافقة على التنفيذ")
         approvalModeView = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.rgb(220, 220, 228))
+            setTextColor(TEXT_MAIN)
             setPadding(0, dp(6), 0, 0)
         }
         appr.addView(approvalModeView)
@@ -2165,18 +2441,18 @@ class MainActivity : Activity() {
             refreshSettings()
         }
 
-        val perms = card("صلاحيات التليفون")
+        val perms = card("صلاحيات الهاتف")
         perms.addView(TextView(this).apply {
-            text = "كل صلاحية لاستخدام واضح بس، وتقدر تقفلها أي وقت من إعدادات أندرويد."
+            text = "كل صلاحية لاستخدام واضح فقط، ويمكنك إيقافها في أي وقت من إعدادات أندرويد."
             textSize = 13.5f
-            setTextColor(Color.rgb(190, 190, 200))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(6), 0, 0)
         })
         fun perm(label: String, why: String, permission: String?) {
             perms.addView(TextView(this).apply {
                 text = "$label — $why"
                 textSize = 14.5f
-                setTextColor(Color.rgb(230, 230, 238))
+                setTextColor(TEXT_MAIN)
                 setPadding(0, dp(10), 0, 0)
             })
             action(perms, "تفعيل $label") {
@@ -2197,15 +2473,15 @@ class MainActivity : Activity() {
                 }
             }
         }
-        perm("الإشعارات", "تنبيهك لما مهمة تخلص أو تحتاج موافقتك",
+        perm("الإشعارات", "تنبيهك عندما تكتمل مهمة أو تحتاج موافقتك",
             Manifest.permission.POST_NOTIFICATIONS)
         perm("الميكروفون", "الإملاء الصوتي من زر الميكروفون",
             Manifest.permission.RECORD_AUDIO)
-        perm("الموقع", "إرسال موقعك الحالي لما تطلب من زر +",
+        perm("الموقع", "إرسال موقعك الحالي عند الطلب من زر +",
             Manifest.permission.ACCESS_FINE_LOCATION)
-        perm("جهات الاتصال", "اختيار جهة اتصال وإرسالها للوكيل من زر +",
+        perm("جهات الاتصال", "اختيار جهة اتصال وإرسالها إلى الوكيل من زر +",
             Manifest.permission.READ_CONTACTS)
-        perm("التقويم", "إضافة حدث لما تطلب من زر +",
+        perm("التقويم", "إضافة حدث عند الطلب من زر +",
             Manifest.permission.WRITE_CALENDAR)
 
         val tok = LinearLayout(this).apply {
@@ -2216,21 +2492,21 @@ class MainActivity : Activity() {
         tok.addView(TextView(this).apply {
             text = "🔑 رمز الاتصال"
             textSize = 17f
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             typeface = Typeface.DEFAULT_BOLD
         })
         tok.addView(TextView(this).apply {
             text = if (accessToken().isEmpty())
-"مش متسجل. الصق رمز الاتصال هنا، وبعد ما يتسجل التطبيق " +
-                    "بيبعته مع كل طلب."
-            else "متسجل — التطبيق بيبعته مع كل طلب."
+"غير مسجل. الصق رمز الاتصال هنا، وبعد تسجيله يرسله التطبيق " +
+                    "مع كل طلب."
+            else "مسجل — يرسله التطبيق مع كل طلب."
             textSize = 14f
-            setTextColor(Color.rgb(170, 170, 180))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(6), 0, dp(10))
         })
         tok.addView(Button(this).apply {
             text = "إدخال الرمز"
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = rounded(GOLD, 16)
             setOnClickListener {
                 val field = EditText(this@MainActivity).apply {
@@ -2245,7 +2521,7 @@ class MainActivity : Activity() {
                         prefs.edit()
                             .putString(KEY_TOKEN, encryptToken(raw) ?: raw)
                             .apply()
-                        toast("اتحفظ الرمز")
+                        toast("تم حفظ الرمز")
                         toggleSettings(true)
                     }
                     .setNegativeButton("إلغاء", null)
@@ -2255,30 +2531,30 @@ class MainActivity : Activity() {
         val tokenStatus = TextView(this).apply {
             text = ""
             textSize = 14f
-            setTextColor(Color.rgb(200, 200, 120))
+            setTextColor(Color.rgb(120, 110, 20))
             setPadding(0, dp(8), 0, 0)
         }
         tok.addView(tokenStatus)
         tok.addView(Button(this).apply {
             text = "اختبر الرمز"
-            setTextColor(Color.WHITE)
+            setTextColor(INK)
             background = rounded(DARK, 16)
             setOnClickListener {
                 if (accessToken().isEmpty()) {
-                    tokenStatus.text = "مفيش رمز محفوظ."
+                    tokenStatus.text = "لا يوجد رمز محفوظ."
                     return@setOnClickListener
                 }
                 io.execute {
                     val msg = try {
                         val code = httpGetWithCode("$server/agent/status", 8_000).first
                         when (code) {
-                            200 -> "الرمز مقبول — البريدج بيقبله ✅"
-                            401 -> "الرمز مرفوض — البريدج بيطلب رمز تاني ❌"
-                            403 -> "مرفوض: الجهاز مش على الشبكة المسموحة"
-                            else -> "رد غير متوقع من البريدج: $code"
+                            200 -> "الرمز مقبول — الجسر يقبله ✅"
+                            401 -> "الرمز مرفوض — الجسر يطلب رمزًا آخر ❌"
+                            403 -> "مرفوض: الجهاز ليس على الشبكة المسموحة"
+                            else -> "رد غير متوقع من الجسر: $code"
                         }
                     } catch (_: Exception) {
-                        "مش قادر أوصل للبريدج دلوقتي"
+                        "لا أستطيع الوصول إلى الجسر الآن"
                     }
                     runOnUiThread { tokenStatus.text = msg }
                 }
@@ -2289,16 +2565,16 @@ class MainActivity : Activity() {
         val upd = card("التحديثات")
         action(upd, "فحص التحديثات", true) { checkUpdate(silent = false) }
 
-        val clear = card("سجل الشات")
-        action(clear, "مسح سجل الشات المحلي") {
+        val clear = card("سجل المحادثة")
+        action(clear, "مسح سجل المحادثة المحلي") {
             AlertDialog.Builder(this)
-                .setTitle("مسح سجل الشات؟")
-                .setMessage("هيتمسح سجل المحادثة من التطبيق ده بس.")
+                .setTitle("مسح سجل المحادثة؟")
+                .setMessage("سيُحذف سجل المحادثة من هذا التطبيق فقط.")
                 .setPositiveButton("امسح") { _, _ ->
                     history.clear(); saveHistory()
                     messagesBox.removeAllViews()
-                    addBubble("assistant", "اتمسح السجل  🦚 محادثة جديدة.")
-                    toast("اتمسح سجل الشات")
+                    addBubble("assistant", "تم مسح السجل 🦚 محادثة جديدة.")
+                    toast("تم مسح سجل المحادثة")
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
@@ -2308,16 +2584,16 @@ class MainActivity : Activity() {
         // deciding to cooperate.
         val tools = card("🛠 تشغيل أمر")
         tools.addView(TextView(this).apply {
-            text = "بينفّذ الأمر زي ما هو، من غير ما الموديل يتدخل."
+            text = "ينفّذ الأمر كما هو، دون تدخل الموديل."
             textSize = 13f
-            setTextColor(Color.rgb(150, 150, 160))
+            setTextColor(TEXT_DIM)
             setPadding(0, dp(4), 0, dp(2))
         })
-        action(tools, "اكتب أمر وشغّله", gold = true) {
+        action(tools, "اكتب أمرًا وشغّله", gold = true) {
             val field = EditText(this).apply {
                 hint = "powershell -NoProfile -Command ..."
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.rgb(140, 140, 150))
+                setTextColor(INK)
+                setHintTextColor(TEXT_DIM)
                 setSingleLine(false)
                 minLines = 2
             }
@@ -2327,7 +2603,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("شغّل") { _, _ ->
                     val cmd = field.text.toString().trim()
                     if (cmd.isEmpty()) {
-                        toast("اكتب الأمر الأول")
+                        toast("اكتب الأمر أولًا")
                     } else {
                         io.execute {
                             val out = try {
@@ -2354,9 +2630,9 @@ class MainActivity : Activity() {
         }
         panel.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         panel.addView(TextView(this).apply {
-            text = "كل حاجة بتتدار تلقائيًا، وانت بس اطلب ووافق على الحساس."
+            text = "كل شيء يُدار تلقائيًا، وأنت فقط اطلب ووافق على الحساس."
             textSize = 13f
-            setTextColor(Color.rgb(150, 150, 160))
+            setTextColor(TEXT_DIM)
             gravity = Gravity.CENTER
         })
         // Whole settings page scrolls, so every card (including phone
@@ -2374,7 +2650,7 @@ class MainActivity : Activity() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT < 26) return
         val channel = NotificationChannel(
-            CHANNEL_EVENTS, "إشعارات Peacock",
+            CHANNEL_EVENTS, "إشعارات بيكوك ميثوس",
             NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "كتابة آمنة، إكمال أو فشل مهمة، وطلبات موافقة"
         }
@@ -2508,7 +2784,7 @@ class MainActivity : Activity() {
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .build()
-            // "قفل الإشعارات" from chat: the model sets this, and the app stops posting.
+            // "إيقاف الإشعارات" from chat: the model sets this, and the app stops posting.
             if (!prefs.getBoolean(KEY_NOTIFICATIONS_ON, true)) return
             (getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager)
@@ -2520,6 +2796,10 @@ class MainActivity : Activity() {
 
     @Volatile private var autoPairRunning = false
 
+    /** Stops the pairing thread. One attempt per tap, never a quiet retry loop:
+     *  a phone that keeps hunting for a laptop it cannot reach burns battery. */
+    @Volatile private var autoPairStop = false
+
     /** Zero-step pairing: fetch the laptop's published tunnel address,
      *  request pairing, and wait for the owner's local approval on the
      *  laptop. The claim secret is generated here, stored encrypted,
@@ -2529,7 +2809,7 @@ class MainActivity : Activity() {
         autoPairRunning = true
         Thread {
             try {
-                while (deviceToken() == null) {
+                while (deviceToken() == null && !autoPairStop) {
                     val base = fetchTunnelAddress()
                         ?: server.ifBlank { LaptopAddress.current() }
                     val secret = claimSecret()
@@ -2544,6 +2824,7 @@ class MainActivity : Activity() {
                     }
                     var paired = false
                     for (i in 0 until 36) {
+                        if (autoPairStop) break
                         if (deviceToken() != null) { paired = true; break }
                         val (code, body) = runCatching {
                             httpPostWithCode("$base/pair/claim",
@@ -2562,6 +2843,7 @@ class MainActivity : Activity() {
                                 devices.put(JSONObject().put("id", id)
                                     .put("name", "موبايلي").put("address", base))
                                 if (storeDeviceToken(id, token)) {
+                                    authBlocked = false
                                     saveDevices(devices, id)
                                     prefs.edit().remove(KEY_CLAIM).apply()
                                     paired = true
@@ -2581,6 +2863,52 @@ class MainActivity : Activity() {
             } catch (_: InterruptedException) {
             } finally { autoPairRunning = false }
         }.apply { isDaemon = true; start() }
+    }
+
+    /**
+     * One automatic re-pair after the bridge rejected the token: drop the token it
+     * no longer accepts and let the pairing that already exists do the work. If it
+     * does not pair, the chat keeps the sentence that tells him what to do.
+     */
+    private fun rePairOnce() {
+        if (rePairRunning) return
+        rePairRunning = true
+        autoPairStop = false
+        try {
+            val active = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
+            if (active.isNotBlank()) prefs.edit().remove(KEY_TOKEN_PREFIX + active).apply()
+            prefs.edit().remove(KEY_TOKEN).apply()
+            runOnUiThread {
+                if (::statusView.isInitialized) statusView.text = "جارٍ إعادة الاقتران…"
+            }
+            startAutoPair()
+            for (i in 0 until 12) {
+                Thread.sleep(5_000)
+                if (deviceToken() != null) break
+            }
+            if (deviceToken() != null) {
+                authBlocked = false
+                connected = true
+                runOnUiThread {
+                    removeThinkingBubble()
+                    clearOfflineNotice()
+                    if (::statusView.isInitialized) statusView.text = "متصل · جاهز"
+                }
+                drainQueue()
+            } else {
+                runOnUiThread {
+                    removeThinkingBubble()
+                    if (::statusView.isInitialized) statusView.text = "انتهت صلاحية الاتصال"
+                    toast("انتهت صلاحية الاتصال بالحاسوب. أعد الاقتران من الإعدادات.")
+                }
+            }
+        } catch (_: InterruptedException) {
+        } finally {
+            // The attempt is over. Whatever the pairing thread is still doing stops
+            // here, and the button in settings is the only way to try again.
+            autoPairStop = true
+            rePairRunning = false
+        }
     }
 
     private fun claimSecret(): String {
@@ -2636,7 +2964,7 @@ class MainActivity : Activity() {
         io.execute {
             fetchTunnelAddress()
             val text = try {
-                if (server.isBlank()) "اللاب مقفول"
+                if (server.isBlank()) "الخدمة غير متاحة الآن"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -2650,9 +2978,9 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "اللاب مقفول"
+                        !connected -> "الخدمة غير متاحة الآن"
                         busy || running -> agentState
-                        loaded && owner -> "متصل · جاهز · تنفيذ مباشر"
+                        loaded && owner -> "متصل · جاهز"
                         loaded -> "متصل · جاهز"
                         else -> "متصل"
                     }
@@ -2672,11 +3000,11 @@ class MainActivity : Activity() {
                         "متصل · جاهز"
                     } else {
                         fallBackToTailscale()
-                        "اللاب مقفول"
+                        "الخدمة غير متاحة الآن"
                     }
                 } else {
                     fallBackToTailscale()
-                    "اللاب مقفول"
+                    "الخدمة غير متاحة الآن"
                 }
             }
             runOnUiThread {
@@ -2706,7 +3034,7 @@ class MainActivity : Activity() {
         saveHistory()
         enqueueMessage(text, eco)
         if (busy || !connected)
-            toast("في الانتظار، هتتبعت أول ما يفضى الاتصال")
+            toast("في الانتظار، وستُرسل فور توفر الاتصال")
         drainQueue()
     }
 
@@ -2722,7 +3050,7 @@ class MainActivity : Activity() {
         if (now - lastOfflineNoticeAt < 60_000L) return
         lastOfflineNoticeAt = now
         offlineNotice = addBubble("assistant",
-            "جاري الاتصال تلقائيًا… رسايلك في الانتظار وهتتبعت أول ما الاتصال يرجع.")
+            "جارٍ الاتصال تلقائيًا… رسائلك في الانتظار وستُرسل فور عودة الاتصال.")
     }
 
     private fun clearOfflineNotice() {
@@ -2732,6 +3060,7 @@ class MainActivity : Activity() {
 
     private fun drainQueue() {
         if (server.isBlank()) return
+        if (authBlocked) return
         if (queueDraining || busy) return
         if (pendingQueue().length() == 0) return
         queueDraining = true
@@ -2783,10 +3112,21 @@ class MainActivity : Activity() {
             try {
                 val st = JSONObject(httpGet("$server/agent/chat?id=" + job, 25_000))
                 failures = 0
-                if (st.optString("status") == "done") {
-                    return st.optJSONObject("result") ?: JSONObject().put("reply", "")
+                val state = st.optString("status")
+                if (state == "done" || state == "error" || state == "failed") {
+                    val res = st.optJSONObject("result") ?: st
+                    // One field name everywhere is the goal, but a bridge that says
+                    // text/answer/output must still reach the screen.
+                    if (res.optString("reply").isBlank()) {
+                        for (key in listOf("text", "answer", "output", "message")) {
+                            val v = res.optString(key)
+                            if (v.isNotBlank()) { res.put("reply", v); break }
+                        }
+                    }
+                    return res
                 }
             } catch (e: Exception) {
+                if (e is UnauthorizedException) throw e
                 android.util.Log.i("PeacockChat", "poll failed: " + e)
                 // Offline must not look like thinking forever: three
                 // straight failures end the wait as a connection loss.
@@ -2804,13 +3144,13 @@ class MainActivity : Activity() {
         android.util.Log.i("PeacockChat", "resuming job " + job)
         busy = true
         sendButton.isEnabled = false
-        val bubble = addBubble("assistant", "بيفكر… (استكمال)")
+        val bubble = addBubble("assistant", "بجارٍ التفكير… (استكمال)")
         io.execute {
             val result = try { awaitChatJob(job) } catch (_: IOException) {
                 runOnUiThread {
                     messagesBox.removeView(bubble)
                     showOfflineNoticeOnce()
-                    statusView.text = "اللاب مقفول"
+                    statusView.text = "الخدمة غير متاحة الآن"
                 }
                 finishBusy("")
                 return@execute
@@ -2818,7 +3158,7 @@ class MainActivity : Activity() {
             prefs.edit().remove(KEY_PENDING_JOB).apply()
             var reply = ""
             if (result == null) {
-                reply = "الطلب اللي فات خد وقت أطول من المعتاد. جرّب تسألني النتيجة."
+                reply = "استغرق الطلب السابق وقتًا أطول من المعتاد. اسألني عن النتيجة."
                 runOnUiThread { bubble.text = reply }
             } else {
                 reply = renderAgentResult(result, bubble)
@@ -2827,8 +3167,22 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Takes a message row off the screen (bubble → row → the list). */
+    private fun removeBubble(view: View?) {
+        val row = view?.parent as? ViewGroup ?: return
+        val list = row.parent as? ViewGroup
+        if (list != null) list.removeView(row) else row.removeView(view)
+    }
+
+    private fun removeThinkingBubble() {
+        val bubble = thinkingBubble ?: return
+        thinkingBubble = null
+        removeBubble(bubble)
+    }
+
     private fun finishBusy(reply: String) {
         runOnUiThread {
+            removeThinkingBubble()
             busy = false
             sendButton.isEnabled = true
             if (reply.isNotBlank()) {
@@ -2848,12 +3202,16 @@ class MainActivity : Activity() {
     private fun runAgent(text: String, queueId: String = ""): Boolean {
         busy = true
         connected = true
-        agentState = "يفكر…"
+        agentState = "جارٍ التفكير…"
         var bubbleRef: TextView? = null
         val bubbleLatch = java.util.concurrent.CountDownLatch(1)
         runOnUiThread {
-            bubbleRef = addBubble("assistant", "يفكر…")
-            statusView.text = "يفكر…"
+            // Never two of them: a retry replaces the one before it instead of
+            // stacking «جارٍ التفكير» down the screen.
+            removeThinkingBubble()
+            bubbleRef = addBubble("assistant", "جارٍ التفكير…")
+            thinkingBubble = bubbleRef
+            statusView.text = "جارٍ التفكير…"
             bubbleLatch.countDown()
         }
         bubbleLatch.await()
@@ -2880,6 +3238,13 @@ class MainActivity : Activity() {
                 .put("kind", "agent").put("goal", text.take(300))
                 .put("started_at", startedAt).toString()).apply()
             val messages = JSONArray()
+            // The digest of what fell out of the window goes first, labelled as a
+            // summary rather than as something he said just now.
+            val digest = prefs.getString(KEY_HISTORY_SUMMARY, "").orEmpty().trim()
+            if (digest.isNotEmpty()) {
+                messages.put(JSONObject().put("role", "user")
+                    .put("content", "ملخص ما سبق من المحادثة: " + digest))
+            }
             history.takeLast(16).forEach { (role, msg) ->
                 messages.put(JSONObject().put("role", role).put("content", msg))
             }
@@ -2912,7 +3277,7 @@ class MainActivity : Activity() {
                 done
             }
             if (result == null) {
-                reply = "الطلب خد وقت أطول من المعتاد. جرّب تسألني النتيجة."
+                reply = "استغرق الطلب وقتًا أطول من المعتاد. اسألني عن النتيجة."
                 runOnUiThread { bubble.text = reply }
             } else {
                 reply = renderAgentResult(result, bubble)
@@ -2920,6 +3285,11 @@ class MainActivity : Activity() {
                 // before he can wonder where the settings screen went.
                 applyAppSettings(result.optJSONArray("steps"))
             }
+            // The bubble on screen is the answer now, not a thinking line: it must
+            // outlive this turn. finishBusy clears whatever is still marked as the
+            // thinking bubble, and that is what deleted every reply the moment it
+            // arrived.
+            thinkingBubble = null
             connected = true
             // It just answered, so it is connected. A probe that ran while the turn was in
             // flight used to leave «غير متصل» under a live answer.
@@ -2928,6 +3298,20 @@ class MainActivity : Activity() {
             }
         } catch (_: NanoTurnDone) {
             // The nanoMuse runtime answered this turn; the bridge call never ran.
+        } catch (_: UnauthorizedException) {
+            // The bridge is alive and refuses this token. Stop everything at once,
+            // clear the pending line, try one re-pair, and say what he can do.
+            ok = false
+            connected = false
+            authBlocked = true
+            runOnUiThread {
+                removeThinkingBubble()
+                messagesBox.removeView(bubble)
+                statusView.text = "انتهت صلاحية الاتصال"
+                addBubble("assistant",
+                    "انتهت صلاحية الاتصال بالحاسوب. أعد الاقتران من الإعدادات.")
+            }
+            io.execute { rePairOnce() }
         } catch (e: IOException) {
             ok = false
             connected = false
@@ -2935,10 +3319,11 @@ class MainActivity : Activity() {
             runOnUiThread {
                 messagesBox.removeView(bubble)
                 if (!switched) showOfflineNoticeOnce()
-                statusView.text = if (switched) "بجرب مسار تاني…" else "اللاب مقفول"
+                statusView.text = if (switched) "أجرّب مسارًا آخر…" else "الخدمة غير متاحة الآن"
             }
         } catch (_: Exception) {
-            reply = "حصلت مشكلة في الرد. جرّب تاني."
+            reply = "حدثت مشكلة في الرد. حاول مرة أخرى."
+            thinkingBubble = null
             runOnUiThread { bubble.text = reply }
         } finally {
             ticker.interrupt()
@@ -2953,14 +3338,14 @@ class MainActivity : Activity() {
         // Never drop a decision: the single-thread io queue runs it
         // after any in-flight work instead of losing the tap.
         busy = true
-        agentState = "بينفّذ…"
+        agentState = "جارٍ التنفيذ…"
         // Persist until the bridge confirms, so a killed process or
         // a dropped connection can retry the same decision once.
         prefs.edit().putString(KEY_PENDING_DECISION, JSONObject()
             .put("id", id).put("approved", approved)
             .put("explicit", explicit).toString()).apply()
         val bubble = addBubble("assistant",
-            if (approved) "بينفّذ…" else "بيوقف التنفيذ…")
+            if (approved) "جارٍ التنفيذ…" else "جارٍ إيقاف التنفيذ…")
         io.execute {
             var reply = ""
             try {
@@ -2985,7 +3370,7 @@ class MainActivity : Activity() {
                 connected = true
             } catch (_: Exception) {
                 connected = false
-                reply = "غير متصل عشان أكمل القرار. جرّب تاني."
+                reply = "غير متصل بسبب أكمل القرار. جرّب تاني."
                 runOnUiThread { bubble.text = reply }
             }
             finishBusy(reply)
@@ -2999,10 +3384,10 @@ class MainActivity : Activity() {
         // card with no words under it is never an acceptable outcome.
         val raw = o.optString("reply")
         val clean = sanitizeUiText(raw)
-        val reply = clean.ifBlank { "مفيش رد من الأداة. جرّب تاني." }
+        val reply = clean.ifBlank { "لا يوجد رد من الأداة. حاول مرة أخرى." }
         val steps = o.optJSONArray("steps")
         val approval = o.optJSONObject("approval")
-        if (steps != null && steps.length() > 0) agentState = "بينفّذ…"
+        if (steps != null && steps.length() > 0) agentState = "جارٍ التنفيذ…"
         runOnUiThread {
             bubble.text = sanitizeUiText(reply)
             addFileButtons(steps)
@@ -3014,13 +3399,13 @@ class MainActivity : Activity() {
     /** Complex project: the ecosystem plans/executes/tests. */
     private fun runEcosystem(goal: String): Boolean {
         busy = true
-        agentState = "بينفّذ…"
+        agentState = "جارٍ التنفيذ…"
         var bubbleRef: TextView? = null
         val bubbleLatch = java.util.concurrent.CountDownLatch(1)
         runOnUiThread {
             bubbleRef = addBubble("assistant",
-                "بينفّذ… تخطيط وتنفيذ واختبار ومراجعة")
-            statusView.text = "بينفّذ…"
+                "جارٍ التنفيذ… تخطيط وتنفيذ واختبار ومراجعة")
+            statusView.text = "جارٍ التنفيذ…"
             bubbleLatch.countDown()
         }
         bubbleLatch.await()
@@ -3044,7 +3429,7 @@ class MainActivity : Activity() {
                         val mins = (System.currentTimeMillis() - startedAt) / 60_000
                         runOnUiThread {
                             bubble.text = sanitizeUiText(
-                                "بينفّذ… عدّى $mins دقيقة" +
+                                "جارٍ التنفيذ… عدّى $mins دقيقة" +
                                 if (progress.isNotBlank() && progress != "{}")
                                     "\nالتقدم: $progress" else "")
                         }
@@ -3063,8 +3448,8 @@ class MainActivity : Activity() {
                 val status = task?.optString("status").orEmpty()
                 finalText = when {
                     summary.isNotBlank() -> summary
-                    status == "done" -> "المنظومة خلّصت من غير ملخص."
-                    else -> "المنظومة وقفت بحالة: $status — تقدر تكملها."
+                    status == "done" -> "أتمّت المنظومة العمل دون ملخص."
+                    else -> "توقفت المنظومة بحالة: $status — يمكنك متابعتها."
                 }
                 connected = true
             } finally { poller.interrupt() }
@@ -3072,14 +3457,14 @@ class MainActivity : Activity() {
             ok = false
             connected = false
         } catch (_: Exception) {
-            finalText = "حصلت مشكلة. جرّب تاني."
+            finalText = "حدثت مشكلة. حاول مرة أخرى."
         }
         if (ok) prefs.edit().remove(KEY_PENDING_TASK).apply()
         runOnUiThread {
             if (!ok && finalText.isBlank()) {
                 messagesBox.removeView(bubble)
                 showOfflineNoticeOnce()
-                statusView.text = "اللاب مقفول"
+                statusView.text = "الخدمة غير متاحة الآن"
             } else bubble.text = sanitizeUiText(finalText)
         }
         finishBusy(if (ok) finalText else "")
@@ -3109,18 +3494,18 @@ class MainActivity : Activity() {
                     val scale = value.toFloatOrNull()?.coerceIn(0.85f, 1.6f) ?: continue
                     prefs.edit().putFloat(KEY_FONT_SCALE, scale).apply()
                     runOnUiThread { setFontScale(scale) }
-                    changed = if (scale > 1f) "الخط بقى أكبر" else "الخط بقى أصغر"
+                    changed = if (scale > 1f) "تم تكبير الخط" else "تم تصغير الخط"
                 }
                 "notifications" -> {
                     if (value != "on" && value != "off") continue
                     val on = value == "on"
                     prefs.edit().putBoolean(KEY_NOTIFICATIONS_ON, on).apply()
-                    changed = if (on) "الإشعارات رجعت" else "الإشعارات اتقفلت"
+                    changed = if (on) "تم تفعيل الإشعارات" else "تم إيقاف الإشعارات"
                 }
                 "reply_style" -> {
                     if (value != "brief" && value != "normal") continue
                     prefs.edit().putString(KEY_REPLY_STYLE, value).apply()
-                    changed = if (value == "brief") "الردود بقت أقصر" else "الردود رجعت عادي"
+                    changed = if (value == "brief") "أصبحت الردود أقصر" else "عادت الردود إلى وضعها الطبيعي"
                 }
             }
         }
@@ -3189,7 +3574,7 @@ class MainActivity : Activity() {
                         updateButton.visibility = View.VISIBLE
                     }
                 } else if (!silent) {
-                    toast("انت على أحدث إصدار")
+                    toast("أنت على أحدث إصدار")
                 }
             }
         }
@@ -3200,7 +3585,7 @@ class MainActivity : Activity() {
         val url = updateUrl
         if (updating || url.isBlank()) return
         updating = true
-        if (::updateButton.isInitialized) updateButton.text = "بنزّل… 0%"
+        if (::updateButton.isInitialized) updateButton.text = "جارٍ التنزيل… 0%"
         try {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
@@ -3220,11 +3605,11 @@ class MainActivity : Activity() {
                     updating = false
                     val uri = dm.getUriForDownloadedFile(id)
                     if (uri == null) {
-                        if (::updateButton.isInitialized) updateButton.text = "التنزيل وقف"
-                        toast("التنزيل وقف. جرّب تاني بعد شوية.")
+                        if (::updateButton.isInitialized) updateButton.text = "توقف التنزيل"
+                        toast("توقف التنزيل. جرّب تاني بعد شوية.")
                         return
                     }
-                    if (::updateButton.isInitialized) updateButton.text = "بنثبّت…"
+                    if (::updateButton.isInitialized) updateButton.text = "جارٍ التثبيت…"
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -3232,7 +3617,7 @@ class MainActivity : Activity() {
                                 Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
                     } catch (_: Exception) {
-                        toast("التنزيل خلص. افتح الملف من مجلد التنزيلات.")
+                        toast("اكتمل التنزيل. افتح الملف من مجلد التنزيلات.")
                     }
                 }
             }
@@ -3268,7 +3653,7 @@ class MainActivity : Activity() {
                         lastPct = pct
                         runOnUiThread {
                             if (::updateButton.isInitialized && updating)
-                                updateButton.text = "بنزّل… $pct%"
+                                updateButton.text = "جارٍ التنزيل… $pct%"
                         }
                     }
                     Thread.sleep(700)
@@ -3278,7 +3663,7 @@ class MainActivity : Activity() {
             updating = false
             android.util.Log.w("PeacockUpdate", "in-app download failed: ${e.message}")
             if (::updateButton.isInitialized) updateButton.text = "التنزيل فشل"
-            toast("التنزيل فشل. جرّب تاني بعد شوية.")
+            toast("فشل التنزيل. حاول مرة أخرى بعد قليل.")
         }
     }
 
@@ -3329,6 +3714,7 @@ class MainActivity : Activity() {
             readTimeout = timeoutMs
             authorize(this, url)
         }
+        if (conn.responseCode == 401) throw UnauthorizedException()
         if (conn.responseCode !in 200..299)
             throw IOException("HTTP ${conn.responseCode}")
         return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -3351,6 +3737,9 @@ class MainActivity : Activity() {
 
     private fun httpPost(url: String, json: String, readTimeoutMs: Int): String {
         val (code, body) = httpPostWithCode(url, json, readTimeoutMs)
+        // 401 is not a lost connection: the bridge is up and refuses this device's
+        // token. Retrying it forever is what filled the screen with «جارٍ التفكير».
+        if (code == 401) throw UnauthorizedException()
         if (code !in 200..299) throw IOException("HTTP $code")
         return body
     }
@@ -3403,13 +3792,13 @@ class MainActivity : Activity() {
                     .ifBlank { parseSseDelta(line).orEmpty() }
                 if (delta.isNotBlank()) {
                     acc.append(delta); onDelta(delta)
-                    agentState = "يفكر…"
+                    agentState = "جارٍ التفكير…"
                 }
                 if (obj.has("steps") || obj.has("approval") ||
                     obj.optBoolean("done") || obj.has("reply")) {
                     finalObj = obj
                     if (obj.optJSONArray("steps")?.length()?.let { it > 0 } == true)
-                        agentState = "بينفّذ…"
+                        agentState = "جارٍ التنفيذ…"
                 }
             }
         }
@@ -3502,11 +3891,11 @@ class MainActivity : Activity() {
             val halo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat()
-            paint.color = Color.argb((70 + 130 * halo).toInt(), 212, 175, 55)
+            paint.color = Color.argb((70 + 140 * halo).toInt(), 96, 214, 232)
             canvas.drawCircle(cx, cy, r * (0.94f + 0.05f * halo), paint)
-            // dark disc
+            // the same space ground as the picture
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(26, 24, 18)
+            paint.color = Color.rgb(9, 15, 29)
             canvas.drawCircle(cx, cy, r - dp(1), paint)
             bmp?.let { b ->
                 canvas.save()
@@ -3518,8 +3907,9 @@ class MainActivity : Activity() {
                 val bob = (dp(1).toFloat() * kotlin.math.sin(phase * 2.0)).toFloat()
                 canvas.translate(0f, bob)
                 canvas.scale(breath, breath, cx, cy)
-                val side = minOf(b.width, (b.height * 0.78f).toInt())
-                val src = Rect((b.width - side) / 2, 0, (b.width + side) / 2, side)
+                val side = minOf(b.width, b.height)
+                val src = Rect((b.width - side) / 2, (b.height - side) / 2,
+                    (b.width + side) / 2, (b.height + side) / 2)
                 canvas.drawBitmap(b, src, RectF(cx - r, cy - r, cx + r, cy + r), bitmapPaint)
                 canvas.restore()
             }
@@ -3528,7 +3918,7 @@ class MainActivity : Activity() {
             val dotY = cy + r * 0.50f
             for (i in 0 until 3) {
                 val lit = (kotlin.math.sin(phase * 1.8 - i * 0.9) + 1.0) / 2.0
-                paint.color = Color.argb((90 + 165 * lit).toInt(), 255, 214, 122)
+                paint.color = Color.argb((90 + 165 * lit).toInt(), 150, 240, 250)
                 canvas.drawCircle(cx + r * 0.26f + i * dp(7), dotY, dotR, paint)
             }
             if (isShown) postInvalidateOnAnimation()
@@ -3552,7 +3942,7 @@ class MainActivity : Activity() {
             val t = if (::statusView.isInitialized)
                 statusView.text?.toString().orEmpty() else ""
             return t.contains("التفكير") || t.contains("العمل") ||
-                t.contains("يفكر") || t.contains("بينفّذ")
+                t.contains("يفكّر") || t.contains("ينفّذ")
         }
 
         override fun onAttachedToWindow() {
@@ -3569,9 +3959,9 @@ class MainActivity : Activity() {
             if (busyNow) phase += dt * 2.4
             val cx = width / 2f; val cy = height / 2f
             val r = minOf(width, height) / 2f
-            // dark disc behind the peacock
+            // the space ground of his own picture, so the disc and the photo match
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(26, 24, 18)
+            paint.color = Color.rgb(9, 15, 29)
             canvas.drawCircle(cx, cy, r - dp(1), paint)
             bmp?.let { b ->
                 canvas.save()
@@ -3579,23 +3969,46 @@ class MainActivity : Activity() {
                     addCircle(cx, cy, r - dp(2), android.graphics.Path.Direction.CW)
                 }
                 canvas.clipPath(clip)
-                // cover the circle with the upper body of the peacock
-                val side = minOf(b.width, (b.height * 0.72f).toInt())
-                val src = Rect((b.width - side) / 2, 0,
-                    (b.width + side) / 2, side)
-                val dst = RectF(cx - r, cy - r, cx + r, cy + r)
+                // His peacock, whole and centred, breathing a little while it works.
+                val breath = if (busyNow)
+                    1f + 0.035f * kotlin.math.sin(phase * 1.4).toFloat() else 1f
+                val side = minOf(b.width, b.height)
+                val src = Rect((b.width - side) / 2, (b.height - side) / 2,
+                    (b.width + side) / 2, (b.height + side) / 2)
+                val rr = (r - dp(2)) * breath
+                val dst = RectF(cx - rr, cy - rr, cx + rr, cy + rr)
                 canvas.drawBitmap(b, src, dst,
                     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 canvas.restore()
             }
-            // gold ring; gentle pulse while busy, steady otherwise
+            // The tail: a ring of feathers that turns around the bird. Slow at rest,
+            // quicker while it works, so the picture is alive without shouting.
+            val spin = if (busyNow) phase * 1.5 else phase * 0.30
+            val feathers = 18
+            val ringR = r - dp(5)
+            val len = dp(7).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = dp(2).toFloat() * 0.75f
+            for (i in 0 until feathers) {
+                val a = spin + i * (2.0 * Math.PI / feathers)
+                val ca = kotlin.math.cos(a).toFloat()
+                val sa = kotlin.math.sin(a).toFloat()
+                val fade = 0.35f + 0.65f * (i % 3) / 2f
+                paint.color = Color.argb((200 * fade).toInt(), 96, 214, 232)
+                canvas.drawLine(cx + ca * ringR, cy + sa * ringR,
+                    cx + ca * (ringR - len), cy + sa * (ringR - len), paint)
+            }
+            paint.strokeCap = Paint.Cap.BUTT
+            // a quiet neon ring that belongs to the picture; gentle pulse while busy
             val pulse = if (busyNow)
                 (0.55 + 0.45 * kotlin.math.sin(phase)).toFloat() else 0.75f
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat() * (0.8f + 0.5f * pulse)
-            paint.color = Color.argb((90 + 140 * pulse).toInt(), 212, 175, 55)
+            paint.color = Color.argb((70 + 150 * pulse).toInt(), 96, 214, 232)
             canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2 - dp(1), paint)
-            if (busyNow && isShown) postInvalidateOnAnimation()
+            // the tail always turns a little, so the picture is never a dead icon
+            if (isShown) postInvalidateDelayed(if (busyNow) 16 else 40)
         }
     }
 
@@ -3606,6 +4019,8 @@ class MainActivity : Activity() {
         private const val TUNNEL_TOPIC =
             "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
+        private const val KEY_HISTORY_SUMMARY = "history_summary"
+        private const val KEY_GATE_DONE = "gate_done"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
         private const val KEY_FONT_SCALE = "app_font_scale"
         private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
@@ -3622,7 +4037,9 @@ class MainActivity : Activity() {
         private const val KEY_UPDATE_SNOOZED_UNTIL = "update_snoozed_until"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val UPDATE_VERSION_URL =
-            "https://github.com/otc5552/Peacock-Mythos-App/releases/download/apk-latest/apk-version.json"
+            // The repository is Peacock-Mythos; the name is spelled out here rather
+            // than followed through a redirect, so an update never depends on one.
+            "https://github.com/otc5552/Peacock-Mythos/releases/download/apk-latest/apk-version.json"
         private const val UPDATE_SNOOZE_MS = 24L * 60 * 60 * 1000
         private const val KEY_APPROVAL = "approval_mode"
         private const val KEY_TOKEN = "access_token"
@@ -3641,19 +4058,29 @@ class MainActivity : Activity() {
         private const val KEY_PENDING_TASK = "pending_task"
         private const val KEY_PENDING_DECISION = "pending_decision"
         private const val KEYSTORE_ALIAS = "peacock_device_token"
+        private const val KEY_GOOGLE_SIGNED_IN = "google_signed_in"
+        private const val KEY_GOOGLE_ACCOUNT = "google_account"
+        /**
+         * The Google OAuth web client of this project (a public value, the same in
+         * every copy of the app). The Android client bound to this package and to
+         * the signing certificate is what makes it usable; without it the gate says
+         * so instead of pretending to sign in.
+         */
+        private const val GOOGLE_WEB_CLIENT_ID =
+            "22121475360-ftuqf54e9cio87oqfaj8d24o35nqg4mm.apps.googleusercontent.com"
         private const val CHANNEL_EVENTS = "peacock_events"
-        private val BLACK = Color.rgb(5, 5, 5)
-        // Calm, not black. A warm charcoal ground, a sand accent that reads as gold
-        // without shouting, and one dark card for the assistant. He said the old screen
-        // looked bad: pure black plus a saturated mustard was most of why.
-        private val DARK = Color.rgb(30, 27, 23)          // assistant card
-        private val MUSTARD = Color.rgb(110, 90, 52)      // his bubble, muted sand
-        private val GOLD = Color.rgb(212, 175, 106)       // accents and titles
-        private val GOLD_LIGHT = Color.rgb(232, 208, 156)
-        private val APP_BG = Color.rgb(18, 17, 15)        // window ground
-        private val BUBBLE_STROKE = Color.rgb(44, 40, 34)
-        private val TEXT_MAIN = Color.rgb(237, 231, 221)
-        private val TEXT_DIM = Color.rgb(158, 150, 137)
+        // Light ground. The window is a warm off-white with the peacock-in-space
+        // backdrop behind it, so every line of text sits on a calm, readable surface.
+        private val BLACK = Color.rgb(253, 251, 247)      // panels and the drawer
+        private val DARK = Color.rgb(255, 255, 255)       // assistant card
+        private val MUSTARD = Color.rgb(255, 224, 168)    // his bubble, soft gold
+        private val GOLD = Color.rgb(150, 106, 26)        // accents and titles
+        private val GOLD_LIGHT = Color.rgb(120, 84, 18)
+        private val APP_BG = Color.rgb(250, 247, 241)     // window ground
+        private val BUBBLE_STROKE = Color.rgb(232, 223, 206)
+        private val TEXT_MAIN = Color.rgb(32, 28, 22)
+        private val TEXT_DIM = Color.rgb(104, 96, 84)
+        private val INK = Color.rgb(28, 25, 20)           // text on light surfaces
 
         /** Empty stays empty: no address is embedded in the app. */
         fun normalizeServer(raw: String): String {
@@ -3720,9 +4147,9 @@ class MainActivity : Activity() {
         /** Status words allowed in the UI, nothing internal. */
         fun statusWord(connected: Boolean, busy: Boolean,
                        running: Boolean): String = when {
-            !connected -> "اللاب مقفول"
-            running -> "بينفّذ…"
-            busy -> "يفكر…"
+            !connected -> "الخدمة غير متاحة الآن"
+            running -> "جارٍ التنفيذ…"
+            busy -> "جارٍ التفكير…"
             else -> "جاهز"
         }
 
@@ -3778,7 +4205,7 @@ class MainActivity : Activity() {
                     t == "failure" ->
                     "❌ مهمة فشلت"
                 t.endsWith("_blocked") -> "⚠️ مهمة وقفت ومحتاجة قرارك"
-                severity == "error" -> "❌ حصلت مشكلة في مهمة"
+                severity == "error" -> "❌ حدثت مشكلة في مهمة"
                 severity == "success" -> "✅ مهمة اكتملت"
                 else -> null
             }
@@ -3795,14 +4222,14 @@ class MainActivity : Activity() {
                 "connected", "ready", "ok", "active", "linked" -> "✅ مربوط"
                 "setup_required", "needs_setup", "not_connected",
                 "disconnected", "pending_setup" -> "⚠️ يحتاج إعداد"
-                "error", "failed" -> "❌ فيه مشكلة"
+                "error", "failed" -> "❌ هناك مشكلة"
                 else -> "❔ الحالة غير معروفة"
             }
 
         fun taskStatusAr(status: String): String =
             when (status.trim().lowercase()) {
                 "active" -> "نشطة"
-                "running" -> "شغالة دلوقتي"
+                "running" -> "تعمل الآن"
                 "done", "completed" -> "اكتملت"
                 "error", "failed" -> "فشلت"
                 "disabled", "paused", "stopped" -> "واقفة"
@@ -3847,7 +4274,7 @@ class MainActivity : Activity() {
             // answer (<|channel>thought<channel|>...). That is not an answer,
             // and it used to reach the screen as a wall of noise.
             if (t.contains("<|channel") || t.contains("<channel|")) {
-                return "الرد اتقطع من الموديل. ابعت الطلب تاني."
+                return "انقطع رد الموديل. أرسل الطلب مرة أخرى."
             }
             t = t.replace(Regex("[A-Za-z]:\\\\[^\\s'\"]+"), "")
             t = t.replace(Regex("https?://[^\\s]+"), "")

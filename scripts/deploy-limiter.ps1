@@ -7,7 +7,7 @@ $sha = 'ccac948393318404f1c6e45511a8250c2231bf55'
 $root = 'C:\Users\SMarTech\PeacockBridge'
 $target = Join-Path $root 'peacock_bridge.py'
 $log = 'C:\Users\Public\deploy-limiter.log'
-$base = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos-App/$sha"
+$base = "https://raw.githubusercontent.com/otc5552/Peacock-Mythos/$sha"
 
 function Say($m) {
     $line = (Get-Date -Format 'HH:mm:ss') + ' ' + $m

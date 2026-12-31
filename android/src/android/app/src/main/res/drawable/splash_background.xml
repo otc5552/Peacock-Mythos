@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The first frame of a cold start: the peacock in space on its own dark ground,
+  with the name under it. It is the picture he chose, not a placeholder, and it
+  hands over to the light chat screen once the app is up.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#0B1226"
+                android:endColor="#050810"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item
+        android:width="248dp"
+        android:height="248dp"
+        android:gravity="center">
+        <bitmap
+            android:gravity="fill"
+            android:src="@drawable/peacock_splash" />
+    </item>
+</layer-list>

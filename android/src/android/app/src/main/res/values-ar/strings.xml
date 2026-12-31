@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-        <string name="app_name">بيكوك</string>
+        <string name="app_name">بيكوك ميثوس</string>
         <string name="new_chat">محادثة جديدة</string>
         <string name="settings">الإعدادات</string>
         <string name="providers">المزودون</string>

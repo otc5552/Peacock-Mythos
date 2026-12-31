@@ -70,7 +70,7 @@ jobs:
       - name: Build the docs site into site/docs/
         working-directory: website
         env:
-          DOCS_BASE: /Peacock-Mythos-App/docs/
+          DOCS_BASE: /Peacock-Mythos/docs/
         run: |
           npm ci
           npm run docs:build
