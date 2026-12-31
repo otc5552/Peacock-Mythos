@@ -108,22 +108,13 @@ jobs:
             # offers the way in), then the chat
             # Taps by the text on screen, not by a remembered pixel: the gate's
             # buttons move when the sign-in attempt changes the layout.
-            tap_text() {
-              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-              adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || true
-              coords=$(tr '>' '\n' < /tmp/ui.xml | grep -F "$1" | head -1 \
-                | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
-                | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
-              echo "tap_text '$1' -> ${coords:-none}"
-              if [ -n "$coords" ]; then adb shell input tap $coords; fi
-            }
             sleep 6
-            tap_text "تسجيل الدخول بجوجل"
+            sh scripts/tap_text.sh "تسجيل الدخول بجوجل"
             sleep 8
-            tap_text "متابعة إلى المحادثة"
+            sh scripts/tap_text.sh "متابعة إلى المحادثة"
             sleep 3
             adb exec-out screencap -p > shots/1-paired.png
-            tap_text "مراسلة"
+            sh scripts/tap_text.sh "مراسلة"
             sleep 1
             adb shell input text "test%sone"
             sleep 1
@@ -135,7 +126,7 @@ jobs:
             echo "chat calls so far: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
             tail -30 /tmp/mock/requests.log
             echo "expired" > /tmp/mock/state
-            tap_text "مراسلة"
+            sh scripts/tap_text.sh "مراسلة"
             sleep 1
             adb shell input text "test%stwo"
             sleep 1
