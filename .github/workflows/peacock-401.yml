@@ -106,15 +106,39 @@ jobs:
             sleep 6
             # through the gate the way he would: Google first (no account here, so it
             # offers the way in), then the chat
-            adb shell input tap 160 437
+            # Taps by the text on screen, not by a remembered pixel: the gate's
+            # buttons move when the sign-in attempt changes the layout.
+            tap_text() {
+              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+              adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || true
+              coords=$(python3 - "$1" <<'PYS'
+import re, sys
+want = sys.argv[1]
+try:
+    xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+except OSError:
+    xml = ''
+for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    if want in m.group(1):
+        x1, y1, x2, y2 = map(int, m.groups()[1:])
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PYS
+)
+              echo "tap_text '$1' -> ${coords:-none}"
+              if [ -n "$coords" ]; then adb shell input tap $coords; fi
+            }
             sleep 6
-            adb shell input tap 160 554
+            tap_text "تسجيل الدخول بجوجل"
+            sleep 8
+            tap_text "متابعة إلى المحادثة"
             sleep 3
             adb exec-out screencap -p > shots/1-paired.png
-            adb shell input tap 150 610
+            tap_text "مراسلة"
             sleep 1
             adb shell input text "test%sone"
             sleep 1
+            adb shell input keyevent 66
             adb shell input tap 45 372
             sleep 12
             adb exec-out screencap -p > shots/2-reply.png
@@ -122,10 +146,11 @@ jobs:
             echo "chat calls so far: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
             tail -30 /tmp/mock/requests.log
             echo "expired" > /tmp/mock/state
-            adb shell input tap 150 610
+            tap_text "مراسلة"
             sleep 1
             adb shell input text "test%stwo"
             sleep 1
+            adb shell input keyevent 66
             adb shell input tap 45 372
             sleep 15
             adb exec-out screencap -p > shots/3-refused.png
