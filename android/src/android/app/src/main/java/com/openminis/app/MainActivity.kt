@@ -787,8 +787,9 @@ class MainActivity : Activity() {
     private fun signOutOfGoogle() {
         prefs.edit()
             .putBoolean(KEY_GOOGLE_SIGNED_IN, false)
+            .putBoolean(KEY_GATE_DONE, false)
             .remove(KEY_GOOGLE_ACCOUNT)
-            .apply()
+            .commit()
         gatePanel.visibility = View.VISIBLE
         gateStatus.text = "تم تسجيل الخروج. سجّل الدخول بحساب Google للمتابعة."
         gateSkip.visibility = View.VISIBLE
@@ -800,6 +801,10 @@ class MainActivity : Activity() {
         if (!::gatePanel.isInitialized) return
         refreshSignIn()
         if (prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
+        // He chose «متابعة إلى المحادثة دون تسجيل الدخول» once: that is an answer,
+        // not a mistake to correct on every launch. The settings screen still
+        // offers the sign-in whenever he wants it.
+        if (prefs.getBoolean(KEY_GATE_DONE, false)) return
         gatePanel.visibility = View.VISIBLE
         gateStatus.text = "لم يتم تسجيل الدخول بعد."
         if (GOOGLE_WEB_CLIENT_ID.isBlank()) {
@@ -809,6 +814,7 @@ class MainActivity : Activity() {
     }
 
     private fun hideGate() {
+        prefs.edit().putBoolean(KEY_GATE_DONE, true).commit()
         if (::gatePanel.isInitialized) gatePanel.visibility = View.GONE
     }
 
@@ -3106,8 +3112,18 @@ class MainActivity : Activity() {
             try {
                 val st = JSONObject(httpGet("$server/agent/chat?id=" + job, 25_000))
                 failures = 0
-                if (st.optString("status") == "done") {
-                    return st.optJSONObject("result") ?: JSONObject().put("reply", "")
+                val state = st.optString("status")
+                if (state == "done" || state == "error" || state == "failed") {
+                    val res = st.optJSONObject("result") ?: st
+                    // One field name everywhere is the goal, but a bridge that says
+                    // text/answer/output must still reach the screen.
+                    if (res.optString("reply").isBlank()) {
+                        for (key in listOf("text", "answer", "output", "message")) {
+                            val v = res.optString(key)
+                            if (v.isNotBlank()) { res.put("reply", v); break }
+                        }
+                    }
+                    return res
                 }
             } catch (e: Exception) {
                 if (e is UnauthorizedException) throw e
@@ -3269,6 +3285,11 @@ class MainActivity : Activity() {
                 // before he can wonder where the settings screen went.
                 applyAppSettings(result.optJSONArray("steps"))
             }
+            // The bubble on screen is the answer now, not a thinking line: it must
+            // outlive this turn. finishBusy clears whatever is still marked as the
+            // thinking bubble, and that is what deleted every reply the moment it
+            // arrived.
+            thinkingBubble = null
             connected = true
             // It just answered, so it is connected. A probe that ran while the turn was in
             // flight used to leave «غير متصل» under a live answer.
@@ -3302,6 +3323,7 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {
             reply = "حدثت مشكلة في الرد. حاول مرة أخرى."
+            thinkingBubble = null
             runOnUiThread { bubble.text = reply }
         } finally {
             ticker.interrupt()
@@ -3998,6 +4020,7 @@ class MainActivity : Activity() {
             "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
         private const val KEY_HISTORY_SUMMARY = "history_summary"
+        private const val KEY_GATE_DONE = "gate_done"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
         private const val KEY_FONT_SCALE = "app_font_scale"
         private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
