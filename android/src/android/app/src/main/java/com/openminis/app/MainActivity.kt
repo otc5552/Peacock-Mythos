@@ -766,33 +766,21 @@ class MainActivity : Activity() {
     }
 
     /** True while the Google account that signed in is still on the phone. */
-    private fun googleAccountStillThere(): Boolean {
-        val saved = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
-        if (saved.isBlank()) return false
-        return try {
-            val accounts = android.accounts.AccountManager.get(this)
-                .getAccountsByType("com.google")
-                .map { it.name }
-            // An empty list means this app may not see the phone's accounts, not that
-            // the account is gone: only a list that names other accounts can prove it.
-            if (accounts.isEmpty()) true
-            else accounts.any { it.equals(saved, ignoreCase = true) }
-        } catch (_: Exception) {
-            true
-        }
-    }
-
     /**
-     * The sign-in is remembered, so a restart opens straight on the chat. It is
-     * forgotten only when he signs out here, or when the account leaves the phone.
+     * The sign-in is remembered, so a restart opens straight on the chat.
+     *
+     * It used to ask the phone for its Google accounts and drop the flag when the
+     * saved address was not in the answer. Android hides accounts from apps, so that
+     * answer is empty or partial on most phones, and a signed-in man was sent back to
+     * the gate on every launch. The only sign-out is his own tap, or a Google account
+     * that is genuinely gone, which he sees the moment a request is refused.
      */
     private fun refreshSignIn() {
-        if (!prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
-        if (!googleAccountStillThere()) {
-            prefs.edit()
-                .putBoolean(KEY_GOOGLE_SIGNED_IN, false)
-                .remove(KEY_GOOGLE_ACCOUNT)
-                .apply()
+        if (prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
+        // A build that lost the flag but kept the account still counts as signed in.
+        val saved = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
+        if (saved.isNotBlank()) {
+            prefs.edit().putBoolean(KEY_GOOGLE_SIGNED_IN, true).commit()
         }
     }
 
@@ -863,10 +851,12 @@ class MainActivity : Activity() {
     }
 
     private fun onGoogleAccount(email: String, name: String) {
+        // commit(), not apply(): the answer must be on disk before anything can
+        // restart the app and read it back.
         prefs.edit()
             .putBoolean(KEY_GOOGLE_SIGNED_IN, true)
             .putString(KEY_GOOGLE_ACCOUNT, email)
-            .apply()
+            .commit()
         hideGate()
         val who = if (name.isNotBlank()) "$name ($email)" else email
         addBubble("assistant", "تم تسجيل الدخول بحساب Google: " + who)
@@ -1525,7 +1515,24 @@ class MainActivity : Activity() {
         } catch (_: Exception) { history.clear() }
     }
 
+    /** Keeps the window small and the memory long: the oldest turns fold into a
+     *  short digest that still travels with the next question, so he can come back
+     *  to a thread hours later and be understood without a wall of old messages. */
+    private fun compressHistory() {
+        if (history.size <= 24) return
+        val drop = history.size - 16
+        val digest = history.take(drop).joinToString("؛ ") { (role, text) ->
+            val who = if (role == "user") "هو" else "بيكوك ميثوس"
+            who + ": " + text.replace("\n", " ").trim().take(70)
+        }
+        val merged = (prefs.getString(KEY_HISTORY_SUMMARY, "").orEmpty() + " " + digest)
+            .replace(Regex("\\s+"), " ").trim().takeLast(1800)
+        prefs.edit().putString(KEY_HISTORY_SUMMARY, merged).apply()
+        repeat(drop) { if (history.isNotEmpty()) history.removeAt(0) }
+    }
+
     private fun saveHistory() {
+        compressHistory()
         val arr = JSONArray()
         history.takeLast(60).forEach { (role, text) ->
             arr.put(JSONObject().put("role", role).put("text", text.take(6000)))
@@ -2331,6 +2338,7 @@ class MainActivity : Activity() {
         // Re-pairing from here needs nothing but this tap: no reinstall, no new code.
         action(conn, "إعادة الاقتران", true) {
             authBlocked = false
+            autoPairStop = false
             toast("جارٍ إعادة الاقتران…")
             io.execute { rePairOnce() }
         }
@@ -2782,6 +2790,10 @@ class MainActivity : Activity() {
 
     @Volatile private var autoPairRunning = false
 
+    /** Stops the pairing thread. One attempt per tap, never a quiet retry loop:
+     *  a phone that keeps hunting for a laptop it cannot reach burns battery. */
+    @Volatile private var autoPairStop = false
+
     /** Zero-step pairing: fetch the laptop's published tunnel address,
      *  request pairing, and wait for the owner's local approval on the
      *  laptop. The claim secret is generated here, stored encrypted,
@@ -2791,7 +2803,7 @@ class MainActivity : Activity() {
         autoPairRunning = true
         Thread {
             try {
-                while (deviceToken() == null) {
+                while (deviceToken() == null && !autoPairStop) {
                     val base = fetchTunnelAddress()
                         ?: server.ifBlank { LaptopAddress.current() }
                     val secret = claimSecret()
@@ -2806,6 +2818,7 @@ class MainActivity : Activity() {
                     }
                     var paired = false
                     for (i in 0 until 36) {
+                        if (autoPairStop) break
                         if (deviceToken() != null) { paired = true; break }
                         val (code, body) = runCatching {
                             httpPostWithCode("$base/pair/claim",
@@ -2854,6 +2867,7 @@ class MainActivity : Activity() {
     private fun rePairOnce() {
         if (rePairRunning) return
         rePairRunning = true
+        autoPairStop = false
         try {
             val active = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
             if (active.isNotBlank()) prefs.edit().remove(KEY_TOKEN_PREFIX + active).apply()
@@ -2884,6 +2898,9 @@ class MainActivity : Activity() {
             }
         } catch (_: InterruptedException) {
         } finally {
+            // The attempt is over. Whatever the pairing thread is still doing stops
+            // here, and the button in settings is the only way to try again.
+            autoPairStop = true
             rePairRunning = false
         }
     }
@@ -3205,6 +3222,13 @@ class MainActivity : Activity() {
                 .put("kind", "agent").put("goal", text.take(300))
                 .put("started_at", startedAt).toString()).apply()
             val messages = JSONArray()
+            // The digest of what fell out of the window goes first, labelled as a
+            // summary rather than as something he said just now.
+            val digest = prefs.getString(KEY_HISTORY_SUMMARY, "").orEmpty().trim()
+            if (digest.isNotEmpty()) {
+                messages.put(JSONObject().put("role", "user")
+                    .put("content", "ملخص ما سبق من المحادثة: " + digest))
+            }
             history.takeLast(16).forEach { (role, msg) ->
                 messages.put(JSONObject().put("role", role).put("content", msg))
             }
@@ -3935,6 +3959,25 @@ class MainActivity : Activity() {
                     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 canvas.restore()
             }
+            // The tail: a ring of feathers that turns around the bird. Slow at rest,
+            // quicker while it works, so the picture is alive without shouting.
+            val spin = if (busyNow) phase * 1.5 else phase * 0.30
+            val feathers = 18
+            val ringR = r - dp(5)
+            val len = dp(7).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = dp(2).toFloat() * 0.75f
+            for (i in 0 until feathers) {
+                val a = spin + i * (2.0 * Math.PI / feathers)
+                val ca = kotlin.math.cos(a).toFloat()
+                val sa = kotlin.math.sin(a).toFloat()
+                val fade = 0.35f + 0.65f * (i % 3) / 2f
+                paint.color = Color.argb((200 * fade).toInt(), 96, 214, 232)
+                canvas.drawLine(cx + ca * ringR, cy + sa * ringR,
+                    cx + ca * (ringR - len), cy + sa * (ringR - len), paint)
+            }
+            paint.strokeCap = Paint.Cap.BUTT
             // a quiet neon ring that belongs to the picture; gentle pulse while busy
             val pulse = if (busyNow)
                 (0.55 + 0.45 * kotlin.math.sin(phase)).toFloat() else 0.75f
@@ -3942,7 +3985,8 @@ class MainActivity : Activity() {
             paint.strokeWidth = dp(2).toFloat() * (0.8f + 0.5f * pulse)
             paint.color = Color.argb((70 + 150 * pulse).toInt(), 96, 214, 232)
             canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2 - dp(1), paint)
-            if (busyNow && isShown) postInvalidateOnAnimation()
+            // the tail always turns a little, so the picture is never a dead icon
+            if (isShown) postInvalidateDelayed(if (busyNow) 16 else 40)
         }
     }
 
@@ -3953,6 +3997,7 @@ class MainActivity : Activity() {
         private const val TUNNEL_TOPIC =
             "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
         private const val KEY_HISTORY = "history"
+        private const val KEY_HISTORY_SUMMARY = "history_summary"
         private const val KEY_SKIPPED_UPDATE = "update_skipped_tag"
         private const val KEY_FONT_SCALE = "app_font_scale"
         private const val KEY_NOTIFICATIONS_ON = "app_notifications_on"
