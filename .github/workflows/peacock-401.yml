@@ -107,18 +107,18 @@ jobs:
             adb exec-out screencap -p > shots/1-paired.png
             adb shell input tap 150 610
             sleep 1
-            adb shell input text "test one"
+            adb shell input text "test%sone"
             sleep 1
-            adb shell input tap 275 610
+            adb shell input tap 45 372
             sleep 12
             adb exec-out screencap -p > shots/2-reply.png
             echo "--- requests so far:"; wc -l /tmp/mock/requests.log
             echo "expired" > /tmp/mock/state
             adb shell input tap 150 610
             sleep 1
-            adb shell input text "test two"
+            adb shell input text "test%stwo"
             sleep 1
-            adb shell input tap 275 610
+            adb shell input tap 45 372
             sleep 15
             adb exec-out screencap -p > shots/3-refused.png
             echo "--- requests after the 401:"; wc -l /tmp/mock/requests.log
