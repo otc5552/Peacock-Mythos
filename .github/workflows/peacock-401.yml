@@ -129,10 +129,9 @@ jobs:
             echo "--- requests 30s later:"; wc -l /tmp/mock/requests.log
             tail -20 /tmp/mock/requests.log
             # everything needed to see what the app actually did
-            PID=$(adb shell pidof com.peacockai.mythos | tr -d '\r')
-            if [ -n "$PID" ]; then adb logcat -d --pid="$PID" > shots/logcat.txt || true; fi
-            adb shell run-as com.peacockai.mythos cat shared_prefs/peacock-frontend.xml \
-              > shots/prefs.txt || true
+            adb logcat -d > shots/logcat.txt || true
+            adb shell run-as com.peacockai.mythos cat shared_prefs/peacock-frontend.xml > shots/prefs.txt || true
+            adb shell dumpsys activity processes | grep -i mythos >> shots/prefs.txt || true
             cp /tmp/mock/requests.log shots/requests.log || true
             cp /tmp/mock/server.log shots/server.log || true
             ls -l shots
