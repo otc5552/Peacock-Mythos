@@ -2038,7 +2038,7 @@ class MainActivity : Activity() {
         settingsStatus.text = "جارٍ التحقق…"
         io.execute {
             val text = try {
-                if (server.isBlank()) "الجهاز مغلق"
+                if (server.isBlank()) "الخدمة غير متاحة الآن"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -2052,19 +2052,19 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "الجهاز مغلق"
+                        !connected -> "الخدمة غير متاحة الآن"
                         running -> "جارٍ التنفيذ…"
                         loaded -> "متصل ✅ جاهز"
                         else -> "متصل ✅"
                     }
                 }
-            } catch (_: Exception) { connected = false; "الجهاز مغلق" }
+            } catch (_: Exception) { connected = false; "الخدمة غير متاحة الآن" }
             runOnUiThread {
                 settingsStatus.text = text
                 if (::connDetailView.isInitialized) {
                     val paired = deviceToken() != null
                     connDetailView.text =
-                        "الاتصال: " + if (connected) "متصل" else "الجهاز مغلق" +
+                        "حالة الخدمة: " + if (connected) "متصلة" else "غير متاحة الآن" +
                         "\nالنموذج: " + if (connected && modelReady) "جاهز"
                             else if (connected) "جارٍ التفكير…" else "—" +
                         "\nالوكيل: " + agentState +
@@ -2958,7 +2958,7 @@ class MainActivity : Activity() {
         io.execute {
             fetchTunnelAddress()
             val text = try {
-                if (server.isBlank()) "الجهاز مغلق"
+                if (server.isBlank()) "الخدمة غير متاحة الآن"
                 else {
                     val o = JSONObject(httpGet("$server/health", 8_000))
                     connected = o.optBoolean("ok", false)
@@ -2972,9 +2972,9 @@ class MainActivity : Activity() {
                     modelReady = loaded
                     agentState = statusWord(connected, busy, running)
                     when {
-                        !connected -> "الجهاز مغلق"
+                        !connected -> "الخدمة غير متاحة الآن"
                         busy || running -> agentState
-                        loaded && owner -> "متصل · جاهز · تنفيذ مباشر"
+                        loaded && owner -> "متصل · جاهز"
                         loaded -> "متصل · جاهز"
                         else -> "متصل"
                     }
@@ -2994,11 +2994,11 @@ class MainActivity : Activity() {
                         "متصل · جاهز"
                     } else {
                         fallBackToTailscale()
-                        "الجهاز مغلق"
+                        "الخدمة غير متاحة الآن"
                     }
                 } else {
                     fallBackToTailscale()
-                    "الجهاز مغلق"
+                    "الخدمة غير متاحة الآن"
                 }
             }
             runOnUiThread {
@@ -3134,7 +3134,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     messagesBox.removeView(bubble)
                     showOfflineNoticeOnce()
-                    statusView.text = "الجهاز مغلق"
+                    statusView.text = "الخدمة غير متاحة الآن"
                 }
                 finishBusy("")
                 return@execute
@@ -3298,7 +3298,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 messagesBox.removeView(bubble)
                 if (!switched) showOfflineNoticeOnce()
-                statusView.text = if (switched) "أجرّب مسارًا آخر…" else "الجهاز مغلق"
+                statusView.text = if (switched) "أجرّب مسارًا آخر…" else "الخدمة غير متاحة الآن"
             }
         } catch (_: Exception) {
             reply = "حدثت مشكلة في الرد. حاول مرة أخرى."
@@ -3442,7 +3442,7 @@ class MainActivity : Activity() {
             if (!ok && finalText.isBlank()) {
                 messagesBox.removeView(bubble)
                 showOfflineNoticeOnce()
-                statusView.text = "الجهاز مغلق"
+                statusView.text = "الخدمة غير متاحة الآن"
             } else bubble.text = sanitizeUiText(finalText)
         }
         finishBusy(if (ok) finalText else "")
@@ -4124,7 +4124,7 @@ class MainActivity : Activity() {
         /** Status words allowed in the UI, nothing internal. */
         fun statusWord(connected: Boolean, busy: Boolean,
                        running: Boolean): String = when {
-            !connected -> "الجهاز مغلق"
+            !connected -> "الخدمة غير متاحة الآن"
             running -> "جارٍ التنفيذ…"
             busy -> "جارٍ التفكير…"
             else -> "جاهز"
