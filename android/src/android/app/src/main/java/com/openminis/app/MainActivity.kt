@@ -763,9 +763,13 @@ class MainActivity : Activity() {
         val saved = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
         if (saved.isBlank()) return false
         return try {
-            android.accounts.AccountManager.get(this)
+            val accounts = android.accounts.AccountManager.get(this)
                 .getAccountsByType("com.google")
-                .any { it.name.equals(saved, ignoreCase = true) }
+                .map { it.name }
+            // An empty list means this app may not see the phone's accounts, not that
+            // the account is gone: only a list that names other accounts can prove it.
+            if (accounts.isEmpty()) true
+            else accounts.any { it.equals(saved, ignoreCase = true) }
         } catch (_: Exception) {
             true
         }
