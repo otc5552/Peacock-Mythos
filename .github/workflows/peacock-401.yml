@@ -52,71 +52,14 @@ jobs:
 
       - name: the small bridge that answers, then refuses
         run: |
-          mkdir -p mock
-          cat > mock/bridge.py <<'PY'
-          import json, os, threading
-          from http.server import BaseHTTPRequestHandler, HTTPServer
-
-          STATE = "/tmp/mock/state"
-          LOG = "/tmp/mock/requests.log"
-
-          def mode():
-              try:
-                  return open(STATE).read().strip() or "ok"
-              except Exception:
-                  return "ok"
-
-          class H(BaseHTTPRequestHandler):
-              def _send(self, code, body):
-                  raw = json.dumps(body).encode()
-                  self.send_response(code)
-                  self.send_header("Content-Type", "application/json")
-                  self.send_header("Content-Length", str(len(raw)))
-                  self.end_headers()
-                  self.wfile.write(raw)
-
-              def _log(self):
-                  with open(LOG, "a") as f:
-                      f.write(f"{mode()} {self.command} {self.path}\n")
-
-              def do_GET(self):
-                  self._log()
-                  if mode() != "ok" and self.path.startswith("/agent/chat"):
-                      return self._send(401, {"error": "bad token"})
-                  if self.path.startswith("/discover"):
-                      return self._send(200, {"ok": True, "service": "mock-bridge"})
-                  if self.path.startswith("/health"):
-                      return self._send(200, {"ok": True, "model_ready": True,
-                                              "agent_state": "idle", "engine": "mock"})
-                  if self.path.startswith("/agent/chat"):
-                      return self._send(200, {"status": "done",
-                                              "result": {"reply": "تم"}})
-                  if self.path.startswith("/app/"):
-                      return self._send(200, {"items": [], "integrations": []})
-                  return self._send(404, {"error": "not found"})
-
-              def do_POST(self):
-                  self._log()
-                  length = int(self.headers.get("Content-Length") or 0)
-                  self.rfile.read(length)
-                  if mode() != "ok":
-                      return self._send(401, {"error": "bad token"})
-                  if self.path.startswith("/agent/chat"):
-                      return self._send(200, {"job": "job-1"})
-                  if self.path.startswith("/pair"):
-                      return self._send(404, {"error": "no pairing here"})
-                  return self._send(200, {})
-
-              def log_message(self, *a):
-                  pass
-
-          open(LOG, "w").close()
-          open(STATE, "w").write("ok")
-          HTTPServer(("0.0.0.0", 8099), H).serve_forever()
-          PY
-          nohup python3 mock/bridge.py > mock/server.log 2>&1 &
-          sleep 2
+          mkdir -p /tmp/mock
+          nohup python3 scripts/mock_bridge_401.py > /tmp/mock/server.log 2>&1 &
+          for i in $(seq 1 10); do
+            if curl -sf http://127.0.0.1:8099/health >/dev/null; then break; fi
+            sleep 1
+          done
           curl -s http://127.0.0.1:8099/health
+          echo
 
       - name: KVM for the emulator
         run: |
