@@ -121,6 +121,9 @@ jobs:
             adb shell input keyevent 66
             adb shell input tap 45 372
             sleep 12
+            # the keyboard covers the newest messages, and the proof is in them
+            adb shell input keyevent 4
+            sleep 2
             adb exec-out screencap -p > shots/2-reply.png
             echo "--- requests so far:"; wc -l /tmp/mock/requests.log
             echo "chat calls so far: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
@@ -133,6 +136,8 @@ jobs:
             adb shell input keyevent 66
             adb shell input tap 45 372
             sleep 15
+            adb shell input keyevent 4
+            sleep 2
             adb exec-out screencap -p > shots/3-refused.png
             echo "--- requests after the 401:"; wc -l /tmp/mock/requests.log
             echo "chat calls after: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
