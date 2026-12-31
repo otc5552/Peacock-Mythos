@@ -124,3 +124,5 @@ jobs:
           name: peacock-shots
           path: shots/
           if-no-files-found: warn
+
+# run again after a build so the newest APK of the branch is the one photographed
