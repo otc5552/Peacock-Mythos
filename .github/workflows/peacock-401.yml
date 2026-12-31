@@ -111,20 +111,9 @@ jobs:
             tap_text() {
               adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
               adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || true
-              coords=$(python3 - "$1" <<'PYS'
-import re, sys
-want = sys.argv[1]
-try:
-    xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
-except OSError:
-    xml = ''
-for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
-    if want in m.group(1):
-        x1, y1, x2, y2 = map(int, m.groups()[1:])
-        print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
-PYS
-)
+              coords=$(tr '>' '\n' < /tmp/ui.xml | grep -F "$1" | head -1 \
+                | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
+                | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
               echo "tap_text '$1' -> ${coords:-none}"
               if [ -n "$coords" ]; then adb shell input tap $coords; fi
             }
