@@ -3748,11 +3748,11 @@ class MainActivity : Activity() {
             val halo = (0.5 + 0.5 * kotlin.math.sin(phase)).toFloat()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat()
-            paint.color = Color.argb((70 + 130 * halo).toInt(), 212, 175, 55)
+            paint.color = Color.argb((70 + 140 * halo).toInt(), 96, 214, 232)
             canvas.drawCircle(cx, cy, r * (0.94f + 0.05f * halo), paint)
-            // dark disc
+            // the same space ground as the picture
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(26, 24, 18)
+            paint.color = Color.rgb(9, 15, 29)
             canvas.drawCircle(cx, cy, r - dp(1), paint)
             bmp?.let { b ->
                 canvas.save()
@@ -3764,8 +3764,9 @@ class MainActivity : Activity() {
                 val bob = (dp(1).toFloat() * kotlin.math.sin(phase * 2.0)).toFloat()
                 canvas.translate(0f, bob)
                 canvas.scale(breath, breath, cx, cy)
-                val side = minOf(b.width, (b.height * 0.78f).toInt())
-                val src = Rect((b.width - side) / 2, 0, (b.width + side) / 2, side)
+                val side = minOf(b.width, b.height)
+                val src = Rect((b.width - side) / 2, (b.height - side) / 2,
+                    (b.width + side) / 2, (b.height + side) / 2)
                 canvas.drawBitmap(b, src, RectF(cx - r, cy - r, cx + r, cy + r), bitmapPaint)
                 canvas.restore()
             }
@@ -3774,7 +3775,7 @@ class MainActivity : Activity() {
             val dotY = cy + r * 0.50f
             for (i in 0 until 3) {
                 val lit = (kotlin.math.sin(phase * 1.8 - i * 0.9) + 1.0) / 2.0
-                paint.color = Color.argb((90 + 165 * lit).toInt(), 255, 214, 122)
+                paint.color = Color.argb((90 + 165 * lit).toInt(), 150, 240, 250)
                 canvas.drawCircle(cx + r * 0.26f + i * dp(7), dotY, dotR, paint)
             }
             if (isShown) postInvalidateOnAnimation()
