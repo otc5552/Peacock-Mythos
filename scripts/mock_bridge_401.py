@@ -62,6 +62,12 @@ class Handler(BaseHTTPRequestHandler):
         self.rfile.read(length)
         if mode() != "ok":
             return self._send(401, {"error": "bad token"})
+        # Pairing works while the bridge is healthy, so the app starts out properly
+        # paired to this mock instead of hunting for the laptop's own address.
+        if self.path.startswith("/pair/request"):
+            return self._send(200, {"ok": True, "status": "pending"})
+        if self.path.startswith("/pair/claim"):
+            return self._send(200, {"token": "mock-token", "device_id": "mock-device"})
         if self.path.startswith("/agent/chat"):
             return self._send(200, {"job": "job-1"})
         if self.path.startswith("/pair"):

@@ -96,6 +96,11 @@ jobs:
             adb shell run-as com.peacockai.mythos cp /data/local/tmp/peacock-frontend.xml shared_prefs/peacock-frontend.xml
             adb shell run-as com.peacockai.mythos ls -l shared_prefs
             adb shell am force-stop com.peacockai.mythos
+            # The app finds the laptop through a public topic when it is not paired
+            # yet; on the emulator that real address would win over the mock and the
+            # test would prove nothing. No DNS, no topic, so the mock stays the laptop.
+            adb shell settings put global private_dns_mode hostname
+            adb shell settings put global private_dns_specifier blocked.invalid
             adb logcat -c || true
             adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
             sleep 6
@@ -114,6 +119,7 @@ jobs:
             sleep 12
             adb exec-out screencap -p > shots/2-reply.png
             echo "--- requests so far:"; wc -l /tmp/mock/requests.log
+            echo "chat calls so far: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
             tail -30 /tmp/mock/requests.log
             echo "expired" > /tmp/mock/state
             adb shell input tap 150 610
@@ -124,9 +130,11 @@ jobs:
             sleep 15
             adb exec-out screencap -p > shots/3-refused.png
             echo "--- requests after the 401:"; wc -l /tmp/mock/requests.log
+            echo "chat calls after: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
             sleep 30
             adb exec-out screencap -p > shots/4-still-stopped.png
             echo "--- requests 30s later:"; wc -l /tmp/mock/requests.log
+            echo "chat calls 30s later: $(grep -c '/agent/chat' /tmp/mock/requests.log || true)"
             tail -20 /tmp/mock/requests.log
             # everything needed to see what the app actually did
             adb logcat -d > shots/logcat.txt || true
