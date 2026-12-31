@@ -123,6 +123,11 @@ class MainActivity : Activity() {
     @Volatile private var agentState = "جاهز"
     @Volatile private var modelReady = false
     @Volatile private var queueDraining = false
+    // Set when the bridge answered 401: no probe, no drain, no retry until the
+    // device pairs again. The loop that filled the chat with «جارٍ التفكير» ends here.
+    @Volatile private var authBlocked = false
+    @Volatile private var rePairRunning = false
+    private var thinkingBubble: TextView? = null
 
     // Peacock Mythos: connection is user-configured and paired, never
     // embedded. A saved device (name + address) is selected in
@@ -427,6 +432,7 @@ class MainActivity : Activity() {
     private fun probeConnection(): Boolean {
         val base = server
         if (base.isBlank()) return false
+        if (authBlocked) return false
         return try {
             val (code, body) = httpGetWithCode("$base/discover", 6_000)
             if (code in 200..299) {
@@ -1182,6 +1188,9 @@ class MainActivity : Activity() {
     /** Which runtime answers: the bridge, or nanoMuse's own. */
     private fun runtimeMode(): String =
         prefs.getString(KEY_RUNTIME, RUNTIME_BRIDGE) ?: RUNTIME_BRIDGE
+
+    /** The bridge is up and rejects this device's pairing token. */
+    private class UnauthorizedException : IOException("unauthorized")
 
     /** Marks a turn that the nanoMuse runtime already answered. */
     private class NanoTurnDone : RuntimeException("nanoMuse turn finished")
@@ -2318,6 +2327,12 @@ class MainActivity : Activity() {
         }
         conn.addView(connDetailView)
         action(conn, "تحديث الحالة", true) { refreshSettings(); checkHealth() }
+        // Re-pairing from here needs nothing but this tap: no reinstall, no new code.
+        action(conn, "إعادة الاقتران", true) {
+            authBlocked = false
+            toast("جارٍ إعادة الاقتران…")
+            io.execute { rePairOnce() }
+        }
 
         val account = card("حساب Google")
         val signedIn = prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)
@@ -2808,6 +2823,7 @@ class MainActivity : Activity() {
                                 devices.put(JSONObject().put("id", id)
                                     .put("name", "موبايلي").put("address", base))
                                 if (storeDeviceToken(id, token)) {
+                                    authBlocked = false
                                     saveDevices(devices, id)
                                     prefs.edit().remove(KEY_CLAIM).apply()
                                     paired = true
@@ -2827,6 +2843,48 @@ class MainActivity : Activity() {
             } catch (_: InterruptedException) {
             } finally { autoPairRunning = false }
         }.apply { isDaemon = true; start() }
+    }
+
+    /**
+     * One automatic re-pair after the bridge rejected the token: drop the token it
+     * no longer accepts and let the pairing that already exists do the work. If it
+     * does not pair, the chat keeps the sentence that tells him what to do.
+     */
+    private fun rePairOnce() {
+        if (rePairRunning) return
+        rePairRunning = true
+        try {
+            val active = prefs.getString(KEY_ACTIVE_DEVICE, "") ?: ""
+            if (active.isNotBlank()) prefs.edit().remove(KEY_TOKEN_PREFIX + active).apply()
+            prefs.edit().remove(KEY_TOKEN).apply()
+            runOnUiThread {
+                if (::statusView.isInitialized) statusView.text = "جارٍ إعادة الاقتران…"
+            }
+            startAutoPair()
+            for (i in 0 until 12) {
+                Thread.sleep(5_000)
+                if (deviceToken() != null) break
+            }
+            if (deviceToken() != null) {
+                authBlocked = false
+                connected = true
+                runOnUiThread {
+                    removeThinkingBubble()
+                    clearOfflineNotice()
+                    if (::statusView.isInitialized) statusView.text = "متصل · جاهز"
+                }
+                drainQueue()
+            } else {
+                runOnUiThread {
+                    removeThinkingBubble()
+                    if (::statusView.isInitialized) statusView.text = "انتهت صلاحية الاتصال"
+                    toast("انتهت صلاحية الاتصال بالحاسوب. أعد الاقتران من الإعدادات.")
+                }
+            }
+        } catch (_: InterruptedException) {
+        } finally {
+            rePairRunning = false
+        }
     }
 
     private fun claimSecret(): String {
@@ -2978,6 +3036,7 @@ class MainActivity : Activity() {
 
     private fun drainQueue() {
         if (server.isBlank()) return
+        if (authBlocked) return
         if (queueDraining || busy) return
         if (pendingQueue().length() == 0) return
         queueDraining = true
@@ -3033,6 +3092,7 @@ class MainActivity : Activity() {
                     return st.optJSONObject("result") ?: JSONObject().put("reply", "")
                 }
             } catch (e: Exception) {
+                if (e is UnauthorizedException) throw e
                 android.util.Log.i("PeacockChat", "poll failed: " + e)
                 // Offline must not look like thinking forever: three
                 // straight failures end the wait as a connection loss.
@@ -3073,8 +3133,22 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Takes a message row off the screen (bubble → row → the list). */
+    private fun removeBubble(view: View?) {
+        val row = view?.parent as? ViewGroup ?: return
+        val list = row.parent as? ViewGroup
+        if (list != null) list.removeView(row) else row.removeView(view)
+    }
+
+    private fun removeThinkingBubble() {
+        val bubble = thinkingBubble ?: return
+        thinkingBubble = null
+        removeBubble(bubble)
+    }
+
     private fun finishBusy(reply: String) {
         runOnUiThread {
+            removeThinkingBubble()
             busy = false
             sendButton.isEnabled = true
             if (reply.isNotBlank()) {
@@ -3098,7 +3172,11 @@ class MainActivity : Activity() {
         var bubbleRef: TextView? = null
         val bubbleLatch = java.util.concurrent.CountDownLatch(1)
         runOnUiThread {
+            // Never two of them: a retry replaces the one before it instead of
+            // stacking «جارٍ التفكير» down the screen.
+            removeThinkingBubble()
             bubbleRef = addBubble("assistant", "جارٍ التفكير…")
+            thinkingBubble = bubbleRef
             statusView.text = "جارٍ التفكير…"
             bubbleLatch.countDown()
         }
@@ -3174,6 +3252,20 @@ class MainActivity : Activity() {
             }
         } catch (_: NanoTurnDone) {
             // The nanoMuse runtime answered this turn; the bridge call never ran.
+        } catch (_: UnauthorizedException) {
+            // The bridge is alive and refuses this token. Stop everything at once,
+            // clear the pending line, try one re-pair, and say what he can do.
+            ok = false
+            connected = false
+            authBlocked = true
+            runOnUiThread {
+                removeThinkingBubble()
+                messagesBox.removeView(bubble)
+                statusView.text = "انتهت صلاحية الاتصال"
+                addBubble("assistant",
+                    "انتهت صلاحية الاتصال بالحاسوب. أعد الاقتران من الإعدادات.")
+            }
+            io.execute { rePairOnce() }
         } catch (e: IOException) {
             ok = false
             connected = false
@@ -3575,6 +3667,7 @@ class MainActivity : Activity() {
             readTimeout = timeoutMs
             authorize(this, url)
         }
+        if (conn.responseCode == 401) throw UnauthorizedException()
         if (conn.responseCode !in 200..299)
             throw IOException("HTTP ${conn.responseCode}")
         return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -3597,6 +3690,9 @@ class MainActivity : Activity() {
 
     private fun httpPost(url: String, json: String, readTimeoutMs: Int): String {
         val (code, body) = httpPostWithCode(url, json, readTimeoutMs)
+        // 401 is not a lost connection: the bridge is up and refuses this device's
+        // token. Retrying it forever is what filled the screen with «جارٍ التفكير».
+        if (code == 401) throw UnauthorizedException()
         if (code !in 200..299) throw IOException("HTTP $code")
         return body
     }
