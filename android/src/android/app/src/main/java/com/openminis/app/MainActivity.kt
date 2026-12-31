@@ -34,6 +34,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
