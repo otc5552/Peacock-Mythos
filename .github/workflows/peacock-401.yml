@@ -60,6 +60,12 @@ jobs:
           done
           curl -s http://127.0.0.1:8099/health
           echo
+          printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+          <map>
+              <string name=\"server\">http://10.0.2.2:8099</string>
+              <boolean name=\"google_signed_in\" value=\"true\" />
+              <string name=\"google_account\">test@example.com</string>
+          </map>" | sed 's/^ *//' > /tmp/peacock-frontend.xml
 
       - name: KVM for the emulator
         run: |
@@ -83,13 +89,6 @@ jobs:
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
-            printf '%s\n' \
-              "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" \
-              "<map>" \
-              "    <string name=\"server\">http://10.0.2.2:8099</string>" \
-              "    <boolean name=\"google_signed_in\" value=\"true\" />" \
-              "    <string name=\"google_account\">test@example.com</string>" \
-              "</map>" > /tmp/peacock-frontend.xml
             # the app is debuggable, so run-as writes its own preferences with its own
             # permissions and SELinux label: no root, nothing left behind
             adb push /tmp/peacock-frontend.xml /data/local/tmp/peacock-frontend.xml
