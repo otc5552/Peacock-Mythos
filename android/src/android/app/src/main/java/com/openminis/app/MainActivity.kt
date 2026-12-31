@@ -758,9 +758,48 @@ class MainActivity : Activity() {
         }
     }
 
+    /** True while the Google account that signed in is still on the phone. */
+    private fun googleAccountStillThere(): Boolean {
+        val saved = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
+        if (saved.isBlank()) return false
+        return try {
+            android.accounts.AccountManager.get(this)
+                .getAccountsByType("com.google")
+                .any { it.name.equals(saved, ignoreCase = true) }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /**
+     * The sign-in is remembered, so a restart opens straight on the chat. It is
+     * forgotten only when he signs out here, or when the account leaves the phone.
+     */
+    private fun refreshSignIn() {
+        if (!prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
+        if (!googleAccountStillThere()) {
+            prefs.edit()
+                .putBoolean(KEY_GOOGLE_SIGNED_IN, false)
+                .remove(KEY_GOOGLE_ACCOUNT)
+                .apply()
+        }
+    }
+
+    private fun signOutOfGoogle() {
+        prefs.edit()
+            .putBoolean(KEY_GOOGLE_SIGNED_IN, false)
+            .remove(KEY_GOOGLE_ACCOUNT)
+            .apply()
+        gatePanel.visibility = View.VISIBLE
+        gateStatus.text = "تم تسجيل الخروج. سجّل الدخول بحساب Google للمتابعة."
+        gateSkip.visibility = View.VISIBLE
+        toast("تم تسجيل الخروج")
+    }
+
     /** Shown at every launch until a Google account has signed in once. */
     private fun showGateIfNeeded() {
         if (!::gatePanel.isInitialized) return
+        refreshSignIn()
         if (prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)) return
         gatePanel.visibility = View.VISIBLE
         gateStatus.text = "لم يتم تسجيل الدخول بعد."
@@ -2276,6 +2315,19 @@ class MainActivity : Activity() {
         conn.addView(connDetailView)
         action(conn, "تحديث الحالة", true) { refreshSettings(); checkHealth() }
 
+        val account = card("حساب Google")
+        val signedIn = prefs.getBoolean(KEY_GOOGLE_SIGNED_IN, false)
+        val who = prefs.getString(KEY_GOOGLE_ACCOUNT, "").orEmpty()
+        account.addView(TextView(this).apply {
+            text = if (signedIn && who.isNotBlank())
+                "مسجل الدخول: " + who + "\nيبقى تسجيل الدخول محفوظًا بعد إغلاق التطبيق، ولا يُطلب مرة أخرى إلا إذا سجّلت الخروج أو أُزيل الحساب من الهاتف."
+            else "لم يتم تسجيل الدخول بعد."
+            textSize = 13.5f
+            setTextColor(TEXT_DIM)
+            setPadding(0, dp(6), 0, 0)
+        })
+        if (signedIn) action(account, "تسجيل الخروج من Google") { signOutOfGoogle() }
+
         val pairing = card("الاتصال والاقتران")
         pairing.addView(TextView(this).apply {
             text = "اكتب العنوان والمنفذ، وأجرِ اقترانًا بالرمز " +
@@ -3759,9 +3811,9 @@ class MainActivity : Activity() {
             if (busyNow) phase += dt * 2.4
             val cx = width / 2f; val cy = height / 2f
             val r = minOf(width, height) / 2f
-            // dark disc behind the peacock
+            // the space ground of his own picture, so the disc and the photo match
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(26, 24, 18)
+            paint.color = Color.rgb(9, 15, 29)
             canvas.drawCircle(cx, cy, r - dp(1), paint)
             bmp?.let { b ->
                 canvas.save()
@@ -3769,21 +3821,24 @@ class MainActivity : Activity() {
                     addCircle(cx, cy, r - dp(2), android.graphics.Path.Direction.CW)
                 }
                 canvas.clipPath(clip)
-                // cover the circle with the upper body of the peacock
-                val side = minOf(b.width, (b.height * 0.72f).toInt())
-                val src = Rect((b.width - side) / 2, 0,
-                    (b.width + side) / 2, side)
-                val dst = RectF(cx - r, cy - r, cx + r, cy + r)
+                // His peacock, whole and centred, breathing a little while it works.
+                val breath = if (busyNow)
+                    1f + 0.035f * kotlin.math.sin(phase * 1.4).toFloat() else 1f
+                val side = minOf(b.width, b.height)
+                val src = Rect((b.width - side) / 2, (b.height - side) / 2,
+                    (b.width + side) / 2, (b.height + side) / 2)
+                val rr = (r - dp(2)) * breath
+                val dst = RectF(cx - rr, cy - rr, cx + rr, cy + rr)
                 canvas.drawBitmap(b, src, dst,
                     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 canvas.restore()
             }
-            // gold ring; gentle pulse while busy, steady otherwise
+            // a quiet neon ring that belongs to the picture; gentle pulse while busy
             val pulse = if (busyNow)
                 (0.55 + 0.45 * kotlin.math.sin(phase)).toFloat() else 0.75f
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat() * (0.8f + 0.5f * pulse)
-            paint.color = Color.argb((90 + 140 * pulse).toInt(), 212, 175, 55)
+            paint.color = Color.argb((70 + 150 * pulse).toInt(), 96, 214, 232)
             canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2 - dp(1), paint)
             if (busyNow && isShown) postInvalidateOnAnimation()
         }

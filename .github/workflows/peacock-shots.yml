@@ -9,7 +9,9 @@ on:
   # Dispatch needs the workflow on the default branch, so a push that touches this
   # file runs it on its own branch: that is how it is started from a working branch.
   push:
-    paths: [".github/workflows/peacock-shots.yml"]
+    paths:
+      - ".github/workflows/peacock-shots.yml"
+      - "android/**"
 
 permissions:
   contents: read
@@ -33,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           run_id=""
-          for i in $(seq 1 3); do
+          for i in $(seq 1 12); do
             run_id="$(gh run list --workflow=android.yml --commit "$GITHUB_SHA" --limit 20 \
               --json databaseId,conclusion \
               --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
