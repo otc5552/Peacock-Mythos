@@ -41,6 +41,11 @@ jobs:
             echo "waiting for the APK of $GITHUB_SHA ($i)"
             sleep 60
           done
+          if [ -z "$run_id" ]; then
+            run_id="$(gh run list --workflow=android.yml --branch "$GITHUB_REF_NAME" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+          fi
           test -n "$run_id"
           gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
           ls -l apk
@@ -131,9 +136,6 @@ jobs:
             set -x
             mkdir -p shots
             adb install -r apk/app-debug.apk
-            adb root || true
-            sleep 3
-            adb wait-for-device
             adb shell pm grant com.peacockai.mythos android.permission.POST_NOTIFICATIONS || true
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
@@ -145,9 +147,12 @@ jobs:
               "    <boolean name=\"google_signed_in\" value=\"true\" />" \
               "    <string name=\"google_account\">test@example.com</string>" \
               "</map>" > /tmp/peacock-frontend.xml
-            adb shell mkdir -p /data/data/com.peacockai.mythos/shared_prefs
-            adb push /tmp/peacock-frontend.xml /data/data/com.peacockai.mythos/shared_prefs/peacock-frontend.xml
-            adb shell chown $(adb shell stat -c %u:%g /data/data/com.peacockai.mythos | tr -d '\r') /data/data/com.peacockai.mythos/shared_prefs/peacock-frontend.xml || true
+            # the app is debuggable, so run-as writes its own preferences with its own
+            # permissions and SELinux label: no root, nothing left behind
+            adb push /tmp/peacock-frontend.xml /data/local/tmp/peacock-frontend.xml
+            adb shell run-as com.peacockai.mythos mkdir -p shared_prefs
+            adb shell run-as com.peacockai.mythos cp /data/local/tmp/peacock-frontend.xml shared_prefs/peacock-frontend.xml
+            adb shell run-as com.peacockai.mythos ls -l shared_prefs
             adb shell am force-stop com.peacockai.mythos
             adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
             sleep 8
