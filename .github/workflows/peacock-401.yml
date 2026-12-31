@@ -1,0 +1,177 @@
+name: Peacock 401
+
+# The failure he saw on the phone: the bridge refuses the device's token and the
+# app keeps asking, leaving «جارٍ التفكير» on the screen for ever. This runs the
+# app against a small bridge that answers, then flips it to 401, and shows what
+# the screen does: a reply first, the expiry sentence after, and a loop that stops.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/peacock-401.yml"
+      - "android/**"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: peacock-401-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rejected-token:
+    name: a reply, then a refused token
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: the debug APK this commit built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id=""
+          for i in $(seq 1 12); do
+            run_id="$(gh run list --workflow=android.yml --commit "$GITHUB_SHA" --limit 20 \
+              --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion=="success")][0].databaseId // ""')"
+            if [ -n "$run_id" ]; then break; fi
+            echo "waiting for the APK of $GITHUB_SHA ($i)"
+            sleep 60
+          done
+          test -n "$run_id"
+          gh run download "$run_id" -n "Peacock Mythos-debug-apk" -D apk
+          ls -l apk
+
+      - name: the small bridge that answers, then refuses
+        run: |
+          mkdir -p mock
+          cat > mock/bridge.py <<'PY'
+          import json, os, threading
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+
+          STATE = "/tmp/mock/state"
+          LOG = "/tmp/mock/requests.log"
+
+          def mode():
+              try:
+                  return open(STATE).read().strip() or "ok"
+              except Exception:
+                  return "ok"
+
+          class H(BaseHTTPRequestHandler):
+              def _send(self, code, body):
+                  raw = json.dumps(body).encode()
+                  self.send_response(code)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(raw)))
+                  self.end_headers()
+                  self.wfile.write(raw)
+
+              def _log(self):
+                  with open(LOG, "a") as f:
+                      f.write(f"{mode()} {self.command} {self.path}\n")
+
+              def do_GET(self):
+                  self._log()
+                  if mode() != "ok" and self.path.startswith("/agent/chat"):
+                      return self._send(401, {"error": "bad token"})
+                  if self.path.startswith("/discover"):
+                      return self._send(200, {"ok": True, "service": "mock-bridge"})
+                  if self.path.startswith("/health"):
+                      return self._send(200, {"ok": True, "model_ready": True,
+                                              "agent_state": "idle", "engine": "mock"})
+                  if self.path.startswith("/agent/chat"):
+                      return self._send(200, {"status": "done",
+                                              "result": {"reply": "تم"}})
+                  if self.path.startswith("/app/"):
+                      return self._send(200, {"items": [], "integrations": []})
+                  return self._send(404, {"error": "not found"})
+
+              def do_POST(self):
+                  self._log()
+                  length = int(self.headers.get("Content-Length") or 0)
+                  self.rfile.read(length)
+                  if mode() != "ok":
+                      return self._send(401, {"error": "bad token"})
+                  if self.path.startswith("/agent/chat"):
+                      return self._send(200, {"job": "job-1"})
+                  if self.path.startswith("/pair"):
+                      return self._send(404, {"error": "no pairing here"})
+                  return self._send(200, {})
+
+              def log_message(self, *a):
+                  pass
+
+          open(LOG, "w").close()
+          open(STATE, "w").write("ok")
+          HTTPServer(("0.0.0.0", 8099), H).serve_forever()
+          PY
+          nohup python3 mock/bridge.py > mock/server.log 2>&1 &
+          sleep 2
+          curl -s http://127.0.0.1:8099/health
+
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p shots
+            adb install -r apk/app-debug.apk
+            adb root || true
+            sleep 3
+            adb wait-for-device
+            adb shell pm grant com.peacockai.mythos android.permission.POST_NOTIFICATIONS || true
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            printf '%s\n' \
+              "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" \
+              "<map>" \
+              "    <string name=\"server\">http://10.0.2.2:8099</string>" \
+              "    <boolean name=\"google_signed_in\" value=\"true\" />" \
+              "    <string name=\"google_account\">test@example.com</string>" \
+              "</map>" > /tmp/peacock-frontend.xml
+            adb shell mkdir -p /data/data/com.peacockai.mythos/shared_prefs
+            adb push /tmp/peacock-frontend.xml /data/data/com.peacockai.mythos/shared_prefs/peacock-frontend.xml
+            adb shell chown $(adb shell stat -c %u:%g /data/data/com.peacockai.mythos | tr -d '\r') /data/data/com.peacockai.mythos/shared_prefs/peacock-frontend.xml || true
+            adb shell am force-stop com.peacockai.mythos
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity
+            sleep 8
+            adb exec-out screencap -p > shots/1-paired.png
+            adb shell am force-stop com.peacockai.mythos
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity --es prompt "test one"
+            sleep 12
+            adb exec-out screencap -p > shots/2-reply.png
+            echo "--- requests so far:"; wc -l /tmp/mock/requests.log
+            echo "expired" > /tmp/mock/state
+            adb shell am force-stop com.peacockai.mythos
+            adb shell am start -n com.peacockai.mythos/com.openminis.app.MainActivity --es prompt "test two"
+            sleep 15
+            adb exec-out screencap -p > shots/3-refused.png
+            echo "--- requests after the 401:"; wc -l /tmp/mock/requests.log
+            sleep 30
+            adb exec-out screencap -p > shots/4-still-stopped.png
+            echo "--- requests 30s later:"; wc -l /tmp/mock/requests.log
+            tail -20 /tmp/mock/requests.log
+            ls -l shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peacock-401
+          path: shots/
+          if-no-files-found: warn
