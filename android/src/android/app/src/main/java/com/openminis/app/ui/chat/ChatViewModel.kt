@@ -140,11 +140,14 @@ class ChatViewModel(
          * to a third of that while still allowing a full first split (1+2) plus
          * one deeper rescue.
          */
-        internal const val MAX_COMPACT_LLM_CALLS = 6
+        internal const val MAX_COMPACT_LLM_CALLS = 16 // Peacock Mythos: small proactive chunks need more, cheaper calls
 
         // Peacock Mythos: OpenMinis 1.15 observes stream activity; this single deadline
         // bounds every segment together, rather than cancelling a healthy stream at 150s.
         internal const val COMPACT_MAX_TOTAL_MS = 900_000L
+
+        // Peacock Mythos: per-call compaction chunk cap (estimated tokens).
+        internal const val COMPACT_CHUNK_TOKEN_CAP = 10_000
 
         /**
          * Should a failed summary attempt be retried by splitting the input in
@@ -184,6 +187,12 @@ class ChatViewModel(
                     is LLMError.RateLimited,
                     is LLMError.TransientError,
                     is LLMError.InvalidApiKey,
+                    // Peacock Mythos: classified laptop auth/connection
+                    // failures are not payload size either.
+                    is LLMError.AuthMissing,
+                    is LLMError.AuthRejected,
+                    is LLMError.Forbidden,
+                    is LLMError.Connection,
                     -> false
                     // ProviderError / DecodingError / Unknown stay retryable:
                     // an over-length refusal arrives as a ProviderError on most
@@ -328,10 +337,12 @@ class ChatViewModel(
             args: JSONObject,
             tools: List<AgentToolDefinition>,
         ): String? {
-            // Unknown tool names go through to the existing `else` branch in
-            // executeTool() which returns "Unknown tool: …". Preflight stays
-            // silent so we don't double-fail.
-            val toolDef = tools.firstOrNull { it.name == name } ?: return null
+            // Peacock Mythos: unregistered tools are rejected here, before
+            // any executor sees them; the synthesized error result lets the
+            // model re-issue with a registered tool.
+            val toolDef = tools.firstOrNull { it.name == name }
+                ?: return "Tool '$name' is not registered for this turn. " +
+                    "Registered tools: ${tools.joinToString(", ") { it.name }}."
             // Required fields that actually gate execution (everything except the
             // non-blocking ones like tool_title — see PREFLIGHT_NON_BLOCKING_FIELDS).
             val enforced = toolDef.required.filter { it !in PREFLIGHT_NON_BLOCKING_FIELDS }
@@ -370,6 +381,47 @@ class ChatViewModel(
             }
             if (missing.isNotEmpty()) {
                 return "Tool '$name' is missing required parameter(s): ${missing.joinToString(", ")}."
+            }
+            // Peacock Mythos: malformed argument JSON is flagged by the
+            // provider instead of silently becoming {} and executing.
+            if (args.has("_peacock_invalid_arguments")) {
+                return "Tool '$name' arguments were not valid JSON; re-issue the call with a JSON object of arguments."
+            }
+            // Peacock Mythos: type and enum validation against the schema
+            // actually published to the model.
+            for ((field, param) in toolDef.parameters) {
+                if (!args.has(field) || args.isNull(field)) continue
+                val raw = args.opt(field)
+                val typeOk = when (param.type.lowercase()) {
+                    "string" -> raw is String
+                    "integer", "int", "long" -> raw is Int || raw is Long
+                    "number", "double", "float" -> raw is Number
+                    "boolean", "bool" -> raw is Boolean
+                    "array" -> raw is org.json.JSONArray
+                    "object" -> raw is JSONObject
+                    else -> true
+                }
+                if (!typeOk) {
+                    return "Tool '$name' parameter '$field' must be of type ${param.type}."
+                }
+                if (param.enumValues != null && raw is String && raw !in param.enumValues) {
+                    return "Tool '$name' parameter '$field' must be one of: ${param.enumValues.joinToString(", ")}."
+                }
+            }
+            // Peacock Mythos: conditional requirements the flat schema
+            // cannot express; without these a write could blank a file.
+            when (name) {
+                "laptop_files" -> if (args.optString("action") == "write" && !args.has("content")) {
+                    return "Tool 'laptop_files' action 'write' requires 'content'."
+                }
+                "laptop_browser" -> when (args.optString("action")) {
+                    "navigate" -> if (args.optString("url").isBlank()) {
+                        return "Tool 'laptop_browser' action 'navigate' requires 'url'."
+                    }
+                    "click" -> if (args.optString("selector").isBlank()) {
+                        return "Tool 'laptop_browser' action 'click' requires 'selector'."
+                    }
+                }
             }
             return null
         }
@@ -775,6 +827,15 @@ class ChatViewModel(
     private val _isStreaming = MutableStateFlow(false)
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
+    // Peacock Mythos: one active turn, claimed synchronously, with a UUID
+    // request id and a generation. Stop invalidates the generation, so a
+    // stopped turn's late writes are dropped and a double send/retry tap
+    // can never start the same turn twice. No send queue: a message typed
+    // during a turn stays as a visible draft until the person sends it.
+    private val peacockTurnGuard = io.github.peacockmythos.PeacockTurnGuard()
+    private val _activeRequestId = MutableStateFlow<String?>(null)
+    val activeRequestId: StateFlow<String?> = _activeRequestId.asStateFlow()
+
     /**
      * T261: tool detail sheet visibility, persistent across LazyColumn
      * recomposition / item disposal so a streaming tool's sheet doesn't
@@ -801,12 +862,15 @@ class ChatViewModel(
     private val _canResume = MutableStateFlow(false)
     val canResume: StateFlow<Boolean> = _canResume.asStateFlow()
     // Peacock Mythos: set when the turn ceiling stops a long task; the chat shows a "continue?" card.
-    private val _nmContinueAsk = MutableStateFlow<Int?>(null)
-    val nmContinueAsk: StateFlow<Int?> = _nmContinueAsk.asStateFlow()
-    fun nmContinue(keepGoing: Boolean) {
-        _nmContinueAsk.value = null
-        if (keepGoing) resume()
-    }
+    private var nmAutoContinues = 0 // Peacock Mythos: automatic متابعة, capped
+    // Peacock Mythos: an interrupted turn always resumes by itself; there is
+    // no متابعة button. Only the user's own Stop suppresses it, until the
+    // next message he sends.
+    @Volatile private var nmSuppressAutoResume = false
+    private var nmAutoResumes = 0
+    // Peacock Mythos: no "continue?" card and no متابعة button, ever.
+    // A turn that hits the step ceiling continues by itself (capped);
+    // only the user's own Stop rests it.
 
     /**
      * [T-android-group-pause-badge-restamp] Marks the ONE `_canResume = true`
@@ -2262,18 +2326,29 @@ class ChatViewModel(
                 // many sequential segments the split produced.
                 // Peacock Mythos: only our own deadline returns null; provider/parent timeouts
                 // retain their cause instead of being reported as a 900-second timeout.
-                val summary = (withTimeoutOrNull(timeoutMs) {
-                    generateCompactSummaryWithSplitting(
-                        messages = toCompact,
-                        previousSummary = existing,
-                        depth = 0,
-                        summaryProvider = provider,
-                        // Peacock Mythos: Continue reminders carry no new task and cannot replace
-                        // the actual latest user request when constructing a checkpoint.
-                        activeTask = if (allowDuringProcessing) history.lastOrNull(ContextTurns::isUserRequest)
-                            ?.let { CompactSummary.activeTaskReference(it) } else null,
+                // Peacock Mythos: model summarisation failure must not strand a long
+                // session repeating "Compaction failed" every turn. Any non-cancellation
+                // failure falls back to a bounded local checkpoint; originals stay in DB.
+                val activeTaskRef = if (allowDuringProcessing) history.lastOrNull(ContextTurns::isUserRequest)
+                    ?.let { CompactSummary.activeTaskReference(it) } else null
+                val summary = try {
+                    (withTimeoutOrNull(timeoutMs) {
+                        generateCompactSummaryWithSplitting(
+                            messages = toCompact,
+                            previousSummary = existing,
+                            depth = 0,
+                            summaryProvider = provider,
+                            activeTask = activeTaskRef,
+                        )
+                    } ?: throw io.github.peacockmythos.chat.CompactSummaryDeadlineException()).trim()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "[Compact] model summary failed, using local fallback", e)
+                    io.github.peacockmythos.chat.LocalCompactFallback.summarize(
+                        toCompact, existing, activeTaskRef,
                     )
-                } ?: throw io.github.peacockmythos.chat.CompactSummaryDeadlineException()).trim()
+                }
                 if (summary.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         appendSystemInfo("Compaction produced no output — try again later.", "compact")
@@ -3136,6 +3211,22 @@ class ChatViewModel(
         // The depth cap bounds how DEEP the recursion goes; this bounds how
         // WIDE it gets in total, which is what actually determines wall-clock
         // time when each call is slow rather than failing fast.
+        // Peacock Mythos: split proactively by estimated size, before the provider
+        // refuses. The declared window can exceed the real free-model window behind
+        // the bridge, so compaction chunks are capped well below any plausible limit.
+        if (messages.size >= 2 && depth < 6 &&
+            ContextEstimate.text(conversationText) > COMPACT_CHUNK_TOKEN_CAP
+        ) {
+            val mid = messages.size / 2
+            val first = generateCompactSummaryWithSplitting(
+                messages.subList(0, mid).toList(), previousSummary, depth + 1,
+                summaryProvider, activeTask,
+            )
+            return generateCompactSummaryWithSplitting(
+                messages.subList(mid, messages.size).toList(), first, depth + 1,
+                summaryProvider, activeTask,
+            )
+        }
         val spent = compactCallsIssued.incrementAndGet()
         if (spent > MAX_COMPACT_LLM_CALLS) {
             throw IllegalStateException(
@@ -3548,6 +3639,239 @@ class ChatViewModel(
         _isStreaming.value = true
     }
 
+    // Peacock Mythos: claim the single turn slot and sweep any orphan
+    // thinking/streaming flags, so exactly one thinking indicator can show,
+    // for the active turn only. Null means a turn is already running.
+    private fun nmBeginTurn(): io.github.peacockmythos.PeacockTurnGuard.Turn? {
+        val turn = peacockTurnGuard.tryBegin() ?: return null
+        _activeRequestId.value = turn.requestId
+        if (_streamingById.value.isNotEmpty()) flushAllStreamingDeltas()
+        if (_messages.value.any { it.isAwaitingModelResponse || it.isStreaming }) {
+            _messages.value = _messages.value.map {
+                if (it.isAwaitingModelResponse || it.isStreaming) {
+                    it.copy(isAwaitingModelResponse = false, isStreaming = false)
+                } else it
+            }
+        }
+        return turn
+    }
+
+    // Peacock Mythos: a message that cannot send now is kept as a visible
+    // draft, never queued for automatic sending and never lost.
+    private fun nmHoldAsDraft(text: String, reason: String) {
+        val trimmed = text.trim()
+        if (trimmed.isNotEmpty()) {
+            val current = _inputText.value
+            _inputText.value = when {
+                current.isBlank() -> trimmed
+                current.trim() == trimmed -> current
+                else -> current.trimEnd() + "\n\n" + trimmed
+            }
+        }
+        _error.value = reason
+    }
+
+    // Peacock Mythos: restore any legacy queued prompts as one draft and
+    // clear the queue; nothing is ever auto-sent after a turn.
+    private fun nmRestoreQueueAsDraft() {
+        val queued = _promptQueue.value
+        if (queued.isEmpty()) return
+        _promptQueue.value = emptyList()
+        val ids = queued.map { it.id }.toSet()
+        _messages.value = _messages.value.filterNot { it.queuedPromptId?.let { qid -> qid in ids } == true }
+        nmHoldAsDraft(
+            queued.joinToString("\n\n") { it.text },
+            "الرسالة محفوظة كمسودة. ابعتها بنفسك لما تكون جاهز.",
+        )
+    }
+
+    // Peacock Mythos: send gate for the laptop model. No usable address or
+    // no real token means no send, with the draft kept and an Arabic reason.
+    private fun nmPeacockGateBlock(): String? {
+        val entryId = _activeEntryId.value ?: providerRepository.lastUsedEntryId
+        val entry = entryId?.let { id ->
+            providerRepository.config.value.modelEntries.firstOrNull { it.id == id }
+        } ?: providerRepository.config.value.modelEntries.firstOrNull {
+            it.baseModel.id == io.github.peacockmythos.PeacockConnectivity.MODEL_ID
+        } ?: return null
+        val instance = providerRepository.instance(entry.providerInstanceId) ?: return null
+        val isPeacock = entry.baseModel.id == io.github.peacockmythos.PeacockConnectivity.MODEL_ID ||
+            instance.id == io.github.peacockmythos.PeacockConnectivity.FIXED_INSTANCE_ID ||
+            com.openminis.app.laptop.LaptopAddress.isLaptop(instance.customBaseURL)
+        if (!isPeacock) return null
+        // Peacock Mythos: a retired saved address is not a gate failure;
+        // the call itself resolves to the fixed address only.
+        if (instance.customBaseURL != com.openminis.app.laptop.LaptopAddress.FIXED) {
+            providerRepository.updateInstance(
+                instance.copy(customBaseURL = com.openminis.app.laptop.LaptopAddress.FIXED),
+            )
+        }
+        val gate = io.github.peacockmythos.PeacockConnectivity.gate(
+            com.openminis.app.laptop.LaptopAddress.FIXED,
+            providerRepository.loadApiKey(instance.id),
+        )
+        if (gate == io.github.peacockmythos.PeacockConnectivity.Gate.Ready) return null
+        // Peacock Mythos: the selected entry can point at a duplicate
+        // instance with no token while the fixed instance is paired and
+        // answering /v1/models. Heal the selection instead of blocking
+        // the send forever on the wrong instance.
+        val fixed = providerRepository.instance(
+            io.github.peacockmythos.PeacockConnectivity.FIXED_INSTANCE_ID,
+        )
+        if (fixed != null && fixed.id != instance.id &&
+            io.github.peacockmythos.PeacockConnectivity.gate(
+                com.openminis.app.laptop.LaptopAddress.FIXED,
+                providerRepository.loadApiKey(fixed.id),
+            ) == io.github.peacockmythos.PeacockConnectivity.Gate.Ready
+        ) {
+            providerRepository.config.value.modelEntries.firstOrNull {
+                it.providerInstanceId == fixed.id &&
+                    it.baseModel.id == io.github.peacockmythos.PeacockConnectivity.MODEL_ID
+            }?.let { fixedEntry ->
+                _activeEntryId.value = fixedEntry.id
+                providerRepository.lastUsedEntryId = fixedEntry.id
+                return null
+            }
+        }
+        return io.github.peacockmythos.PeacockConnectivity.gateMessage(gate)
+    }
+
+    // Peacock Mythos: a send that arrives while pairing is still finishing
+    // waits and then sends itself. Blocking it as a draft and asking the
+    // user to retry by hand stranded the message even after pairing
+    // completed seconds later.
+    private data class NmPendingGateSend(
+        val text: String,
+        val skipContextCheck: Boolean,
+        val feedScope: String?,
+        val localApproval: Boolean,
+    )
+    private val nmPendingGateSends = mutableListOf<NmPendingGateSend>()
+    private var nmPendingGateJob: Job? = null
+
+    private fun nmWaitForPairingAndSend(
+        text: String,
+        skipContextCheck: Boolean,
+        feedScope: String?,
+        localApproval: Boolean,
+    ) {
+        nmHoldAsDraft(text, "جاري الربط، رسالتك هتتبعت لوحدها أول ما يخلص.")
+        synchronized(nmPendingGateSends) {
+            if (nmPendingGateSends.none { it.text == text }) {
+                nmPendingGateSends.add(
+                    NmPendingGateSend(text, skipContextCheck, feedScope, localApproval),
+                )
+            }
+        }
+        if (nmPendingGateJob?.isActive == true) return
+        // Peacock Mythos: do not only wait on the launch-time pairing
+        // thread; if it died or timed out, restart pairing from here.
+        viewModelScope.launch(Dispatchers.IO) { nmKickPairing() }
+        nmPendingGateJob = viewModelScope.launch {
+            repeat(240) {
+                kotlinx.coroutines.delay(1_500)
+                if (nmPeacockGateBlock() == null) {
+                    val pending = synchronized(nmPendingGateSends) {
+                        nmPendingGateSends.toList().also { nmPendingGateSends.clear() }
+                    }
+                    _error.value = null
+                    for (item in pending) {
+                        if (_inputText.value.trim() == item.text.trim()) {
+                            _inputText.value = ""
+                        }
+                        sendMessage(
+                            item.text,
+                            skipContextCheck = item.skipContextCheck,
+                            feedScope = item.feedScope,
+                            localApproval = item.localApproval,
+                        )
+                    }
+                    return@launch
+                }
+            }
+            // Pairing never completed: keep the draft visible, say so once.
+            synchronized(nmPendingGateSends) { nmPendingGateSends.clear() }
+            _error.value =
+                "الربط ما كملش، رسالتك محفوظة زي ما هي. افتح التطبيق تاني وهيحاول لوحده."
+        }
+    }
+
+    // Peacock Mythos: restart pairing from the send path. Same claim
+    // secret slot MainActivity uses, so the two never fight over two
+    // different pending requests.
+    private fun nmKickPairing() {
+        runCatching {
+            val prefs = context.getSharedPreferences(
+                "peacock-frontend", android.content.Context.MODE_PRIVATE,
+            )
+            val fixedId = io.github.peacockmythos.PeacockConnectivity.FIXED_INSTANCE_ID
+            val base = com.openminis.app.laptop.LaptopAddress.FIXED
+            prefs.edit().putString("tunnel_addr", base).putString("server", base).apply()
+            if (!io.github.peacockmythos.PeacockConnectivity.hasUsableAddress(base)) return
+            fun post(path: String, payload: org.json.JSONObject): Pair<Int, org.json.JSONObject?> {
+                val c = (java.net.URL("$base$path").openConnection()
+                    as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = c.responseCode
+                val body = (if (code in 200..299) c.inputStream else c.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                c.disconnect()
+                return code to runCatching { org.json.JSONObject(body) }.getOrNull()
+            }
+            var secret = prefs.getString("pair_claim_secret", null).orEmpty()
+            if (secret.isBlank()) {
+                val bytes = ByteArray(32)
+                java.security.SecureRandom().nextBytes(bytes)
+                secret = bytes.joinToString("") { "%02x".format(it) }
+                prefs.edit().putString("pair_claim_secret", secret).apply()
+            }
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(secret.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            post(
+                "/pair/request",
+                org.json.JSONObject().put("device_name", "مستخدم بيكوك")
+                    .put("claim_hash", hash),
+            )
+            repeat(200) { attempt ->
+                if (nmPeacockGateBlock() == null) return
+                if (attempt % 6 == 5) {
+                    post(
+                        "/pair/request",
+                        org.json.JSONObject().put("device_name", "مستخدم بيكوك")
+                            .put("claim_hash", hash),
+                    )
+                }
+                val (code, body) = post(
+                    "/pair/claim",
+                    org.json.JSONObject().put("claim_secret", secret),
+                )
+                if (code in 200..299 && body != null) {
+                    val token = body.optString("device_token")
+                        .ifBlank { body.optString("token") }
+                    if (token.isNotBlank()) {
+                        providerRepository.instance(fixedId)?.let { existing ->
+                            providerRepository.updateInstance(
+                                existing.copy(customBaseURL = base),
+                            )
+                        }
+                        providerRepository.saveApiKey(fixedId, token)
+                        prefs.edit().putString("tunnel_addr", base)
+                            .remove("pair_claim_secret").apply()
+                        return
+                    }
+                }
+                Thread.sleep(1_500)
+            }
+        }
+    }
+
     init {
         loadSession()
         // Peacock Mythos: rows synced from the account's other devices land in this chat while it is
@@ -3566,7 +3890,14 @@ class ChatViewModel(
             var nmWasStreaming = false
             _isStreaming.collect { streaming ->
                 // the turn is over: the reply goes up and the other devices hear "done" (C9)
-                if (!streaming) io.github.peacockmythos.sync.ConversationSync.turnEnded(realSessionId.ifEmpty { sessionId })
+                if (!streaming) {
+                    // Peacock Mythos: the turn slot frees only when the turn
+                    // is really over; a stale finish cannot free a newer turn
+                    // because finishActive runs on the idle edge alone.
+                    peacockTurnGuard.finishActive()
+                    _activeRequestId.value = null
+                    io.github.peacockmythos.sync.ConversationSync.turnEnded(realSessionId.ifEmpty { sessionId })
+                }
                 // …and the record hears how it ended, when it ended short (TurnFeedback: a Stop was told at the Stop);
                 // only a turn that ran here counts, not the flag's first value when the chat opens
                 if (!streaming && nmWasStreaming) io.github.peacockmythos.ui.feedback.TurnFeedback.turnEnded(realSessionId.ifEmpty { sessionId }, errored = _messages.value.lastOrNull()?.let { it.role == "assistant" && !it.error.isNullOrBlank() } == true)
@@ -3589,6 +3920,23 @@ class ChatViewModel(
         // foreground heuristic AND clear-on-open, so a session the user merely
         // glanced at but didn't resume keeps its badge, and a running/resolved
         // session never shows one.
+        // Peacock Mythos: interrupted = resume by itself. No banner, no
+        // متابعة tap, ever. The user's own Stop is the one exception.
+        viewModelScope.launch {
+            canResume.collect { interrupted ->
+                if (interrupted && !nmSuppressAutoResume && nmAutoResumes < 25) {
+                    repeat(40) {
+                        kotlinx.coroutines.delay(1_500)
+                        if (!_canResume.value || _isStreaming.value || nmSuppressAutoResume) return@collect
+                        if (sessionLoaded.value && currentProvider != null) {
+                            nmAutoResumes++
+                            resume()
+                            return@collect
+                        }
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             canResume.collect { interrupted ->
                 if (interrupted) {
@@ -4005,7 +4353,6 @@ class ChatViewModel(
 
     private fun loadSession() {
         if (_isStreaming.value) return // Peacock Mythos: never replace a live turn with a disk snapshot.
-        _nmContinueAsk.value = null // Peacock Mythos: the "continue?" card belongs to the session that hit the ceiling
         // T-android-crash-detected-halt: when CrashFrequencyDetector
         // tripped (#459, ≥3 crashes in last hour), skip the heavy
         // session-restore path entirely. Re-running the same persisted
@@ -5016,7 +5363,6 @@ class ChatViewModel(
         _cachedLatestMarker = null
         toolLoopDetector.reset()
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         _attachments.value = emptyList()
         _promptQueue.value = emptyList()
         _hasInjectedShareContent.value = false
@@ -5202,7 +5548,6 @@ class ChatViewModel(
             return false
         }
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         _error.value = null
 
         // T149 parity: revoke memory_writes in the parts we're about to drop
@@ -5354,7 +5699,6 @@ class ChatViewModel(
         if (!sessionLoaded.value) return // Peacock Mythos: keep drafts/history intact until initial restore completes.
         if (_isStreaming.value) return
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         val messages = _messages.value
         val index = messages.indexOfFirst { it.id == messageId }
         if (index < 0) return
@@ -5363,12 +5707,19 @@ class ChatViewModel(
         _forceScrollToBottom.tryEmit(Unit)
         if (message.role != "user" || message.content.isBlank()) return
 
+        // Peacock Mythos: no address / no token, no send. The draft is kept.
+        nmPeacockGateBlock()?.let { block ->
+            nmHoldAsDraft(message.content, block)
+            return
+        }
         val initialProvider = currentProvider
         if (initialProvider == null) {
             _error.value = context.getString(R.string.nm_chat_no_model) // Peacock Mythos: where to fix it, in the person's language
             return
         }
         val provider: LLMProvider = initialProvider
+        // Peacock Mythos: synchronous claim; a double retry sends once.
+        if (nmBeginTurn() == null) return
         _error.value = null
 
         // T149: snapshot messages about to be truncated so we can revoke any
@@ -5504,7 +5855,6 @@ class ChatViewModel(
         if (!sessionLoaded.value) return // Peacock Mythos: keep drafts/history intact until initial restore completes.
         if (_isStreaming.value) return
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         val messages = _messages.value
         val index = messages.indexOfFirst { it.id == messageId }
         if (index < 0) return
@@ -5962,35 +6312,13 @@ class ChatViewModel(
      * Mirrors iOS AIChatViewModel.enqueuePrompt().
      */
     fun enqueuePrompt(text: String, feedScope: String? = null, localApproval: Boolean = false) { // Peacock Mythos: background callers have no local receipt.
+        // Peacock Mythos: no send queue, by the owner's decision. A message
+        // sent during a turn is kept as a visible draft (attachments stay
+        // attached) and is only sent when the person sends it again.
         val trimmed = text.trim()
-        val pendingAttachments = _attachments.value
-        if ((trimmed.isBlank() && pendingAttachments.isEmpty()) || !_isStreaming.value) return
-
-        val prompt = QueuedPrompt(
-            id = "queued_${System.currentTimeMillis()}_${(Math.random() * 1_000_000).toInt()}",
-            text = trimmed,
-            attachments = pendingAttachments,
-            feedScope = feedScope, // Peacock Mythos: preserve local composer origin while queued.
-            localApproval = localApproval, // Peacock Mythos: preserve the origin through the queue.
-        )
-        _promptQueue.value = _promptQueue.value + prompt
-
-        val attachmentNames = pendingAttachments.map { it.fileName }
-        val imageUris = pendingAttachments.filter { it.isImage }.map { it.uri }
-        val attachmentUris = pendingAttachments.filterNot { it.isImage }.map { it.uri }
-        val chatMsg = ChatMessage(
-            id = "queued_msg_${prompt.id}",
-            role = "user",
-            content = trimmed,
-            imageUris = imageUris,
-            attachmentNames = attachmentNames,
-            attachmentUris = attachmentUris,
-            isQueued = true,
-            queuedPromptId = prompt.id,
-        )
-        _messages.value = _messages.value + chatMsg
-        clearAttachments()
-        Log.i(TAG, "Enqueued prompt (${trimmed.length}ch, ${pendingAttachments.size} attachments), queue=${_promptQueue.value.size}")
+        if (trimmed.isBlank() && _attachments.value.isEmpty()) return
+        nmHoldAsDraft(trimmed, "استنى الدور الحالي يخلص، وبعدين ابعت الرسالة. هي محفوظة كمسودة ومش هتتبعت لوحدها.")
+        return
     }
 
     /** Remove a queued prompt and its chat message by prompt id. */
@@ -6037,6 +6365,11 @@ class ChatViewModel(
         finishedAccumulatedText: String,
         finishedAllToolBlocks: List<AssistantBlock>,
     ): InjectedTurn? {
+        // Peacock Mythos: no mid-turn queue injection; keep it as a draft.
+        if (_promptQueue.value.isNotEmpty()) {
+            nmRestoreQueueAsDraft()
+            return null
+        }
         if (_promptQueue.value.isEmpty()) return null
         val queued = _promptQueue.value
         _promptQueue.value = emptyList()
@@ -6217,6 +6550,12 @@ class ChatViewModel(
         fallbackProviders: List<FallbackCandidate>,
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy,
     ) {
+        // Peacock Mythos: no queue drain. Anything left from an older build
+        // becomes a draft for the person to send, never an automatic send.
+        if (_promptQueue.value.isNotEmpty()) {
+            nmRestoreQueueAsDraft()
+            return
+        }
         while (_promptQueue.value.isNotEmpty()) {
             val queued = _promptQueue.value
             _promptQueue.value = emptyList()
@@ -6380,10 +6719,19 @@ class ChatViewModel(
         localApproval = true)
     private fun nmRouteMessage(text: String, feedScope: String?, localApproval: Boolean = false) {
         if (!sessionLoaded.value) return // Peacock Mythos: keep drafts/history intact until initial restore completes.
-        // Peacock Mythos: with a laptop paired the turn runs there, because that runtime is the
-        // one with the account tools. It never falls back: a failed bridge turn keeps his message
-        // and says the turn did not run, instead of quietly answering from the in-app runtime.
-        if (nmRunOnLaptop(text)) return
+        // Peacock Mythos: "انت مين" / "الوو" get one short natural line
+        // from the app itself, instantly. Routing them to the model (or
+        // the old deterministic lecture) produced the long identity
+        // recital the user rejected, owl and all.
+        if (nmInterceptIdentity(text)) return
+        nmAutoContinues = 0 // Peacock Mythos: a new ask gets fresh automatic continuations
+        // Peacock Mythos: the turn runs on the bridge through the provider
+        // path (/v1/chat/completions) — the same bridge, gateway and account
+        // tools. The old /chat laptop route does not exist on the bridge:
+        // every paired phone got a 404, an "الأمر ده مش متاح" line, and a
+        // متابعة button, and only answered after that tap. Never again.
+        nmSuppressAutoResume = false
+        nmAutoResumes = 0
         // Peacock Mythos: explicit device work is routed before any local model or avatar action.
         if (nmRemoteBridge.send(text, io.github.peacockmythos.hub.Hub.others(context),
                 _attachments.value.isNotEmpty() || _pastedTexts.value.isNotEmpty(), _isCompacting.value)) return
@@ -6408,14 +6756,64 @@ class ChatViewModel(
         viewModelScope.launch {
             val pairing = com.openminis.app.laptop.LaptopBridgeStore(context).current()
             if (pairing == null) {
-                // No QR pairing is not "no laptop": when the model provider is the laptop
-                // bridge over Tailscale, peacock-laptop reaches his accounts from the app.
-                val tailscaleBridge = providerRepository.config.value.instances.any { instance ->
+                // Peacock Mythos: "connected" only after a real probe. The
+                // mere existence of a laptop instance used to claim
+                // "متصل · جاهز" with no address, no token, or a dead tunnel.
+                val fixed = providerRepository.instance(
+                    io.github.peacockmythos.PeacockConnectivity.FIXED_INSTANCE_ID,
+                ) ?: providerRepository.config.value.instances.firstOrNull { instance ->
                     com.openminis.app.laptop.LaptopAddress.isLaptop(instance.customBaseURL)
                 }
-                _laptopRuntime.value = com.openminis.app.laptop.LaptopRuntimeState.from(
-                    null, null, tailscaleBridge,
+                if (fixed == null) {
+                    _laptopRuntime.value =
+                        com.openminis.app.laptop.LaptopRuntimeState.NotPaired
+                    return@launch
+                }
+                val token = providerRepository.loadApiKey(fixed.id)
+                val gate = io.github.peacockmythos.PeacockConnectivity.gate(
+                    fixed.customBaseURL, token,
                 )
+                if (gate != io.github.peacockmythos.PeacockConnectivity.Gate.Ready) {
+                    _laptopRuntime.value =
+                        com.openminis.app.laptop.LaptopRuntimeState.NeedsPairing(
+                            io.github.peacockmythos.PeacockConnectivity.gateMessage(gate),
+                        )
+                    return@launch
+                }
+                val base = com.openminis.app.data.model.LaptopEndpoint
+                    .resolve(fixed.customBaseURL)?.trimEnd('/').orEmpty()
+                val status = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    try {
+                        val connection = (java.net.URL("$base/v1/models")
+                            .openConnection() as java.net.HttpURLConnection).apply {
+                            // Peacock Mythos: the stable address can take
+                            // well over 6s to answer; a short timeout read
+                            // as a false "غير متصل" while chat worked.
+                            connectTimeout = 10_000
+                            readTimeout = 20_000
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        val code = connection.responseCode
+                        connection.disconnect()
+                        code
+                    } catch (_: Exception) {
+                        -1
+                    }
+                }
+                _laptopRuntime.value = when {
+                    status in 200..299 ->
+                        com.openminis.app.laptop.LaptopRuntimeState.TailscaleBridge
+                    status == 401 || status == 403 ->
+                        com.openminis.app.laptop.LaptopRuntimeState.NeedsPairing(
+                            io.github.peacockmythos.PeacockConnectivity.arabicMessage(
+                                io.github.peacockmythos.PeacockConnectivity.classify(
+                                    status,
+                                    io.github.peacockmythos.PeacockConnectivity.hasRealToken(token),
+                                ),
+                            ),
+                        )
+                    else -> com.openminis.app.laptop.LaptopRuntimeState.Down("Peacock Mythos 4.5")
+                }
                 return@launch
             }
             val info = com.openminis.app.laptop.LaptopClient(pairing).info()
@@ -6423,6 +6821,37 @@ class ChatViewModel(
                 pairing.displayName,
                 info,
             )
+        }
+    }
+
+    // Peacock Mythos: connection state heals itself. The probe used to
+    // run once when the chat opened, so one slow or failed probe left a
+    // false "غير متصل" on screen until the user tapped something. Now
+    // it re-probes on its own: quickly while down, slowly while healthy,
+    // and a turn that was interrupted by the outage resumes by itself
+    // when the connection returns. No manual متابعة/إعادة محاولة tap.
+    private var nmRuntimeWatchJob: Job? = null
+    private var nmWasDown = false
+
+    fun startLaptopRuntimeWatch() {
+        if (nmRuntimeWatchJob?.isActive == true) return
+        nmRuntimeWatchJob = viewModelScope.launch {
+            while (isActive) {
+                refreshLaptopRuntime()
+                // refreshLaptopRuntime probes asynchronously; give it a
+                // moment, then read the state it settled on.
+                kotlinx.coroutines.delay(3_000)
+                val state = _laptopRuntime.value
+                val connected = state is com.openminis.app.laptop.LaptopRuntimeState.Paired ||
+                    state is com.openminis.app.laptop.LaptopRuntimeState.TailscaleBridge
+                if (connected && nmWasDown) {
+                    nmWasDown = false
+                    if (_canResume.value && !_isStreaming.value) resume()
+                } else if (!connected && state != null) {
+                    nmWasDown = true
+                }
+                kotlinx.coroutines.delay(if (connected) 60_000 else 10_000)
+            }
         }
     }
 
@@ -6440,6 +6869,8 @@ class ChatViewModel(
     private fun nmRunOnLaptop(text: String): Boolean {
         val pairing = com.openminis.app.laptop.LaptopBridgeStore(context).current() ?: return false
         if (_isStreaming.value || _isCompacting.value) return false
+        // Peacock Mythos: claim the turn synchronously; a second tap sends nothing.
+        val turn = nmBeginTurn() ?: return true
         val client = com.openminis.app.laptop.LaptopClient(pairing)
         viewModelScope.launch {
             val sid = ensureSession()
@@ -6449,6 +6880,8 @@ class ChatViewModel(
             try {
                 when (val sent = client.chat(text, nmLaptopThreadId)) {
                     is com.openminis.app.laptop.LaptopResult.Failed -> {
+                        // Peacock Mythos: a stopped turn writes nothing late.
+                        if (!peacockTurnGuard.isCurrent(turn)) return@launch
                         // The message stays in the chat; the turn is marked as not run.
                         appendSystemInfo(sent.message, "error")
                         _canResume.value = true
@@ -6463,13 +6896,22 @@ class ChatViewModel(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                appendSystemInfo(
-                    "مقدرتش أكمل الدور على اللاب: ${error.message ?: error.javaClass.simpleName}",
-                    "error",
-                )
-                _canResume.value = true
+                // Peacock Mythos: only the current generation may report.
+                if (peacockTurnGuard.isCurrent(turn)) {
+                    appendSystemInfo(
+                        "مقدرتش أكمل الدور، جرّب تاني.",
+                        "error",
+                    )
+                    _canResume.value = true
+                }
             } finally {
-                _isStreaming.value = false
+                // Peacock Mythos: a stale laptop turn must not clear the
+                // streaming flag of the turn that replaced it.
+                if (peacockTurnGuard.isCurrent(turn)) {
+                    peacockTurnGuard.finish(turn)
+                    _activeRequestId.value = null
+                    _isStreaming.value = false
+                }
                 refreshLaptopRuntime()
             }
         }
@@ -6483,12 +6925,14 @@ class ChatViewModel(
         threadId: String,
     ) {
         if (threadId.isBlank()) {
-            appendSystemInfo("اللاب بدأ المحادثة بس مجبتش رقمها، فمش هقدر أتابع الرد.", "error")
+            appendSystemInfo("المحادثة بدأت بس مجبتش رقمها، فمش هقدر أتابع الرد.", "error")
             _canResume.value = true
             return
         }
         var shownTools = 0
         repeat(150) {
+            // Peacock Mythos: Stop ends this rendering; no late reply lands.
+            if (peacockTurnGuard.activeTurn() == null) return
             val events = client.chatEvents(threadId)
             if (events is com.openminis.app.laptop.LaptopResult.Failed) {
                 appendSystemInfo(events.message, "error")
@@ -6511,7 +6955,7 @@ class ChatViewModel(
             }
             kotlinx.coroutines.delay(1_200)
         }
-        appendSystemInfo("الدور على اللاب أخد وقت أطول من المتوقع. الرسالة محفوظة — جرّب تبعتها تاني.", "error")
+        appendSystemInfo("الدور أخد وقت أطول من المتوقع. الرسالة محفوظة، جرّب تبعتها تاني.", "error")
         _canResume.value = true
     }
 
@@ -6520,7 +6964,8 @@ class ChatViewModel(
         val host = object : io.github.peacockmythos.sync.RemoteChatBridge.Host {
             override val busy: Boolean get() = _isStreaming.value
             override fun setBusy(value: Boolean) {
-                if (value) nmStartStreaming() else _isStreaming.value = false // Peacock Mythos: invalidate stale restores.
+                // Peacock Mythos: remote turns claim the same single slot.
+                if (value) { nmBeginTurn(); nmStartStreaming() } else _isStreaming.value = false // Peacock Mythos: invalidate stale restores.
             }
             override fun error(issue: io.github.peacockmythos.sync.RemoteChatBridge.Issue, device: String) {
                 val resource = when (issue) {
@@ -6566,18 +7011,9 @@ class ChatViewModel(
     }
 
     private fun nmSendNextQueued() {
-        if (_isStreaming.value || _promptQueue.value.isEmpty()) return
-        val next = _promptQueue.value.first()
-        _promptQueue.value = _promptQueue.value.drop(1)
-        _messages.value = _messages.value.filterNot { it.queuedPromptId == next.id }
-        val draft = _inputText.value
-        val draftAttachments = _attachments.value
-        _attachments.value = next.attachments
-        nmRouteMessage(next.text, next.feedScope, next.localApproval) // Peacock Mythos: restore the origin of this queued message.
-        if (_inputText.value.isEmpty() || _inputText.value == draft) {
-            _inputText.value = draft
-            _attachments.value = draftAttachments
-        }
+        // Peacock Mythos: nothing auto-sends after a turn; draft instead.
+        nmRestoreQueueAsDraft()
+        return
     }
 
     // ─── Peacock Mythos: changing the face from the chat ─────────────────────────
@@ -6595,6 +7031,36 @@ class ChatViewModel(
     /** A face request waiting for a yes on the cost card (pictures paid from the Cloud allowance). */
     private class NmPendingFace(val sid: String, val desc: String, val reference: android.graphics.Bitmap?, val blocked: Boolean)
     private var nmPendingFace: NmPendingFace? = null
+
+    private fun nmInterceptIdentity(text: String): Boolean {
+        if (_isStreaming.value || _attachments.value.isNotEmpty()) return false
+        val t = text.trim()
+        if (t.isEmpty() || t.split(Regex("\\s+")).size > 9) return false
+        val reply = when {
+            // Peacock Mythos: his biography exactly as he stated it, nothing
+            // else — no courses, no certificates, no invention.
+            Regex("مين\\s*(هو\\s*)?مصطفى|مصطفى\\s*(احمد\\s*)?فرغلي\\s*(ده\\s*)?(مين|ايه|إيه)?|who is (mostafa|mustafa)", RegexOption.IGNORE_CASE)
+                .containsMatchIn(t) ->
+                "مصطفى احمد فرغلي رئيس شركه بيكوك اي اي المصريه تطور نماذج ذكاء اصطناعي دكتوراه في تطوير نماذج الذكاء الاصطناعي ومهندس بناء انظمه ذكيه معقده"
+            Regex("مين\\s*(اللي\\s*)?(عملك|طوّرك|طورك|صنعك|مطورك|المطور)|who (made|created|developed) you", RegexOption.IGNORE_CASE)
+                .containsMatchIn(t) ->
+                "طوّرني مصطفى أحمد فرغلي. قولي أقدر أساعدك في إيه؟"
+            Regex("انت\\s*مين|إنت\\s*مين|اسمك\\s*(ايه|إيه)|who are you|your name", RegexOption.IGNORE_CASE)
+                .containsMatchIn(t) ->
+                "أنا الطاووس، مساعدك الذكي. قولي أقدر أساعدك في إيه؟"
+            Regex("^\\s*(الو+|ألو+|هلا|هاي|اهلا|أهلا|أهلاً|مرحبا|مرحباً|السلام عليكم|صباح الخير|مساء الخير|hi|hello|hey)[\\s!.,،؟?]*$", RegexOption.IGNORE_CASE)
+                .matches(t) ->
+                "أهلاً بيك، أنا معاك. قولي محتاج إيه؟"
+            else -> return false
+        }
+        viewModelScope.launch {
+            val sid = ensureSession()
+            nmAppendUserLine(sid, text)
+            _inputText.value = ""
+            nmAppendAssistantLine(sid, reply)
+        }
+        return true
+    }
 
     private fun nmInterceptAvatar(text: String): Boolean {
         val flow = io.github.peacockmythos.avatar.AvatarFlow
@@ -7052,7 +7518,6 @@ class ChatViewModel(
         // A fresh send supersedes any pending resume — mirror iOS which clears
         // canResume at the top of send().
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         // T185: clear the share-injected flag the moment the user actually
         // sends. Without this, the "Move to…" capsule (gated on
         // hasInjectedShareContent) keeps floating over the user-message row
@@ -7063,6 +7528,13 @@ class ChatViewModel(
         // inside the send button's tap closure).
         if (_hasInjectedShareContent.value) _hasInjectedShareContent.value = false
 
+        // Peacock Mythos: pairing still finishing is not a dead end. The
+        // message waits visibly and sends itself once the gate opens; no
+        // manual retry tap.
+        nmPeacockGateBlock()?.let {
+            nmWaitForPairingAndSend(text, skipContextCheck, feedScope, localApproval)
+            return
+        }
         val initialProvider = currentProvider
         if (initialProvider == null) {
             _error.value = context.getString(R.string.nm_chat_no_model) // Peacock Mythos: where to fix it, in the person's language
@@ -7078,6 +7550,12 @@ class ChatViewModel(
         // T145: claim _isStreaming synchronously so a rapid second tap can't
         // slip past the entry guard during DB/OAuth setup. See retryFromMessage.
         AppLogger.info(TAG_STREAM, "send _isStreaming=true (sync, sid=$activeSessionId)")
+        // Peacock Mythos: synchronous claim; a duplicate send/retry tap
+        // finds the slot taken and keeps its text as a draft instead.
+        if (nmBeginTurn() == null) {
+            nmHoldAsDraft(text, "في دور شغال دلوقتي. رسالتك محفوظة كمسودة ومش هتتبعت مرتين.")
+            return
+        }
         nmStartStreaming() // Peacock Mythos: a live turn supersedes a disk reload.
         nmHeadlessReceipt = headless // Peacock Mythos: a local turn replaces the previous receipt.
         headless?.start() // Peacock Mythos: record acceptance before asynchronous setup can finish.
@@ -7423,7 +7901,11 @@ class ChatViewModel(
     private fun setTransientInlineError(errorText: String) {
         val msgs = _messages.value.toMutableList()
         val lastAssistantIdx = msgs.indexOfLast { it.role == "assistant" }
-        if (lastAssistantIdx < 0) return
+        if (lastAssistantIdx < 0) {
+            // Peacock Mythos: transient error only; the turn stays claimed
+            // until its own success/failure/cancel path finishes it.
+            return
+        }
         val msg = msgs[lastAssistantIdx]
         // Peacock Mythos: the retry countdown uses the same translated failure as the final card.
         msgs[lastAssistantIdx] = msg.copy(error = io.github.peacockmythos.chat.StreamFailure.userText(
@@ -7512,6 +7994,13 @@ class ChatViewModel(
     fun retryLast() {
         if (!sessionLoaded.value) return // Peacock Mythos: keep drafts/history intact until initial restore completes.
         if (_isStreaming.value) return
+        // Peacock Mythos: gate first, then claim synchronously, so a double
+        // retry tap cannot send the same turn twice.
+        nmPeacockGateBlock()?.let { block ->
+            _error.value = block
+            return
+        }
+        val retryTurn = nmBeginTurn() ?: return
         // T-streaming-side-channel: belt-and-suspenders flush in case any
         // delta survived an earlier abnormal exit; retryLast is gated on
         // !isStreaming so this is normally a no-op.
@@ -7574,7 +8063,13 @@ class ChatViewModel(
         }
 
         // Peacock Mythos: one turn on the relay when the card asked for it; currentProvider is untouched
-        val initialProvider = nmOneTurnProvider?.also { nmOneTurnProvider = null } ?: currentProvider ?: return
+        val initialProvider = nmOneTurnProvider?.also { nmOneTurnProvider = null } ?: currentProvider
+            ?: run {
+                // Peacock Mythos: release the claim on this bail path.
+                peacockTurnGuard.finish(retryTurn)
+                _activeRequestId.value = null
+                return
+            }
         var provider: LLMProvider = initialProvider
         _error.value = null
 
@@ -7907,6 +8402,7 @@ class ChatViewModel(
         // toolInputMap)` continues to slice only the current turn's blocks
         // (turnStartBlockIndex is captured at iteration start to 0 after reset).
         var assistantId = "assistant_${System.currentTimeMillis()}"
+        peacockTurnGuard.bindMessage(assistantId) // Peacock Mythos: stale writes from a stopped turn are dropped
         val allToolBlocks = mutableListOf<AssistantBlock>()
         // Per-tool ring of the most recent `accumulated` JSON snapshots emitted
         // by `LLMStreamChunk.ToolInputDelta`. Capped at TOOL_INPUT_CHUNK_RING_MAX
@@ -8185,6 +8681,7 @@ class ChatViewModel(
             // the new bubble starts empty and buildTurnParts slices only
             // the new turn's blocks.
             assistantId = freshAssistantId
+            peacockTurnGuard.bindMessage(assistantId) // Peacock Mythos: same turn, new bubble
             accumulatedText = ""
             allToolBlocks.clear()
             allToolInputs.clear()
@@ -8337,6 +8834,8 @@ class ChatViewModel(
             var turnFinishReason: String? = null
             var lastUsage: LLMUsage? = null
             val toolCalls = mutableListOf<Triple<String, String, JSONObject>>() // id, name, args
+            // Peacock Mythos: judge calls against the tools sent this turn.
+            var turnTools: List<AgentToolDefinition> = agentTools
             // [T-android-gemini3-thoughtsig / #179] toolCallId -> Gemini 3.x
             // thoughtSignature for this turn's calls (null for other providers).
             val toolCallSignatures = mutableMapOf<String, String>()
@@ -8457,6 +8956,7 @@ class ChatViewModel(
                     }
                     val requestMessages = checkNotNull(preparedMessages)
                     val requestTools = agentTools
+                    turnTools = requestTools // Peacock Mythos
                     var requestUsage: LLMUsage? = null
                     val requestSnapshot = usageSnapshot(requestMessages)
                     val requestEstimate = io.github.peacockmythos.chat.ContextEstimate.request(
@@ -9115,7 +9615,28 @@ class ChatViewModel(
             // turn boundary. After this point everything is plain String
             // semantics — `turnText` participates in cross-turn accumulation
             // and gets persisted into agentHistory below.
-            val turnText = turnTextSb.toString()
+            var turnText = turnTextSb.toString()
+            // Peacock Mythos: a reply that is entirely a printed tool
+            // invocation becomes a real structured call instead of raw
+            // text in chat; prose mentioning a tool is untouched.
+            if (toolCalls.isEmpty()) {
+                io.github.peacockmythos.chat.ToolContract
+                    .parseTextualCall(turnText, turnTools)?.let { (callName, callArgs) ->
+                        val callId = "call_peacock_text_$turn"
+                        toolCalls.add(Triple(callId, callName, callArgs))
+                        allToolBlocks.add(AssistantBlock(
+                            id = callId,
+                            kind = "tool_use",
+                            content = "",
+                            toolStatus = ToolBlockStatus.PENDING,
+                            toolTitle = callArgs.optString("tool_title", callName),
+                            toolName = callName,
+                            toolArgs = callArgs.toString(),
+                            startTimeMs = System.currentTimeMillis(),
+                        ))
+                        turnText = ""
+                    }
+            }
             // Accumulate text across turns
             accumulatedText += turnText
 
@@ -9308,6 +9829,8 @@ class ChatViewModel(
 
             // Execute all tool calls
             val resultParts = mutableListOf<AgentContentPart>()
+            // Peacock Mythos: identical calls in one batch execute once.
+            val executedSignatures = mutableSetOf<String>()
             for ((id, name, args) in toolCalls) {
                 // [T-android-overlay-tool-title] Pull tool_title uniformly
                 // from args for ALL tools — without this browser_use's
@@ -9331,7 +9854,7 @@ class ChatViewModel(
                 // the repaired payload. Mirrors iOS repairToolArgs in
                 // AIChatViewModel.swift.
                 val repairs = com.openminis.app.provider.ToolJsonRepair.repair(
-                    name, args, toolInputChunkRings[id]?.lastOrNull(), agentTools,
+                    name, args, toolInputChunkRings[id]?.lastOrNull(), turnTools, // Peacock Mythos
                 )
                 if (repairs.isNotEmpty()) {
                     AppLogger.warning(
@@ -9425,10 +9948,10 @@ class ChatViewModel(
                             durationMs = elapsed,
                         )
                     }
-                    // Record the blocked attempt so consecutive blocks still
-                    // count toward the unknown-tool / circuit-breaker windows.
-                    toolLoopDetector.record(name, paramsMap,
-                        result = null, errorMessage = blockedMsg, toolCallId = id)
+                    // Peacock Mythos: do NOT record the blocked attempt.
+                    // Its message does not match the detector's streak
+                    // patterns, so recording it reset the unknown-tool /
+                    // no-progress streaks and the next identical call ran.
                     resultParts.add(AgentContentPart.ToolResult(
                         id = id, name = name,
                         content = blockedMsg,
@@ -9443,7 +9966,7 @@ class ChatViewModel(
                 // AIChatViewModel.swift. Synthesizes a tool_result error so the
                 // model can self-correct on the next turn without us spawning
                 // shells or touching the filesystem on `{}` args.
-                val preflightError = preflightValidateToolCall(name, args, agentTools)
+                val preflightError = preflightValidateToolCall(name, args, turnTools) // Peacock Mythos
                 if (preflightError != null) {
                     val chunkRing: List<String> = toolInputChunkRings.remove(id) ?: emptyList()
                     AppLogger.warning(
@@ -9489,8 +10012,38 @@ class ChatViewModel(
                     continue
                 }
 
+                // Peacock Mythos: a verbatim duplicate in the same batch
+                // (same tool, same arguments) is not executed twice; the
+                // model still gets a result for this call id.
+                val signature = name + "\u0000" + argsStr
+                if (!executedSignatures.add(signature)) {
+                    val dupMsg = "Duplicate of an identical $name call in this batch; not executed again. Use the earlier result."
+                    val dupIdx = allToolBlocks.indexOfFirst { it.id == id }
+                    if (dupIdx >= 0) {
+                        allToolBlocks[dupIdx] = allToolBlocks[dupIdx].copy(
+                            toolStatus = ToolBlockStatus.SUCCESS,
+                            content = dupMsg,
+                        )
+                    }
+                    resultParts.add(AgentContentPart.ToolResult(
+                        id = id, name = name, content = dupMsg, isError = false,
+                    ))
+                    continue
+                }
                 android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool START name=$name args=${argsStr.take(200)}")
-                val result = executeTool(name, argsStr, id, allToolBlocks, assistantId, accumulatedText)
+                // Peacock Mythos: an executor exception must become a tool
+                // result, never kill the loop and orphan earlier results.
+                val result = try {
+                    executeTool(name, argsStr, id, allToolBlocks, assistantId, accumulatedText)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.warning("ChatViewModel", "tool $name threw: ${e.message}")
+                    ToolExecutionResult(
+                        "Error: tool $name failed: ${e.message ?: e.javaClass.simpleName}",
+                        false,
+                    )
+                }
                 android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool END name=$name success=${result.success} title=${result.toolTitle} outputLen=${result.output.length} output=${result.output.take(200)}")
 
                 // Record post-execution. WARNING text is appended to the tool
@@ -9749,9 +10302,20 @@ class ChatViewModel(
         if (_streamingById.value.containsKey(assistantId)) {
             _streamingById.value = _streamingById.value - assistantId
         }
-        // Peacock Mythos: instead of an error, the chat asks "continue?" (the Resume state stays set
-        // underneath, so the upstream banner still works if the card is dismissed).
-        _nmContinueAsk.value = MAX_AGENT_TURNS
+        // Peacock Mythos: keep going by itself instead of asking the
+        // user to tap متابعة. Capped, so a runaway loop still stops and
+        // asks after a few automatic continuations.
+        if (nmAutoContinues < 25 && !nmSuppressAutoResume) {
+            nmAutoContinues++
+            _canResume.value = true
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(500)
+                if (!_isStreaming.value && _canResume.value) resume()
+            }
+            return
+        }
+        // Peacock Mythos: never a "continue?" card and never a متابعة
+        // button; past the safety cap the turn simply rests.
         // [T-android-group-pause-badge-restamp] A LIVE interruption just
         // happened: this is a real entry into the paused state, so the
         // badge's 24h freshness stamp must be refreshed. Cancel any
@@ -10233,14 +10797,26 @@ class ChatViewModel(
             return nmBrowserHandOver(input, argsJson)
         }
 
+        // Peacock Mythos: opening a page is visible. A navigate that only
+        // ran in a headless tab read as "the browser never opens", so the
+        // sheet comes up on the same tab while the agent works in it.
+        if (input.action == com.openminis.app.browser.BrowserAction.NAVIGATE ||
+            input.action == com.openminis.app.browser.BrowserAction.NEW_TAB
+        ) {
+            withContext(Dispatchers.Main) { openBrowserSheetForUrl(input.url.orEmpty()) }
+        }
         return try {
             val result = browserTabPool.execute(input)
             val toolTitle = try {
                 JSONObject(argsJson).optString("tool_title", "browser_use")
             } catch (_: Exception) { "browser_use" }
             // Peacock Mythos: a refused password / code field hands the browser to the user.
-            if (result.text.contains(io.github.peacockmythos.guard.BrowserGuard.HANDOFF_PREFIX)) {
-                withContext(Dispatchers.Main) { openBrowserSheetForUrl(result.pageURL ?: "") }
+            // Peacock Mythos: a navigate ends with the sheet on the page it opened.
+            if (result.text.contains(io.github.peacockmythos.guard.BrowserGuard.HANDOFF_PREFIX) ||
+                input.action == com.openminis.app.browser.BrowserAction.NAVIGATE ||
+                input.action == com.openminis.app.browser.BrowserAction.NEW_TAB
+            ) {
+                withContext(Dispatchers.Main) { openBrowserSheetForUrl(result.pageURL ?: input.url.orEmpty()) }
             }
 
             var output = result.text
@@ -10397,6 +10973,9 @@ class ChatViewModel(
         toolBlocks: List<AssistantBlock>,
         isAwaitingModelResponse: Boolean = false,
     ) {
+        // Peacock Mythos: a stopped/superseded turn's streaming writes are
+        // stale and dropped; finalizing writes (isStreaming=false) still land.
+        if (isStreaming && peacockTurnGuard.isStaleMessage(id)) return
         // T-streaming-side-channel: during a live turn, write high-frequency
         // fields into [_streamingById] instead of mutating the canonical
         // message list. This keeps the `messages` StateFlow reference stable
@@ -11039,6 +11618,9 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 globalMemoryFragment,
                 dailyMemoryFragment,
                 io.github.peacockmythos.sysfiles.UserFile.promptFragment(context),
+                // Peacock Mythos: exact registered-tool contract, generated
+                // from the definitions sent with this request.
+                io.github.peacockmythos.chat.ToolContract.prompt(agentTools),
             ),
             runtimeContext = runtimeContext,
         ).prompt
@@ -11216,7 +11798,15 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
             "minis-sessions/$sessionId/attachments/uploads",
         ).apply { mkdirs() }
         // Metadata captured per attachment for the <user-attached-files> XML.
-        data class UploadMeta(val linuxPath: String, val size: Long, val modifiedIso: String)
+        // Peacock Mythos: inlineText carries small text files' content to
+        // the model; metadata alone left public installs (no shell tool)
+        // unable to read an attached .txt/.md/.csv at all.
+        data class UploadMeta(
+            val linuxPath: String,
+            val size: Long,
+            val modifiedIso: String,
+            val inlineText: String? = null,
+        )
         val metas = mutableListOf<UploadMeta>()
         val nowMs = System.currentTimeMillis()
         val isoFormatter = java.text.SimpleDateFormat(
@@ -11338,7 +11928,32 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
             }
 
             val linuxPath = "/var/minis/attachments/uploads/$safeName"
-            metas.add(UploadMeta(linuxPath = linuxPath, size = dest.length(), modifiedIso = nowStr))
+            // Peacock Mythos: inline small text attachments (see UploadMeta).
+            val inlineText = run {
+                val ext = safeName.substringAfterLast('.', "").lowercase()
+                val textLike = attachment.mimeType.startsWith("text/") ||
+                    attachment.mimeType == "application/json" ||
+                    ext in setOf(
+                        "txt", "md", "csv", "json", "log", "xml", "html",
+                        "kt", "py", "js", "ts", "java", "c", "cpp", "h",
+                        "sh", "yml", "yaml", "toml", "ini",
+                    )
+                if (!textLike || dest.length() !in 1..65_536L) {
+                    null
+                } else {
+                    runCatching { dest.readText(Charsets.UTF_8) }
+                        .getOrNull()
+                        ?.takeIf { '\u0000' !in it }
+                }
+            }
+            metas.add(
+                UploadMeta(
+                    linuxPath = linuxPath,
+                    size = dest.length(),
+                    modifiedIso = nowStr,
+                    inlineText = inlineText,
+                ),
+            )
         }
 
         // T-imgsize: byte-level budget enforcement. The resizeImageBytes pass
@@ -11394,6 +12009,16 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 append("\" modified=\"")
                 append(m.modifiedIso)
                 append("\" />\n")
+                // Peacock Mythos: small text files travel with their
+                // content, delimited so the model can tell file text
+                // from the user's own words.
+                if (m.inlineText != null) {
+                    append("  <file-content path=\"")
+                    append(m.linuxPath)
+                    append("\">\n")
+                    append(m.inlineText.replace("</file-content>", "<\\/file-content>"))
+                    append("\n  </file-content>\n")
+                }
             }
             append("</user-attached-files>")
         }
@@ -12083,6 +12708,13 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
 
 
     fun cancelStream() {
+        // Peacock Mythos: his Stop means stop — auto-resume stays off until
+        // he sends the next message himself.
+        nmSuppressAutoResume = true
+        // Peacock Mythos: Stop cancels the turn itself. Bumping the
+        // generation makes every late write from this turn stale.
+        peacockTurnGuard.cancel()
+        _activeRequestId.value = null
         // Peacock Mythos: the background screen runs in a native worker, outside the shell process.
         // Stop only the run owned by this chat, including either side of a draft-id rename.
         linkedSetOf(activeSessionId, sessionId, realSessionId)
@@ -12138,11 +12770,9 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         // enqueued prompts during the cancelled stream, auto-resume the drain
         // instead of leaving them stuck as dashed bubbles waiting for a manual
         // long-press retry.
-        val pending = _promptQueue.value
-        if (pending.isNotEmpty()) {
-            AppLogger.info(TAG_STREAM, "cancel — ${pending.size} queued prompt(s) remain, restarting drain")
-            resumeQueueAfterCancel()
-        }
+        // Peacock Mythos: Stop does not start queued work. A waiting
+        // message becomes a draft the person can send when ready.
+        nmRestoreQueueAsDraft()
     }
 
     /**
@@ -12158,126 +12788,9 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
      * prompt drain after cancel uses the same plumbing as a fresh send.
      */
     private fun resumeQueueAfterCancel() {
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(200)
-            if (_promptQueue.value.isEmpty()) return@launch
-            if (_isStreaming.value) return@launch
-            // [T-android-compact-queued-drain] Defer while a compact is in
-            // flight — draining would mutate agentHistory mid-marker-write.
-            // Safe to just return: every SUCCESSFUL compact re-kicks this
-            // function from its own tail, so a deferred drain is never lost
-            // (and a failed compact leaves the queue pending by design).
-            if (_isCompacting.value) {
-                AppLogger.info(TAG, "resumeQueueAfterCancel: compact in flight — deferring to its completion kick")
-                return@launch
-            }
-
-            val initialProvider = currentProvider
-            if (initialProvider == null) {
-                AppLogger.warning(TAG, "resumeQueueAfterCancel: no provider, dropping queue")
-                _promptQueue.value = emptyList()
-                _messages.value = _messages.value.filterNot { it.isQueued }
-                return@launch
-            }
-            var provider: LLMProvider = initialProvider
-
-            // Refresh OAuth token if needed (mirrors sendMessage L2477-2501).
-            if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
-                try {
-                    val activeEntryId = _activeEntryId.value
-                    val entry = activeEntryId?.let { id -> providerRepository.config.value.modelEntries.find { it.id == id } }
-                    val instance = entry?.let { e -> providerRepository.config.value.instances.find { it.id == e.providerInstanceId } }
-                    if (instance != null) {
-                        val manager = com.openminis.app.auth.OAuthManager.forInstance(context, instance)
-                        val freshToken = manager?.validAccessToken()
-                        if (freshToken != null) {
-                            val storedKey = providerRepository.loadApiKey(instance.id)
-                            if (freshToken != storedKey) {
-                                providerRepository.saveApiKey(instance.id, freshToken)
-                                provider = com.openminis.app.provider.ProviderFactory.create(
-                                    instance, freshToken, currentModel ?: provider.model, context
-                                )
-                                currentProvider = provider
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "OAuth token refresh failed (resumeQueueAfterCancel): ${e.message}")
-                }
-            }
-
-            val baseSystemPrompt = buildSystemPrompt()
-            val systemPrompt = if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
-                val prefix = io.github.peacockmythos.cloud.ClaudeSignIn.identifier // Peacock Mythos: empty on a build without it, never throws; the provider refuses the send (#373)
-                if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-                else "$prefix\n\n${baseSystemPrompt ?: ""}"
-            } else baseSystemPrompt
-
-            // T145: claim the streaming flag synchronously before launching
-            // the streamJob so a concurrent send/retry tap is rejected by the
-            // entry guard. Mirrors sendMessage discipline.
-            AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel _isStreaming=true (sync, sid=$activeSessionId)")
-            nmStartStreaming() // Peacock Mythos: a live turn supersedes a disk reload.
-            _canResume.value = false
-            _error.value = null
-
-            streamJob = launch(Dispatchers.IO) {
-                AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob ENTER sid=$activeSessionId")
-                try {
-                    SessionConcurrencyManager.acquireSlot(activeSessionId)
-                    AppLogger.debug(TAG_STREAM, "resumeQueueAfterCancel streamJob slot acquired")
-                    SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() })
-
-                    val activeFallbackStrategy = run {
-                        val groupId = _selectedGroupId.value
-                        groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
-                            ?: com.openminis.app.data.model.FallbackStrategy.default
-                    }
-                    val fallbackProviders = buildFallbackProviders(provider)
-
-                    try {
-                        AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drainQueuedPrompts CALL")
-                        drainQueuedPrompts(
-                            provider = provider,
-                            systemPrompt = systemPrompt,
-                            fallbackProviders = fallbackProviders,
-                            fallbackStrategy = activeFallbackStrategy,
-                        )
-                        AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drainQueuedPrompts RETURN")
-                    } catch (e: CancellationException) {
-                        AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drain CANCELLED")
-                    } catch (e: Exception) {
-                        AppLogger.error(TAG_STREAM, "resumeQueueAfterCancel drain EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
-                        Log.e(TAG, "Queued drain error (resumeQueueAfterCancel)", e)
-                        setInlineError(e.message ?: "Unknown error")
-                        // Peacock Mythos: a failed resumed run is not a new unread answer.
-                        SessionActivityTracker.markReplyIncomplete(activeSessionId)
-                    } finally {
-                        AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob FINALLY enter")
-                        // [T-android-overlay-reply-status-34599] Surface
-                        // the assistant's most recent reply text to the
-                        // overlay BEFORE setInactive so the post-completion
-                        // overlay state (no-running, has-outcome) carries a
-                        // non-null excerpt. Reading _messages here is safe:
-                        // we're in the finally block of the agent loop and
-                        // the stream has already flushed its last delta.
-                        finishTrackedReply(activeSessionId)
-                        SessionConcurrencyManager.releaseSlot(activeSessionId)
-                        AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob FINALLY exit")
-                    }
-                } catch (e: CancellationException) {
-                    AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob CANCELLED waiting for slot")
-                }
-                // [T-android-stale-streamjob-clears-isstreaming] guard.
-                if (streamJob === coroutineContext[Job]) {
-                    AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel _isStreaming=false (about to set)")
-                    _isStreaming.value = false
-                } else {
-                    AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel _isStreaming SKIPPED (stale job)")
-                }
-                AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob EXIT")
-            }
-        }
+        // Peacock Mythos: no queue to resume; keep any waiting text as a draft.
+        nmRestoreQueueAsDraft()
+        return
     }
 
     /**
@@ -12453,12 +12966,17 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
     fun resume() {
         if (!sessionLoaded.value) return // Peacock Mythos: keep drafts/history intact until initial restore completes.
         if (_isStreaming.value || !_canResume.value) return
+        // Peacock Mythos: gate and claim before resuming a turn.
+        nmPeacockGateBlock()?.let { block ->
+            _error.value = block
+            return
+        }
         val provider = currentProvider ?: run {
             _error.value = context.getString(R.string.nm_chat_no_model) // Peacock Mythos: where to fix it, in the person's language
             return
         }
+        if (nmBeginTurn() == null) return
         _canResume.value = false
-        _nmContinueAsk.value = null // Peacock Mythos
         _error.value = null
         // [T-error-persist-android] resume() follows finalizeAtTurnLimit's
         // setInlineError (which persisted an error sticker on the last assistant

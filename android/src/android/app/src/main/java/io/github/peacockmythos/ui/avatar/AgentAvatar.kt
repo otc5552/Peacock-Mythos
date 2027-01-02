@@ -307,20 +307,15 @@ fun AgentAvatarDisc(
     contentDescription: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier
-            .size(discSize)
-            .clip(CircleShape)
-            .background(io.github.peacockmythos.ui.home.avatarDiscColor()),
-        contentAlignment = androidx.compose.ui.Alignment.Center,
-    ) {
-        AgentAvatar(
-            mood = mood,
-            size = discSize,
-            contentDescription = contentDescription,
-            onClick = onClick,
-        )
-    }
+    // Peacock Mythos: the header disc is the owner's glowing peacock with
+    // its feathers turning in a circle around it (PeacockAvatar).
+    PeacockAvatar(
+        mood = mood,
+        size = discSize,
+        modifier = modifier,
+        contentDescription = contentDescription,
+        onClick = onClick,
+    )
 }
 
 /**

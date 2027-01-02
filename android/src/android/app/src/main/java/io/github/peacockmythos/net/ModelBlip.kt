@@ -20,7 +20,7 @@ object ModelBlip {
 
     /** The errors the chat retries on the same model: the transport, a transient, a 5xx. */
     fun isBlip(e: Throwable): Boolean = when (e) {
-        is LLMError.NetworkError, is LLMError.TransientError -> true
+        is LLMError.NetworkError, is LLMError.TransientError, is LLMError.Connection -> true // Peacock Mythos: a dropped laptop connection is a blip
         is LLMError.ProviderError -> FIVE_HUNDRED.containsMatchIn(e.detail)
         is LLMError -> false
         else -> e is IOException

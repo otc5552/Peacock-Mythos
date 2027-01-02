@@ -46,9 +46,10 @@ private fun statusLine(s: UpdateCheck.State): String = when {
     else -> stringResource(R.string.nm_version_have, s.latest.orEmpty())
 }
 
-/** The tap: off to the download page when a newer build is out, otherwise a fresh check. */
+/** The tap: a fresh check. Installing is the one update channel's job
+ *  (UpdateChecker on launch / Settings), never a download page. */
 private fun onTap(context: Context, s: UpdateCheck.State) {
-    if (s.newer) openExternalUrl(context, UpdateCheck.DOWNLOAD_URL) else if (!s.checking) UpdateCheck.checkNow(context)
+    if (!s.checking) UpdateCheck.checkNow(context)
 }
 
 /** Reads the kept state and runs the daily check the first time the row is on screen. */

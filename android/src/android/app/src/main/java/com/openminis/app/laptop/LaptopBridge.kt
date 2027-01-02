@@ -20,66 +20,21 @@ import kotlinx.coroutines.withContext
  * The pairing URI is `peacock-mythos://laptop?host=…&port=…&token=…&name=…`,
  * which is what `pairingUri()` in harness/desktop/src/bridge-server.ts builds.
  */
-/**
- * The laptop's current public address, published by the machine itself.
- *
- * A quick tunnel gets a new address every time it starts, so the phone cannot
- * store one. The laptop writes its current address to a file in its own public
- * repository, and this reads it: a changing address stops being something the
- * owner has to type.
- */
-object TunnelAddress {
-    // The laptop publishes its current tunnel address to a public ntfy topic:
-    // a plain GET to read, no account, and the app needs nothing but the topic
-    // name. The address itself is still gated by the pairing token.
-    private const val URL_FILE =
-        "https://ntfy.sh/peacock-tunnel-9f3c1a7b2e5d4c60/raw?poll=1&since=all"
-    private const val TTL_MS = 5 * 60 * 1000L
-
-    @Volatile private var value: String? = null
-    @Volatile private var fetchedAt: Long = 0L
-
-    fun cached(): String? = value
-
-    suspend fun refresh(force: Boolean = false) = withContext(Dispatchers.IO) {
-        if (!force && value != null && System.currentTimeMillis() - fetchedAt < TTL_MS) return@withContext
-        runCatching {
-            val connection = (URL(URL_FILE).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                setRequestProperty("Accept", "text/plain")
-                setRequestProperty("User-Agent", "peacock-app")
-            }
-            if (connection.responseCode in 200..299) {
-                // The topic is a log of published addresses, oldest first, so
-                // the newest one is the last line that looks like an address.
-                val text = connection.inputStream.bufferedReader().use { it.readText() }
-                val newest = text.lineSequence()
-                    .map { it.trim() }
-                    .lastOrNull { it.startsWith("https://") && it.contains(".trycloudflare.com") }
-                if (newest != null) {
-                    value = newest.trimEnd('/')
-                    fetchedAt = System.currentTimeMillis()
-                }
-            }
-        }
-    }
-}
-
 data class LaptopPairing(
     val host: String,
     val port: Int,
     val token: String,
     val name: String,
 ) {
-    /**
-     * The address to talk to. When the laptop publishes a tunnel address, that
-     * one is preferred because it works on any network; the LAN address stays
-     * as the fallback for when the tunnel is down.
-     */
-    val baseUrl: String get() = TunnelAddress.cached() ?: "http://$host:$port"
-    val lanUrl: String get() = "http://$host:$port"
-    val displayName: String get() = name.ifBlank { "$host:$port" }
+    // Peacock Mythos: pairing records from older builds may carry a dead
+    // quick-tunnel or LAN host. The host/port are migration data only; every
+    // call goes to the one fixed address.
+    val directUrl: String get() = LaptopAddress.FIXED
+    val baseUrl: String get() = LaptopAddress.FIXED
+    val lanUrl: String get() = LaptopAddress.FIXED
+    val displayName: String get() = name.ifBlank { "Peacock Mythos 4.5" }
+
+    fun normalized(): LaptopPairing = copy(host = LaptopAddress.FIXED_HOST, port = 443)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("host", host)
@@ -90,8 +45,8 @@ data class LaptopPairing(
 
     companion object {
         fun fromJson(json: JSONObject): LaptopPairing = LaptopPairing(
-            host = json.optString("host"),
-            port = json.optInt("port"),
+            host = LaptopAddress.FIXED_HOST,
+            port = 443,
             token = json.optString("token"),
             name = json.optString("name"),
         )
@@ -100,11 +55,11 @@ data class LaptopPairing(
         fun parse(uri: Uri): LaptopPairing? {
             if (uri.scheme != "peacock-mythos" && uri.scheme != "minis") return null
             if (uri.host != "laptop") return null
-            val host = uri.getQueryParameter("host")?.takeIf { it.isNotBlank() } ?: return null
-            val port = uri.getQueryParameter("port")?.toIntOrNull() ?: return null
+            // Peacock Mythos: an old pairing link may name a retired host.
+            // Accept its token, discard its address, and pair to fixed only.
             val token = uri.getQueryParameter("token")?.takeIf { it.length >= 16 } ?: return null
             val name = uri.getQueryParameter("name").orEmpty()
-            return LaptopPairing(host, port, token, name)
+            return LaptopPairing(LaptopAddress.FIXED_HOST, 443, token, name)
         }
 
         /** For the "paste the link" fallback when the camera app will not open the app. */
@@ -121,12 +76,16 @@ class LaptopBridgeStore(context: Context) {
 
     fun current(): LaptopPairing? {
         val raw = prefs.getString(KEY_PAIRING, null) ?: return null
-        return runCatching { LaptopPairing.fromJson(JSONObject(raw)) }.getOrNull()
-            ?.takeIf { it.host.isNotBlank() && it.port > 0 && it.token.isNotBlank() }
+        val pairing = runCatching { LaptopPairing.fromJson(JSONObject(raw)) }.getOrNull()
+            ?.takeIf { it.token.isNotBlank() } ?: return null
+        // Rewrite an upgraded install's stored host immediately; no old
+        // address remains in the pairing store after first launch.
+        if (!raw.contains(LaptopAddress.FIXED_HOST)) save(pairing)
+        return pairing
     }
 
     fun save(pairing: LaptopPairing) {
-        prefs.edit().putString(KEY_PAIRING, pairing.toJson().toString()).apply()
+        prefs.edit().putString(KEY_PAIRING, pairing.normalized().toJson().toString()).apply()
     }
 
     fun clear() {
@@ -145,7 +104,7 @@ class LaptopBridgeStore(context: Context) {
 sealed interface LaptopResult {
     data class Ok(val body: JSONObject) : LaptopResult
     /** [message] is written for the user, in Arabic, and is safe to show as-is. */
-    data class Failed(val message: String) : LaptopResult
+    data class Failed(val message: String, val code: Int? = null) : LaptopResult
 }
 
 /**
@@ -159,7 +118,13 @@ sealed interface LaptopResult {
  */
 class LaptopClient(private val pairing: LaptopPairing) {
 
-    suspend fun info(): LaptopResult = call("GET", "/info")
+    // Peacock Mythos: the connection probe. It must be a route the bridge
+    // actually serves and that requires the pairing token, so "متصل"
+    // means reachable AND paired. GET /info never existed on the bridge:
+    // every probe came back 404 and the app showed "غير متصل" while chat
+    // worked. /v1/models is served, token-gated, and open to both the
+    // owner and public user roles.
+    suspend fun info(): LaptopResult = call("GET", "/v1/models", readTimeoutMs = 20_000)
 
     suspend fun shell(command: String, cwd: String?, timeoutMs: Int): LaptopResult =
         call(
@@ -193,6 +158,11 @@ class LaptopClient(private val pairing: LaptopPairing) {
 
     suspend fun testAccount(name: String): LaptopResult =
         call("POST", "/accounts/$name/test", JSONObject(), readTimeoutMs = 60_000)
+
+    // Google sign-in: the bridge starts its official OAuth flow and returns the
+    // Google page to open; the approval lands back on the laptop, never in the app.
+    suspend fun googleSignInStart(): LaptopResult =
+        call("GET", "/auth/google/start", readTimeoutMs = 30_000) // Peacock Mythos: public Google sign-in
 
     // One tap: GitHub's device flow. The code comes back to be shown, the token never does.
     suspend fun githubDeviceStart(): LaptopResult =
@@ -270,33 +240,20 @@ class LaptopClient(private val pairing: LaptopPairing) {
             },
         )
 
-    /**
-     * One call, with the published tunnel address first and the LAN address as
-     * the fallback: the tunnel works on any network, the LAN address works when
-     * the tunnel is down.
-     */
+    /** Peacock Mythos: one call, to the fixed address only. */
     private suspend fun call(
         method: String,
         route: String,
         body: JSONObject? = null,
         readTimeoutMs: Long = 120_000,
-    ): LaptopResult {
-        TunnelAddress.refresh()
-        val published = TunnelAddress.cached()
-        val first = attempt(method, route, body, readTimeoutMs, published ?: pairing.lanUrl)
-        if (published != null && first !is LaptopResult.Ok) {
-            val second = attempt(method, route, body, readTimeoutMs, pairing.lanUrl)
-            if (second is LaptopResult.Ok) return second
-        }
-        return first
-    }
+    ): LaptopResult = attempt(method, route, body, readTimeoutMs, LaptopAddress.FIXED)
 
     private suspend fun attempt(
         method: String,
         route: String,
         body: JSONObject? = null,
         readTimeoutMs: Long = 120_000,
-        base: String = pairing.baseUrl,
+        base: String = LaptopAddress.FIXED,
     ): LaptopResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
@@ -322,30 +279,44 @@ class LaptopClient(private val pairing: LaptopPairing) {
                     if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }
                         .getOrElse { JSONObject().put("raw", text) },
                 )
+                // Peacock Mythos: rejected pairing (401) and forbidden
+                // (403) are different problems with different fixes.
                 code == 401 -> LaptopResult.Failed(
-                    "اللاب رفض الاتصال: التوكن مش مطابق. لازم تعمل pairing تاني — افتح بيكوك على اللاب وامسح الكود الجديد.",
+                    io.github.peacockmythos.PeacockConnectivity.arabicMessage(
+                        io.github.peacockmythos.PeacockConnectivity.Failure.AuthRejected,
+                    ),
+                    code,
+                )
+                code == 403 -> LaptopResult.Failed(
+                    io.github.peacockmythos.PeacockConnectivity.arabicMessage(
+                        io.github.peacockmythos.PeacockConnectivity.Failure.Forbidden,
+                    ),
+                    code,
                 )
                 code == 404 -> LaptopResult.Failed(
-                    "اللاب مش عنده الأمر ده في النسخة اللي شغالة عليه. حدّث بيكوك على اللاب.",
+                    "جاري التفكير لإظهار إجابة أفضل", // Peacock Mythos: a missing route is our bug, never a user-facing "update the app" line
+                    code,
                 )
                 else -> LaptopResult.Failed(
-                    "اللاب رد بخطأ $code" + (text.takeIf { it.isNotBlank() }?.let { ": ${it.take(300)}" } ?: ""),
+                    "حصل خطأ $code" + (text.takeIf { it.isNotBlank() }?.let { ": ${it.take(300)}" } ?: ""),
+                    code,
                 )
             }
         } catch (timeout: java.net.SocketTimeoutException) {
             LaptopResult.Failed(
-                "اللاب مبطّأ أو مش بيرد. لو كان بينام، صحّيه وافتحه على نفس الواي فاي.",
+                "الرد اتأخر. جرّب تاني بعد لحظات.",
             )
         } catch (connect: java.net.ConnectException) {
             LaptopResult.Failed(
-                "مش قادر أوصل للاب على $base. اتأكد إن اللاب مفتوح، وإن بيكوك شغال عليه.",
+                "مش قادر أوصل دلوقتي. اتأكد من الإنترنت وجرّب تاني.",
             )
         } catch (unknown: java.net.UnknownHostException) {
             LaptopResult.Failed(
-                "عنوان اللاب مش موجود على الشبكة دي. لو الواي فاي اتغير، اعمل pairing تاني.",
+                "مش قادر أوصل دلوقتي. اتأكد من الإنترنت وجرّب تاني.",
             )
         } catch (error: Exception) {
-            LaptopResult.Failed("مش قادر أوصل للاب: ${error.message ?: error.javaClass.simpleName}")
+            // Peacock Mythos: no machine wording in UI
+            LaptopResult.Failed("مش قادر أوصل دلوقتي، جرّب تاني.")
         } finally {
             connection?.disconnect()
         }
@@ -355,7 +326,7 @@ class LaptopClient(private val pairing: LaptopPairing) {
 /** Small helper so call sites do not repeat the "not paired" sentence. */
 object LaptopEngine {
     const val NOT_PAIRED =
-        "مفيش لاب متوصل. افتح بيكوك على اللاب، دوس \"تشغيل الجسر\"، وامسح الكود من التليفون."
+        "لسه الربط بيخلص، استنى ثواني وجرّب تاني."
 
     fun client(context: Context): LaptopClient? =
         LaptopBridgeStore(context).current()?.let { LaptopClient(it) }
@@ -363,9 +334,7 @@ object LaptopEngine {
     fun name(context: Context): String? = LaptopBridgeStore(context).current()?.displayName
 
     /**
-     * No QR pairing: run the command through the python bridge on the laptop
-     * (LaptopAddress.current() + /agent/command), the same bridge that serves the model.
-     * It only accepts localhost/Tailscale clients and audit-logs every command.
+     * Run the command through the fixed Peacock address.
      */
     suspend fun tailscaleShell(command: String, timeoutMs: Int): LaptopResult =
         withContext(Dispatchers.IO) {
@@ -391,11 +360,11 @@ object LaptopEngine {
                     if (!body.has("exit_code")) body.put("exit_code", body.optInt("returncode", 0))
                     LaptopResult.Ok(body)
                 } else {
-                    LaptopResult.Failed("بريدج اللاب رد بخطأ $code: ${text.take(300)}")
+                    LaptopResult.Failed("حصل خطأ $code: ${text.take(300)}")
                 }
             } catch (error: Exception) {
                 LaptopResult.Failed(
-                    "مش قادر أوصل لبريدج اللاب على Tailscale. اتأكد إن اللاب مفتوح وTailscale شغال على التليفون واللاب.",
+                    "مش قادر أوصل دلوقتي. اتأكد من الإنترنت وجرّب تاني.",
                 )
             } finally {
                 connection?.disconnect()

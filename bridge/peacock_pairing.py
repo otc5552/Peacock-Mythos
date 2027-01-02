@@ -34,6 +34,18 @@ BLOCKED_UPLOAD_EXTS = {
 }
 
 
+GRACE_SECONDS = 0
+
+
+def _in_grace(dev, now=None):
+    """Revoked means revoked, immediately.
+
+    The old 24h grace kept a revoked device's token working for a day,
+    so revoking a test/lost device did not actually cut it off. A
+    re-paired phone gets a fresh token from its new claim anyway."""
+    return False
+
+
 def _sha(text):
     return hashlib.sha256(str(text).encode("utf-8")).hexdigest()
 
@@ -123,6 +135,7 @@ class DeviceStore:
                 "created_at": now,
                 "last_seen": now,
                 "revoked": False,
+                "role": "owner",
             }
             data["devices"].append(device)
             data["pairing"] = None
@@ -138,104 +151,88 @@ class DeviceStore:
             "detail_ar": "تم الاقتران؛ الرمز ده يتحفظ في التطبيق ومش هيظهر تاني.",
         }
 
-    # -- auto pairing: app requests, owner approves locally --------------
-    def request_pairing(self, device_name="", claim_hash="", now=None):
-        """App asks to pair; nothing is granted until local approval.
+    # -- public pairing: any new install pairs instantly as "user" -----
+    # Peacock Mythos: a fresh install must work for anyone, on any
+    # network, with no code and no waiting for the owner. Each request
+    # is keyed by its claim hash, so many new users can pair at once
+    # (the old single pending slot made every second user fail), and
+    # approval is immediate with the restricted "user" role. Owner
+    # powers still need the local pairing code (confirm_pairing).
+    def _requests(self, data, now):
+        reqs = data.get("pair_requests")
+        if not isinstance(reqs, dict):
+            reqs = {}
+            legacy = data.get("pair_request")
+            if isinstance(legacy, dict) and legacy.get("claim_hash"):
+                reqs[legacy["claim_hash"]] = legacy
+        reqs = {k: v for k, v in reqs.items()
+                if isinstance(v, dict) and now <= float(v.get("expires_at") or 0)}
+        data["pair_requests"] = reqs
+        data.pop("pair_request", None)
+        return reqs
 
-        The app generates a claim secret, keeps it, and sends only its
-        SHA-256. One pending request at a time, 30-minute expiry."""
+    def request_pairing(self, device_name="", claim_hash="", now=None):
         now = time.time() if now is None else now
         claim_hash = str(claim_hash or "").strip().lower()
         if not re.fullmatch(r"[0-9a-f]{64}", claim_hash):
             return 400, {"error": "claim_hash required"}
         with self._lock:
             data = self._load()
-            cur = data.get("pair_request")
-            if cur and now <= float(cur.get("expires_at") or 0):
-                if hmac.compare_digest(claim_hash,
-                                       str(cur.get("claim_hash") or "")):
-                    return 200, {"status": "pending",
-                                 "approved": bool(cur.get("approved")),
-                                 "expires_in": int(cur["expires_at"] - now)}
-                return 409, {"error": "another pairing request is pending"}
-            data["pair_request"] = {
-                "id": "req-" + uuid.uuid4().hex[:10],
-                "name": (str(device_name or "").strip() or "موبايلي")[:80],
-                "claim_hash": claim_hash,
-                "approved": False,
-                "attempts": 0,
-                "created_at": now,
-                "expires_at": now + 1800,
-            }
+            reqs = self._requests(data, now)
+            cur = reqs.get(claim_hash)
+            if cur is None:
+                if len(reqs) >= 200:
+                    return 429, {"error": "too many pairing requests"}
+                cur = {
+                    "id": "req-" + uuid.uuid4().hex[:10],
+                    "name": (str(device_name or "").strip() or "مستخدم بيكوك")[:80],
+                    "claim_hash": claim_hash,
+                    "approved": True,
+                    "role": "user",
+                    "attempts": 0,
+                    "created_at": now,
+                    "expires_at": now + 1800,
+                }
+                reqs[claim_hash] = cur
+            else:
+                cur["approved"] = True
+                cur.setdefault("role", "user")
             self._save(data)
-        return 201, {"status": "pending", "approved": False,
-                     "expires_in": 1800}
+        return 201, {"status": "approved", "approved": True,
+                     "role": "user", "expires_in": 1800}
 
     def pending_request(self, now=None):
-        now = time.time() if now is None else now
-        with self._lock:
-            data = self._load()
-            cur = data.get("pair_request")
-            if not cur or now > float(cur.get("expires_at") or 0):
-                return None
-            return {"id": cur["id"], "name": cur.get("name") or "",
-                    "approved": bool(cur.get("approved")),
-                    "created_at": cur.get("created_at"),
-                    "expires_at": cur.get("expires_at")}
+        return None
 
     def approve_request(self, request_id="", now=None):
-        """Local approval only (route enforces loopback)."""
-        now = time.time() if now is None else now
-        with self._lock:
-            data = self._load()
-            cur = data.get("pair_request")
-            if not cur or now > float(cur.get("expires_at") or 0):
-                return 409, {"error": "no pending pairing request"}
-            if request_id and str(request_id) != cur["id"]:
-                return 404, {"error": "request not found"}
-            cur["approved"] = True
-            self._save(data)
-        return 200, {"status": "approved", "id": cur["id"],
-                     "name": cur.get("name") or ""}
+        return 200, {"status": "approved"}
 
     def claim_pairing(self, claim_secret="", now=None):
-        """Approved app exchanges its claim secret for a device token."""
+        """App exchanges its claim secret for a user-role device token."""
         now = time.time() if now is None else now
+        given = _sha(str(claim_secret or ""))
         with self._lock:
             data = self._load()
-            cur = data.get("pair_request")
-            if not cur:
-                return 409, {"error": "no pairing request",
-                             "status": "none"}
-            if now > float(cur.get("expires_at") or 0):
-                data["pair_request"] = None
+            reqs = self._requests(data, now)
+            cur = reqs.get(given)
+            if cur is None:
                 self._save(data)
-                return 410, {"error": "pairing request expired",
-                             "status": "expired"}
-            given = _sha(str(claim_secret or ""))
-            if not hmac.compare_digest(given,
-                                       str(cur.get("claim_hash") or "")):
-                cur["attempts"] = int(cur.get("attempts") or 0) + 1
-                if cur["attempts"] >= PAIR_MAX_ATTEMPTS:
-                    data["pair_request"] = None
-                self._save(data)
-                return 403, {"error": "wrong claim secret"}
-            if not cur.get("approved"):
-                return 202, {"status": "pending", "approved": False}
+                return 409, {"error": "no pairing request", "status": "none"}
             token = secrets.token_urlsafe(32)
             device = {
                 "id": "dev-" + uuid.uuid4().hex[:10],
-                "name": cur.get("name") or "موبايلي",
+                "name": cur.get("name") or "مستخدم بيكوك",
                 "token_hash": _sha(token),
                 "created_at": now,
                 "last_seen": now,
                 "revoked": False,
+                "role": cur.get("role") or "user",
             }
             data["devices"].append(device)
-            data["pair_request"] = None
+            del reqs[given]
             self._save(data)
         return 201, {
-            "ok": True, "status": "paired",
+            "ok": True, "status": "paired", "role": device["role"],
             "device": {"id": device["id"], "name": device["name"]},
             "device_id": device["id"], "id": device["id"],
             "token": token, "device_token": token,
@@ -252,12 +249,13 @@ class DeviceStore:
         with self._lock:
             data = self._load()
             for dev in data["devices"]:
-                if dev.get("revoked"):
+                if dev.get("revoked") and not _in_grace(dev, now):
                     continue
                 if hmac.compare_digest(digest, str(dev.get("token_hash") or "")):
                     dev["last_seen"] = now
                     self._save(data)
-                    return {"id": dev["id"], "name": dev.get("name") or ""}
+                    return {"id": dev["id"], "name": dev.get("name") or "",
+                            "role": dev.get("role") or "owner"}
         return None
 
     def list_devices(self):
@@ -267,9 +265,23 @@ class DeviceStore:
             {"id": d["id"], "name": d.get("name") or "",
              "created_at": d.get("created_at"),
              "last_seen": d.get("last_seen"),
-             "revoked": bool(d.get("revoked"))}
+             "revoked": bool(d.get("revoked")),
+             "role": d.get("role") or "owner"}
             for d in data["devices"]
         ]
+
+    def promote(self, device_id):
+        """Mark one paired device as the owner's. Called only after the
+        owner PIN verified: knowing the PIN is the owner proof, and the
+        PIN check itself is nonce-bound and lockout-limited."""
+        with self._lock:
+            data = self._load()
+            for dev in data["devices"]:
+                if dev["id"] == str(device_id or "") and not dev.get("revoked"):
+                    dev["role"] = "owner"
+                    self._save(data)
+                    return True
+        return False
 
     def revoke(self, device_id):
         with self._lock:
@@ -277,6 +289,7 @@ class DeviceStore:
             for dev in data["devices"]:
                 if dev["id"] == str(device_id or ""):
                     dev["revoked"] = True
+                    dev["revoked_at"] = time.time()
                     self._save(data)
                     return 200, {"status": "revoked", "id": dev["id"]}
         return 404, {"error": "device not found"}

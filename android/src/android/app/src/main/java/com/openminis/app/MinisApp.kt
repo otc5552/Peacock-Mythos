@@ -22,17 +22,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Peacock Mythos frontend-only build.
- *
- * The phone app is only a window: the model, personality, memory,
- * ecosystem and tools all live in Peacock Bridge on the laptop.
- * Nothing heavy is initialised here on purpose.
- *
- * The legacy members below are declared but never initialised, purely so
- * the retired local-tool code still compiles; R8 then removes that code
- * from the published APK because nothing reachable references it.
- * [subsystemsInitialized] stays false forever, so every null-safe view
- * returns null and no caller can touch an unassigned lateinit.
+ * Peacock Mythos: the nanoMuse/OpenMinis interface restored as the app
+ * entry (owner direction 2026-12-29), with the model and agent backend
+ * on the laptop bridge. The repositories the Compose UI reads are
+ * initialised here exactly as upstream did before the hand-drawn
+ * frontend replaced them; the local sandbox/offload bring-up stays off
+ * because no native payload ships in this build.
  */
 class MinisApp : Application(), ImageLoaderFactory {
 
@@ -86,6 +81,65 @@ class MinisApp : Application(), ImageLoaderFactory {
 
     val sharedBrowserTabPool: BrowserTabPool by lazy {
         BrowserTabPool(this).also { it.setSession("minis-browser-use") }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        runCatching { com.openminis.app.service.SessionActivityTracker.init(this) } // Peacock Mythos
+        // Peacock Mythos: session/access policy ready before navigation,
+        // as in the upstream entry this build restores.
+        runCatching { io.github.peacockmythos.guard.SessionAccess.initialize(this) }
+        runCatching { io.github.peacockmythos.guard.AppAccess.initialize(this) }
+        runCatching { com.openminis.app.data.FastModePrefs.prime(this) }
+        runCatching { com.openminis.app.data.AutoCompactPrefs.prime(this) }
+        dbVersionDecision = runCatching { DatabaseVersionGuard.evaluate(this) }
+            .getOrDefault(DatabaseVersionGuard.Decision.PROCEED)
+        try {
+            if (dbVersionDecision ==
+                DatabaseVersionGuard.Decision.SHOW_NEWER_DB_GUIDANCE
+            ) {
+                error("on-disk chat schema is newer than this build")
+            }
+            database = AppDatabase.getInstance(this)
+            chatRepository = ChatRepository(database.chatDao())
+            providerRepository = ProviderRepository(this)
+            envVarRepository = EnvVarRepository(this)
+            skillRepository = SkillRepository(this)
+            mcpRepository = MCPRepository(this)
+            memoryRepository = MemoryRepository(
+                java.io.File(filesDir, "minis-global/memory"))
+            webAppShortcutRepository =
+                WebAppShortcutRepository(database.webAppShortcutDao())
+            mountedFoldersStore = MountedFoldersStore(this)
+            backgroundSettingsRepository = BackgroundSettingsRepository(this)
+            backgroundTaskNotifier = BackgroundTaskNotifier(
+                context = this,
+                chatRepository = chatRepository,
+                backgroundSettings = backgroundSettingsRepository,
+                isAppForeground = ::isAppForeground,
+            )
+            subsystemsInitialized = true
+            // Peacock Mythos: the feed store, its daily routine, check-ins
+            // and the scheduled-task alarms only exist once FeedFlow is
+            // initialised; nothing called it, so the feed stayed empty and
+            // no routine was ever armed. The event poller likewise only
+            // started after a reboot, so reminders never notified.
+            runCatching { io.github.peacockmythos.feed.FeedFlow.init(this) }
+            runCatching {
+                com.openminis.app.scheduled.ScheduledTaskManager(this).rescheduleAll()
+            }
+            runCatching {
+                val svc = android.content.Intent(
+                    this, io.github.peacockmythos.notify.EventPollService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc)
+                else startService(svc)
+            }
+        } catch (t: Throwable) {
+            // subsystemsInitialized stays false; MainActivity shows the
+            // recoverable guidance instead of composing against
+            // unassigned repositories.
+            android.util.Log.e("MinisApp", "subsystem init failed", t)
+        }
     }
 
     override fun newImageLoader(): ImageLoader =

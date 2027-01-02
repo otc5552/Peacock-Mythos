@@ -213,7 +213,7 @@ class ProviderRepository(private val context: Context) {
                     // _configLoaded true and takes precedence; we must not clobber
                     // it with the stale on-disk snapshot.
                     if (!_configLoaded.value) {
-                        _config.value = loaded
+                        _config.value = normalizePeacockConfig(loaded)
                         _configLoaded.value = true
                         android.util.Log.i(
                             "ProviderRepo",
@@ -512,6 +512,40 @@ class ProviderRepository(private val context: Context) {
     // read `config.value` directly and must be able to force the lazy load —
     // on a cold process they otherwise report an EMPTY config, which reads as
     // "all your providers are gone" rather than "not loaded yet".
+    /**
+     * Peacock Mythos: one normalization for BOTH load paths (the async
+     * loader and [ensureConfigLoaded]). Display name is 4.5 (routing id
+     * stays peacock-mythos-4.4 so the bridge keeps resolving it), no
+     * "(local)" wording, and the context window/output cap are the one
+     * declared pair — whichever thread loads first, compaction sees
+     * the same numbers.
+     */
+    private fun normalizePeacockConfig(loaded: ProviderConfig): ProviderConfig =
+        loaded.copy(
+            instances = loaded.instances.map { instance ->
+                if (instance.id == io.github.peacockmythos.PeacockConnectivity.FIXED_INSTANCE_ID &&
+                    instance.label != "Peacock Mythos 4.5"
+                ) {
+                    instance.copy(label = "Peacock Mythos 4.5")
+                } else {
+                    instance
+                }
+            }.toMutableList(),
+            modelEntries = loaded.modelEntries.map { entry ->
+                if (entry.baseModel.id == io.github.peacockmythos.PeacockConnectivity.MODEL_ID) {
+                    entry.copy(
+                        baseModel = entry.baseModel.copy(
+                            displayName = "Peacock Mythos 4.5",
+                            contextWindow = io.github.peacockmythos.PeacockConnectivity.CONTEXT_WINDOW,
+                            maxOutputTokens = io.github.peacockmythos.PeacockConnectivity.MAX_OUTPUT_TOKENS,
+                        ),
+                    )
+                } else {
+                    entry
+                }
+            }.toMutableList(),
+        )
+
     internal fun ensureConfigLoaded() {
         if (_configLoaded.value) return
         synchronized(configLock) {
@@ -532,35 +566,7 @@ class ProviderRepository(private val context: Context) {
                 )
                 return
             }
-            // Peacock Mythos 4.5: rename the seeded local model/provider
-            // for display on existing installs; routing id stays
-            // peacock-mythos-4.4 so the bridge keeps resolving it.
-            _config.value = loaded.copy(
-                instances = loaded.instances.map { instance ->
-                    if (instance.label == "Peacock Mythos 4.4 (local)" ||
-                        instance.label == "Peacock Mythos 4.4"
-                    ) {
-                        instance.copy(label = "Peacock Mythos 4.5 (local)")
-                    } else {
-                        instance
-                    }
-                }.toMutableList(),
-                modelEntries = loaded.modelEntries.map { entry ->
-                    if (entry.baseModel.id == "peacock-mythos-4.4") {
-                        // Local Gemma window is 16384; declaring more makes
-                        // compaction trigger too late and fail on the bridge.
-                        entry.copy(
-                            baseModel = entry.baseModel.copy(
-                                displayName = "Peacock Mythos 4.5",
-                                contextWindow = 16384,
-                                maxOutputTokens = 2048,
-                            ),
-                        )
-                    } else {
-                        entry
-                    }
-                }.toMutableList(),
-            )
+            _config.value = normalizePeacockConfig(loaded)
             _configLoaded.value = true
         }
         // [T-android-thinking-rules-phase2] Warm the resolver's custom-rule cache once
@@ -679,33 +685,103 @@ class ProviderRepository(private val context: Context) {
     }
 
 
-    /** Peacock: seed laptop Mythos via Tailscale bridge if absent, make it default. */
+    /**
+     * Peacock Mythos: one fixed laptop instance, never a seeded duplicate.
+     *
+     * An older build seeded a random-UUID instance with a dummy key here,
+     * competing with MainActivity's fixed `peacock-laptop-model` instance
+     * that holds the real pairing token; chat could select the dummy one
+     * and fail auth forever. This now only migrates: duplicates are merged
+     * into the fixed instance (adopting a real token/address when the fixed
+     * one lacks them), the dummy key is dropped, and the selection is
+     * repaired to point at the fixed entry and fixed address.
+     */
+    // Peacock Mythos: retired Peacock addresses are never stored again.
+    // Imports, sync, settings, and upgrades all pass through here.
+    private fun sanitizeRetiredAddress(instance: ProviderInstance): ProviderInstance {
+        val clean = com.openminis.app.laptop.LaptopAddress.sanitize(instance.customBaseURL)
+        return if (clean == instance.customBaseURL) instance
+        else instance.copy(customBaseURL = clean?.removeSuffix("/v1"))
+    }
+
     fun ensurePeacockProvider() = synchronized(configLock) {
         ensureConfigLoaded()
-        val existing = _config.value.instances.firstOrNull {
-            com.openminis.app.laptop.LaptopAddress.isLaptop(it.customBaseURL)
+        // Upgrade purge: any provider row still carrying a retired Peacock
+        // address is rewritten to the fixed address before anything can call it.
+        val purged = workingCopy()
+        var changed = false
+        purged.instances.replaceAll { instance ->
+            sanitizeRetiredAddress(instance).also {
+                if (it.customBaseURL != instance.customBaseURL) changed = true
+            }
         }
-        if (existing == null) {
-            val instance = ProviderInstance(
-                id = java.util.UUID.randomUUID().toString(),
-                label = "Peacock Mythos 4.5 (local)",
-                providerType = ProviderType.openAI,
-                credentialType = ProviderCredential.apiKey,
-                customBaseURL = com.openminis.app.laptop.LaptopAddress.current() + "/v1",
-                appendV1Suffix = false,
+        if (changed) saveConfig(purged)
+        val connectivity = io.github.peacockmythos.PeacockConnectivity
+        val infos = _config.value.instances.map { instance ->
+            io.github.peacockmythos.PeacockConnectivity.InstanceInfo(
+                id = instance.id,
+                label = instance.label,
+                baseUrl = instance.customBaseURL,
+                hasRealToken = connectivity.hasRealToken(loadApiKey(instance.id)),
+                hasPeacockModel = _config.value.modelEntries.any {
+                    it.providerInstanceId == instance.id &&
+                        it.baseModel.id == connectivity.MODEL_ID
+                },
+                isLaptopUrl = com.openminis.app.laptop.LaptopAddress.isLaptop(instance.customBaseURL),
             )
-            addInstance(instance)
-            saveApiKey(instance.id, "dummy")
         }
-        val entry = _config.value.modelEntries.firstOrNull {
-            it.baseModel.id == "peacock-mythos-4.4"
+        val plan = connectivity.planMerge(infos)
+        // The dummy placeholder is not a credential; drop it wherever it sits.
+        for (info in infos.filter { connectivity.isPeacockInstance(it) }) {
+            if (loadApiKey(info.id)?.trim() == connectivity.DUMMY_KEY) deleteApiKey(info.id)
         }
-        if (entry != null && lastUsedEntryId == null) {
-            lastUsedEntryId = entry.id
+        if (plan.removeIds.isNotEmpty()) {
+            val adoptToken = plan.adoptTokenFrom?.let { loadApiKey(it) }
+                ?.takeIf { connectivity.hasRealToken(it) }
+            // Peacock Mythos: never adopt an old address from a duplicate.
+            val adoptAddress = com.openminis.app.laptop.LaptopAddress.FIXED
+            if (plan.createFixed) {
+                addInstance(
+                    ProviderInstance(
+                        id = connectivity.FIXED_INSTANCE_ID,
+                        label = "Peacock Mythos 4.5",
+                        providerType = ProviderType.openAI,
+                        credentialType = ProviderCredential.apiKey,
+                        customBaseURL = adoptAddress,
+                        appendV1Suffix = true,
+                    ),
+                )
+            } else {
+                instance(connectivity.FIXED_INSTANCE_ID)?.let { fixed ->
+                    updateInstance(fixed.copy(customBaseURL = adoptAddress))
+                }
+            }
+            // Adopt before removing: removeInstance deletes the duplicate's key.
+            if (adoptToken != null) saveApiKey(connectivity.FIXED_INSTANCE_ID, adoptToken)
+            plan.removeIds.forEach { removeInstance(it) }
+            android.util.Log.i(
+                "ProviderRepo",
+                "[Peacock] merged ${plan.removeIds.size} duplicate laptop instance(s) into ${connectivity.FIXED_INSTANCE_ID}",
+            )
+        }
+        // Repair the selection: it must point at a living entry, and when it
+        // pointed at a merged duplicate (or nothing), at the fixed entry.
+        val fixedEntry = _config.value.modelEntries.firstOrNull {
+            it.providerInstanceId == connectivity.FIXED_INSTANCE_ID &&
+                it.baseModel.id == connectivity.MODEL_ID
+        } ?: _config.value.modelEntries.firstOrNull {
+            it.baseModel.id == connectivity.MODEL_ID
+        }
+        if (fixedEntry != null) {
+            val selected = _config.value.modelEntries.firstOrNull { it.id == lastUsedEntryId }
+            if (selected == null || selected.providerInstanceId in plan.removeIds) {
+                lastUsedEntryId = fixedEntry.id
+            }
         }
     }
 
-    fun addInstance(instance: ProviderInstance): Unit = synchronized(configLock) {
+    fun addInstance(rawInstance: ProviderInstance): Unit = synchronized(configLock) {
+        val instance = sanitizeRetiredAddress(rawInstance)
         ensureConfigLoaded()
         val config = workingCopy()
         config.instances.add(instance)
@@ -728,7 +804,7 @@ class ProviderRepository(private val context: Context) {
             instance.label.contains("Peacock", ignoreCase = true)
         if (isPeacock) {
             config.modelEntries.add(ModelEntry(providerInstanceId = instance.id,
-                baseModel = LLMModel(id = "peacock-mythos-4.4", displayName = "Peacock Mythos 4.5", provider = "peacock-mythos", contextWindow = 32768, maxOutputTokens = 8192, supportsReasoning = true)))
+                baseModel = LLMModel(id = io.github.peacockmythos.PeacockConnectivity.MODEL_ID, displayName = "Peacock Mythos 4.5", provider = "peacock-mythos", contextWindow = io.github.peacockmythos.PeacockConnectivity.CONTEXT_WINDOW, maxOutputTokens = io.github.peacockmythos.PeacockConnectivity.MAX_OUTPUT_TOKENS, supportsReasoning = true)))
         }
         val shouldSeed = !isPeacock && (instance.credentialType == ProviderCredential.oauth ||
             !isThirdPartyOpenAICompat(instance))
@@ -850,7 +926,8 @@ class ProviderRepository(private val context: Context) {
         return officialHosts.none { custom.contains(it) }
     }
 
-    fun updateInstance(instance: ProviderInstance): Unit = synchronized(configLock) {
+    fun updateInstance(rawInstance: ProviderInstance): Unit = synchronized(configLock) {
+        val instance = sanitizeRetiredAddress(rawInstance)
         ensureConfigLoaded()
         val config = workingCopy()
         val idx = config.instances.indexOfFirst { it.id == instance.id }

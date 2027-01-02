@@ -68,8 +68,6 @@
     <string name="permissions_category_system">System</string>
     <string name="mention_scanning">Dateien werden durchsucht…</string>
     <string name="mention_no_match">Keine passenden Dateien</string>
-    <string name="resume_banner_title">Unterbrochen — tippen Sie auf „Fortfahren“</string>
-    <string name="resume_action">Fortfahren</string>
     <string name="search_chats_placeholder">Unterhaltungen suchen…</string>
     <string name="search_no_results">Keine Treffer für \"%1$s\"</string>
     <string name="stop_tool">Tool stoppen</string>
@@ -290,7 +288,7 @@
     <string name="settings_feedback_telegram">Feedback (Telegram)</string>
     <string name="settings_feedback_email">Feedback (E-Mail)</string>
     <string name="about_title">Über</string>
-    <string name="about_minis_tagline">Peacock Mythos ist dein vollständig lokaler, vollständig privater On-Device-Agent.</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">Links</string>
     <string name="about_github_repository">GitHub-Repository</string>
     <string name="about_version_format">Version %1$s (%2$s)</string>
@@ -1620,7 +1618,6 @@
     <string name="chat_message_large_export">In Datei exportieren</string>
     <string name="chat_message_large_export_ok">Exportiert</string>
     <string name="chat_stream_degraded_notice">Leistungsschutz: vereinfachte Darstellung während der Ausgabe</string>
-    <string name="chat_resume_crash_warning">Beim letzten Mal reagierte die App während der Ausgabe nicht mehr. Tippen Sie erneut, um trotzdem fortzufahren.</string>
     <string name="chat_message_large_export_fail">Export fehlgeschlagen</string>
     <string name="update_error_network_unreachable">Update-Server nicht erreichbar. Netzwerk prüfen und erneut versuchen.</string>
     <string name="update_error_forbidden_with_link">Update-Server nicht erreichbar, möglicherweise durch das Netzwerk blockiert. GitHub Releases zum manuellen Download öffnen.</string>

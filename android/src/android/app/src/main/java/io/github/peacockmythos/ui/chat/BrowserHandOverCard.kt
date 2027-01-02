@@ -47,7 +47,7 @@ import io.github.peacockmythos.ui.home.MuseTones
 /**
  * "Your turn" above the composer while the browser is handed to the person: what the page asks
  * of them, Open (the agent's own tab, in the browser sheet) and Done (the agent continues from
- * the page as it is). Same shape as [ContinueAskHost]; the sheet shows a matching banner.
+ * the page as it is). The sheet shows a matching banner.
  */
 @Composable
 fun BrowserHandOverHost(viewModel: ChatViewModel) {

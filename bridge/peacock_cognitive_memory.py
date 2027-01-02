@@ -466,6 +466,20 @@ class LongTermMemory:
 
     # -- بحث TF-IDF -----------------------------------------------------------
 
+    def delete(self, id_or_key) -> bool:
+        """Delete one entry by id or key; returns True if removed."""
+        ident = str(id_or_key or "").strip()
+        if not ident:
+            return False
+        with self._lock:
+            before = len(self._entries)
+            self._entries = [e for e in self._entries
+                             if e.get("id") != ident and e.get("key") != ident]
+            if len(self._entries) == before:
+                return False
+            self._persist(self._entries)
+            return True
+
     def search(
         self,
         query: Any,

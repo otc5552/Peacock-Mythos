@@ -513,10 +513,13 @@ private fun InlineContent(
     // span list — collapsing the placeholder here keeps the U+FFFC
     // sentinel from leaking into the rendered glyph stream.
     val cleaned = remember(text) {
-        if (text.contains('￼')) {
-            text.replace(Regex("\\uFFFCMATH\\d+\\uFFFC"), "")
+        // Peacock Mythos: the reply-options marker renders as buttons
+        // above the composer, never as raw text in the message.
+        val withoutOptions = io.github.peacockmythos.ui.chat.ReplyOptions.strip(text)
+        if (withoutOptions.contains('￼')) {
+            withoutOptions.replace(Regex("\\uFFFCMATH\\d+\\uFFFC"), "")
         } else {
-            text
+            withoutOptions
         }
     }
 
@@ -539,6 +542,15 @@ private fun InlineContent(
                         .Origin.USER_INITIATED,
                 )
             if (handled) return@LinkInteractionListener
+            // Peacock Mythos: a web link opens in the app's own browser
+            // sheet, the same visible browser the agent drives. With no
+            // chat screen collecting, it falls through to the system
+            // browser below so the tap is never dead.
+            if ((url.startsWith("https://") || url.startsWith("http://")) &&
+                io.github.peacockmythos.browser.BrowserOpenRequests.request(url)
+            ) {
+                return@LinkInteractionListener
+            }
             runCatching {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))

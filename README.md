@@ -1,3 +1,7 @@
+# بيكوك ميثوس مساعد شخصي
+
+Peacock Mythos Personal Assistant — تطبيق أندرويد مساعد شخصي من شركة بيكوك ايه اي. النسخة المختبرة: v1.0.524 (versionCode 1524).
+
 # Peacock Mythos
 
 Peacock Mythos is the PeacockAI edition of the open-source Peacock Mythos personal agent (GPL-3.0-or-later, based on OpenMinis). The Android app is rebranded **Peacock Mythos** (`com.peacockai.mythos`) and ships with a first provider, **Peacock Mythos 4.4 (local)**: any OpenAI-compatible server, model `peacock-mythos-4.4`. The provider's default address is loopback, `http://127.0.0.1:8080/v1`, so it only answers on the machine that serves it; put your own address (a laptop over Tailscale, a server, a tunnel) and the optional key in the app's provider settings. No cloud model is required. Original Peacock Mythos/OpenMinis attribution and license notices are preserved below and in LICENSE/NOTICE.

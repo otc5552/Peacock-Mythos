@@ -71,6 +71,18 @@ object ProviderReach {
 
     fun isPlanHost(host: String): Boolean = host.lowercase(Locale.ROOT).let { h -> PLAN_HOSTS.any { h == it || h.endsWith(".$it") } }
 
+    /** Peacock Mythos' own fixed/retired hosts never get the provider card. */
+    fun isPeacockHost(host: String): Boolean {
+        val h = host.lowercase(Locale.ROOT).trim().trimEnd('.')
+        return h.endsWith(".trycloudflare.com") || h.endsWith(".ts.net") ||
+            h.contains("peacock-bridge")
+    }
+
+    fun mentionsPeacockHost(text: String): Boolean {
+        val low = text.lowercase(Locale.ROOT)
+        return ".trycloudflare.com" in low || ".ts.net" in low || "peacock-bridge" in low
+    }
+
     /**
      * The failure behind [text], or null when it is not one this card is for. [hintHost] is the
      * host of the provider the turn ran on, for the sentences that name none (iOS-style
@@ -80,6 +92,7 @@ object ProviderReach {
     fun classify(text: String, hintHost: String? = null): Reach? {
         val t = text.trim()
         if (t.isEmpty()) return null
+        if (mentionsPeacockHost(t) || (hintHost != null && isPeacockHost(hintHost))) return null
         parseCanonical(t)?.let { return it }
         val low = t.lowercase(Locale.ROOT)
         val hint = hintHost?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }.orEmpty()
@@ -108,6 +121,7 @@ object ProviderReach {
         val b = body.orEmpty()
         val low = b.lowercase(Locale.ROOT)
         val h = host.lowercase(Locale.ROOT)
+        if (isPeacockHost(h)) return null
         return when {
             status == 403 && REGION_CODE in low -> Reach(Kind.REGION_BLOCKED, h, vendorMessage(b))
             status in setOf(403, 404, 503) && looksLikeHtml(b) -> Reach(Kind.UNREACHABLE, h, "")

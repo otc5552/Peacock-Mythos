@@ -15,20 +15,96 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Peacock Mythos: AgentForegroundService starts as mediaPlayback and HubService as remoteMessaging; both types must be declared or startForeground throws and kills the app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Peacock Mythos: package visibility for the system services the
+         composer depends on. Without these, SpeechRecognizer/TTS probes
+         report "unavailable" on Android 11+ even when a service exists,
+         and the camera capture intent cannot resolve. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".MinisApp"
         android:allowBackup="false"
-        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Minis">
 
+        <receiver
+            android:name="io.github.peacockmythos.notify.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name="io.github.peacockmythos.notify.EventPollService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <activity android:name="com.openminis.app.camera.CameraCaptureActivity" android:exported="false" android:theme="@style/Theme.Minis" />
+        <activity android:name="com.openminis.app.auth.OAuthRedirectActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="http" android:host="localhost" android:port="54545" android:pathPrefix="/callback" /></intent-filter></activity>
+        <!-- Peacock Mythos: FileProvider for camera capture output and
+             shared files. createCameraOutputUri() asks for
+             ${applicationId}.fileprovider; without this declaration
+             getUriForFile throws and "Take Photo" crashes. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_provider_paths" />
+        </provider>
+        <!-- Peacock Mythos: accept shared photos/files, not only text.
+             ShareReceiverActivity already stages binary URIs. -->
+        <activity android:name="com.openminis.app.share.ShareReceiverActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.openminis.app.webapp.WebAppActivity" android:exported="false" android:theme="@style/Theme.Minis" />
+        <receiver android:name="com.openminis.app.offload.AlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>
+        <receiver android:name="com.openminis.app.offload.ScheduledNotificationReceiver" android:exported="false" />
+        <receiver android:name="com.openminis.app.scheduled.ScheduledTaskAlarmReceiver" android:exported="false" />
+        <service android:name="com.openminis.app.service.AgentForegroundService" android:exported="false" android:foregroundServiceType="dataSync|mediaPlayback" />
+        <service android:name="io.github.peacockmythos.hub.HubService" android:exported="false" android:foregroundServiceType="dataSync|remoteMessaging" />
+        <service android:name="io.github.peacockmythos.feed.PublicWatchJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
@@ -58,6 +134,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -71,6 +150,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -84,6 +166,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
     </application>

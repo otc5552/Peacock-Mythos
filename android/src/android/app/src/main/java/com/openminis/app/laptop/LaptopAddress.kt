@@ -1,57 +1,57 @@
 package com.openminis.app.laptop
 
-import com.openminis.app.BuildConfig
-
 /**
- * The laptop's address, which is never written into this repository.
+ * Peacock Mythos: one fixed public address only.
  *
- * It arrives one of two ways: given to the build (CI writes it from the
- * `PEACOCK_LAPTOP_ADDR` secret into the gitignored properties file that fills
- * [BuildConfig.PEACOCK_LAPTOP_ADDR]), or learned by the app when it pairs with the laptop,
- * is handed a tunnel address, or has one saved in settings.
- *
- * A plain checkout is told nothing, so it points at [LOOPBACK] and no build of this app
- * carries anyone's machine.
+ * Older builds learned changing quick-tunnel addresses and kept returning to
+ * dead ones after an upgrade. That whole path is gone: saved, published,
+ * paired, imported, or deep-linked old addresses are recognised only so they
+ * can be replaced with [FIXED], never so they can be called.
  */
 object LaptopAddress {
 
-    /** A base URL that is always safe: the machine the app is running on. */
-    const val LOOPBACK = "http://127.0.0.1:8080"
+    const val FIXED = "https://desktop-o73us63.tail49a8a8.ts.net"
+    const val FIXED_HOST = "desktop-o73us63.tail49a8a8.ts.net"
 
-    /** What the build was given. Empty in a build that was given nothing. */
-    private val injected: String =
-        BuildConfig.PEACOCK_LAPTOP_ADDR.trim().trimEnd('/')
+    /** Kept for source compatibility; it is no longer a callable fallback. */
+    const val LOOPBACK = FIXED
 
-    /** The address the app learned at runtime, if it has one. */
-    @Volatile
-    private var learned: String = ""
+    /** Any address offered by old state is discarded. */
+    fun learn(address: String?) = Unit
 
-    /** Remember the laptop's real address, once the app knows it. */
-    fun learn(address: String?) {
-        val clean = (address ?: "").trim().trimEnd('/')
-        if (clean.isNotBlank()) learned = clean
+    /** The only address the app may call for Peacock Mythos. */
+    fun current(): String = FIXED
+
+    fun host(): String = FIXED_HOST
+
+    fun isFixed(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val u = url.trim().lowercase().trimEnd('/')
+        return u == FIXED || u.startsWith("$FIXED/")
     }
 
-    /** The best base URL to try: what was learned, else what the build was given, else loopback. */
-    fun current(): String =
-        learned.ifBlank { injected.ifBlank { LOOPBACK } }
-
-    /** [current] without its scheme, for the settings field that asks for host and port. */
-    fun host(): String =
-        current()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .trimEnd('/')
-            .substringBefore('/')
-
-    /** True when [url] points at the laptop rather than at a public API. */
+    /**
+     * True for the fixed address and for every retired Peacock address shape
+     * that must be migrated away from: quick tunnels, other tailnet names,
+     * the old bridge hostname, and the old LAN port form.
+     */
     fun isLaptop(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val u = url.trim().lowercase().trimEnd('/')
-        if (u.contains(":8080")) return true
-        if (u.contains(".trycloudflare.com")) return true
-        if (u.contains("peacock-bridge")) return true
-        val known = current().lowercase()
-        return known.isNotBlank() && u.startsWith(known)
+        return isFixed(u) ||
+            u.contains(".trycloudflare.com") ||
+            u.contains(".ts.net") ||
+            u.contains("peacock-bridge") ||
+            u.contains(":8080")
+    }
+
+    /** Replace a retired Peacock address with [FIXED], preserving only its path. */
+    fun sanitize(url: String?): String? {
+        if (url.isNullOrBlank()) return url
+        if (!isLaptop(url)) return url
+        val afterScheme = url.trim().substringAfter("://", "")
+        val pathStart = afterScheme.indexOf('/')
+        val path = if (pathStart >= 0) afterScheme.substring(pathStart) else ""
+        return FIXED + path
     }
 }

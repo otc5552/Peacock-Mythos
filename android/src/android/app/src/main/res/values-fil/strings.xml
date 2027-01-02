@@ -68,8 +68,6 @@
     <string name="permissions_category_system">System</string>
     <string name="mention_scanning">Sina-scan ang mga file…</string>
     <string name="mention_no_match">Walang tugmang file</string>
-    <string name="resume_banner_title">Naantala — i-tap ang Ipagpatuloy para magpatuloy</string>
-    <string name="resume_action">Ipagpatuloy</string>
     <string name="search_chats_placeholder">Maghanap ng chat…</string>
     <string name="search_no_results">Walang resulta para sa \"%1$s\"</string>
     <string name="stop_tool">Ihinto ang tool</string>
@@ -290,7 +288,7 @@
     <string name="settings_feedback_telegram">Feedback (Telegram)</string>
     <string name="settings_feedback_email">Feedback (Email)</string>
     <string name="about_title">Tungkol Dito</string>
-    <string name="about_minis_tagline">Ang Peacock Mythos ay Agent sa iyong device na ganap na lokal at ganap na pribado.</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">Mga Link</string>
     <string name="about_github_repository">GitHub Repository</string>
     <string name="about_version_format">Bersyon %1$s (%2$s)</string>
@@ -1620,7 +1618,6 @@
     <string name="chat_message_large_export">I-export sa file</string>
     <string name="chat_message_large_export_ok">Na-export</string>
     <string name="chat_stream_degraded_notice">Proteksyon sa performance: pinasimple ang pagpapakita habang tumatanggap ng sagot</string>
-    <string name="chat_resume_crash_warning">Noong huli, hindi tumugon ang app na ito habang tumatanggap ng sagot. I-tap muli para magpatuloy pa rin.</string>
     <string name="chat_message_large_export_fail">Nabigo ang pag-export</string>
     <string name="update_error_network_unreachable">Hindi maabot ang update server. Suriin ang network mo at subukan muli.</string>
     <string name="update_error_forbidden_with_link">Hindi ma-access ang update server, maaaring hinaharangan ng network mo. Buksan ang GitHub Releases para mag-download nang manu-mano.</string>

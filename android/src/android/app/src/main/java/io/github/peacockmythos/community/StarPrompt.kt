@@ -51,11 +51,11 @@ import java.util.Locale
  * times in all is the relay's [Nudges.Policy]; everything else — what was asked and when, the
  * task and day counters, whether the person went — is the ledger in this phone's prefs.
  * Each ask is a card where the moment is, never a dialog; tapping through to GitHub, or
- * "I already starred", ends them all.
+ * "already done", ends them all.
  */
 object StarPrompt {
     /** The repository the star goes to (the policy may point elsewhere; see [url]). */
-    const val REPO_URL = "https://github.com/nano-muse/nanoMuse"
+    const val REPO_URL = "" // Peacock Mythos: no repository link is shown
 
     private const val PREFS = "nm.star"
     private const val KEY_STARRED = "starred"
@@ -102,27 +102,10 @@ object StarPrompt {
     /** The policy and the ledger, decided — no Android in here. */
     object Gate {
         /** The policy lets this ask happen at all (the moment is on; a counted one is at a listed count). */
-        fun allowed(policy: Nudges.Policy, ask: Ask): Boolean {
-            if (!policy.enabled) return false
-            val m = policy.moments
-            return when (ask.moment) {
-                Moment.SIGNED_IN -> m.signedIn
-                Moment.TASKS -> ask.n in m.tasks
-                Moment.NEW_LOOK -> m.newLook
-                Moment.EXHAUSTED -> m.exhausted
-                Moment.DAYS_USED -> ask.n in m.daysUsed
-                Moment.GOAL_DONE -> m.goalDone
-            }
-        }
+        fun allowed(policy: Nudges.Policy, ask: Ask): Boolean = false // Peacock Mythos: star ask removed permanently at the owner's request
 
         /** Worth asking now: allowed, not spent, under the lifetime cap, past the cooldown, and the person has not gone. */
-        fun due(policy: Nudges.Policy, ledger: Ledger, ask: Ask, now: Long): Boolean {
-            if (ledger.starred || !allowed(policy, ask)) return false
-            if (ask.key in ledger.shown) return false
-            if (ledger.asks >= policy.maxAsks) return false
-            if (ledger.lastAskAt > 0 && now - ledger.lastAskAt < policy.cooldownDays * DAY_MS) return false
-            return true
-        }
+        fun due(policy: Nudges.Policy, ledger: Ledger, ask: Ask, now: Long): Boolean = false
 
         /** The ask a finished-task count makes due, if the policy lists that count. */
         fun taskAsk(policy: Nudges.Policy, n: Int): Ask? = Ask(Moment.TASKS, n).takeIf { n in policy.moments.tasks }
@@ -189,7 +172,7 @@ object StarPrompt {
     fun markShown(context: Context, moment: Moment) = markShown(context, Ask(moment))
 
     /**
-     * The star is done: the person went to GitHub from any "Star on GitHub" or said "I already
+     * The star is done: the person went to GitHub from any "star ask" or said "I already
      * starred". No ask comes back on this phone, whatever the cooldown and the asks left.
      */
     fun markStarred(context: Context) {
@@ -254,87 +237,29 @@ object StarPrompt {
      * ([Nudges.Policy.sentence] — `text_zh` first in Chinese, then `text`), else the app's own
      * line for the moment in the device language. The title and the buttons are always the app's.
      */
-    fun text(context: Context, ask: Ask): String =
-        policy(context).sentence(language(context)) ?: builtInText(context, ask)
+    fun text(context: Context, ask: Ask): String = ""
 
     /** The UI language as the app's resources resolve it (the same reading as the ideas list). */
     private fun language(context: Context): String? =
         context.resources.configuration.locales[0]?.language ?: Locale.getDefault().language
 
     /** The app's own line for an ask, in the device language. */
-    fun builtInText(context: Context, ask: Ask): String = when (ask.moment) {
-        Moment.SIGNED_IN -> context.getString(R.string.nm_star_signed_in)
-        Moment.TASKS -> context.resources.getQuantityString(R.plurals.nm_star_tasks, ask.n, ask.n)
-        Moment.NEW_LOOK -> context.getString(R.string.nm_star_new_look)
-        Moment.EXHAUSTED -> context.getString(R.string.nm_star_exhausted)
-        Moment.DAYS_USED -> when (ask.n) {
-            7 -> context.getString(R.string.nm_star_days_used_week)
-            30 -> context.getString(R.string.nm_star_days_used_month)
-            else -> context.resources.getQuantityString(R.plurals.nm_star_days_used, ask.n, ask.n)
-        }
-        Moment.GOAL_DONE -> context.getString(R.string.nm_star_goal_done)
-    }
+    fun builtInText(context: Context, ask: Ask): String = ""
 }
 
 /** The amber of the star, the one colour the card adds. */
 private val StarAmber = Color(0xFFF5A623)
 
 /**
- * One card: the star, a line or two saying why, "Star on GitHub", "Not now" and "I already
+ * One card: the star, a line or two saying why, "star ask", "Not now" and "I already
  * starred". [text] is the line for the moment; [onDone] runs after any button so the caller can
  * drop the card.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StarNudgeCard(
     text: String,
     modifier: Modifier = Modifier,
     onDone: () -> Unit,
 ) {
-    val context = LocalContext.current
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MuseTones.surface,
-        border = BorderStroke(1.dp, MuseTones.hairline),
-        modifier = modifier.fillMaxWidth().widthIn(max = 400.dp),
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.StarOutline, contentDescription = null, tint = StarAmber, modifier = Modifier.padding(top = 1.dp).size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.nm_star_title),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = text,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // three actions do not always fit one line in every language
-            FlowRow(verticalArrangement = Arrangement.Center, modifier = Modifier.padding(start = 30.dp)) {
-                Button(
-                    onClick = { StarPrompt.open(context); onDone() },
-                    shape = CircleShape,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
-                ) { Text(stringResource(R.string.nm_star_action), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-                Spacer(Modifier.width(6.dp))
-                TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.nm_star_later), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { StarPrompt.markStarred(context); onDone() }) {
-                    Text(stringResource(R.string.nm_star_done), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
+    // Peacock Mythos: removed permanently; renders nothing.
 }

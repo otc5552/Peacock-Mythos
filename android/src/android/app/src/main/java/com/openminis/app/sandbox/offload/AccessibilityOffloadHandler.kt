@@ -76,8 +76,8 @@ First-run: enable "Peacock Mythos" under Settings → Accessibility, then `servi
         private const val WAIT_HELP = "wait appear | disappear | stable | activity\n"
         private const val EVENT_HELP = "event watch [--type T] [--package P] [--duration ms] | event once [--type T] [--timeout ms]\n"
         private const val NOTIFY_HELP = "notify watch [--package P] [--text-contains S] [--duration ms] | notify once [--timeout ms]\n"
-        private const val DIALOG_HELP = "dialog detect | dialog dismiss [--confirm|--deny|--button TEXT]\n"
-        private const val EXTRACT_HELP = "extract text | list [--auto-scroll] | form\n"
+        private const val DIALOG_HELP = "dialog detect | watch [--timeout SECONDS] | dismiss [--confirm|--deny|--button TEXT]\n"
+        private const val EXTRACT_HELP = "extract text | list [--auto-scroll] | table [--node ID] | form\n"
     }
 
     override fun handle(request: NativeOffloadRequest): NativeOffloadResult {
@@ -937,7 +937,7 @@ First-run: enable "Peacock Mythos" under Settings → Accessibility, then `servi
             null      -> NativeOffloadResult(2, DIALOG_HELP)
             "detect"  -> dialogDetect(args)
             "dismiss" -> dialogDismiss(args)
-            "watch"   -> err(args, "NOT_IMPLEMENTED", "dialog watch: not implemented in v1; poll `dialog detect` instead")
+            "watch"   -> dialogWatch(args)
             else      -> NativeOffloadResult(2, "$TOOL dialog: unknown action\n$DIALOG_HELP")
         }
     }
@@ -960,6 +960,18 @@ First-run: enable "Peacock Mythos" under Settings → Accessibility, then `servi
             .put("title", "")
             .put("message", msg.toString().trim())
             .put("buttons", buttons))
+    }
+
+    /** Waits until a dialog shows up, then reports it like `dialog detect`. */
+    private fun dialogWatch(args: OffloadArgs): NativeOffloadResult {
+        val svc = svcOrThrow()
+        val seconds = (args.getInt("timeout") ?: 10).coerceIn(1, 60)
+        val deadline = System.nanoTime() + seconds * 1_000_000_000L
+        while (System.nanoTime() < deadline) {
+            if (svc.rootNodes().any { findFirstByClassNameContains(it, "Dialog", 30, 0) != null }) break
+            Thread.sleep(300)
+        }
+        return dialogDetect(args)
     }
 
     private fun findFirstByClassNameContains(node: AccessibilityNodeInfo?, frag: String, maxDepth: Int, depth: Int): AccessibilityNodeInfo? {
@@ -1020,7 +1032,7 @@ First-run: enable "Peacock Mythos" under Settings → Accessibility, then `servi
             null    -> NativeOffloadResult(2, EXTRACT_HELP)
             "text"  -> extractText(args)
             "list"  -> extractList(args)
-            "table" -> err(args, "NOT_IMPLEMENTED", "extract table: not implemented in v1")
+            "table" -> extractTable(args)
             "form"  -> extractForm(args)
             else    -> NativeOffloadResult(2, "$TOOL extract: unknown action\n$EXTRACT_HELP")
         }
@@ -1086,6 +1098,42 @@ First-run: enable "Peacock Mythos" under Settings → Accessibility, then `servi
         val arr = JSONArray()
         for (v in items.values) arr.put(v)
         return ok(args, JSONObject().put("count", arr.length()).put("data", arr))
+    }
+
+    /** Rows of the first multi-column collection on screen (visible cells only). */
+    private fun extractTable(args: OffloadArgs): NativeOffloadResult {
+        val svc = svcOrThrow()
+        val nodeId = args.get("node")
+        val table = (if (nodeId != null) svc.nodeRegistry.get(nodeId)
+            else svc.rootNodes().firstNotNullOfOrNull { findTable(it, 0) })
+            ?: return err(args, "NODE_NOT_FOUND", "no table on screen; try `extract list` or pass --node")
+        val cells = sortedMapOf<Int, java.util.SortedMap<Int, String>>()
+        collectCells(table, 0, cells)
+        if (cells.isEmpty()) return err(args, "NODE_NOT_FOUND", "node exposes no table cells")
+        val columns = cells.values.maxOf { it.lastKey() } + 1
+        val rows = JSONArray()
+        for (row in cells.values) rows.put(JSONArray((0 until columns).map { row[it] ?: "" }))
+        return ok(args, JSONObject().put("columns", columns).put("count", rows.length()).put("rows", rows))
+    }
+
+    private fun findTable(node: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+        if (node == null || depth > 30) return null
+        if ((node.collectionInfo?.columnCount ?: 0) > 1) return node
+        for (i in 0 until node.childCount) findTable(node.getChild(i), depth + 1)?.let { return it }
+        return null
+    }
+
+    private fun collectCells(node: AccessibilityNodeInfo, depth: Int,
+                             cells: java.util.SortedMap<Int, java.util.SortedMap<Int, String>>) {
+        if (depth > 10) return
+        val item = node.collectionItemInfo
+        if (item != null) {
+            val text = StringBuilder()
+            collectText(node, 5, 0, text)
+            cells.getOrPut(item.rowIndex) { sortedMapOf() }[item.columnIndex] = text.toString().trim()
+            return
+        }
+        for (i in 0 until node.childCount) node.getChild(i)?.let { collectCells(it, depth + 1, cells) }
     }
 
     private fun extractForm(args: OffloadArgs): NativeOffloadResult {

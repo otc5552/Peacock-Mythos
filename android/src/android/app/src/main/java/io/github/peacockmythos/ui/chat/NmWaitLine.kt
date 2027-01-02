@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -18,19 +17,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
-import io.github.peacockmythos.cloud.NmStreamStatus
 import kotlinx.coroutines.delay
 
 /** The typing dots have bounced this long before the line under them says anything. */
 private const val QUIET_S = 10
 
 /**
- * A small line under the typing dots while a step of the turn has no first token yet. Nothing
- * for the first ten seconds; then "Waiting for the model, 15 s so far" with a Cancel; and, when
- * Peacock Mythos Cloud has said the request is queued ([NmStreamStatus]), "3 ahead of you" or "You
- * are next" instead, as soon as that is known. The clock starts when the dots appear, so each
- * step of a tool-using turn counts its own wait; a status that arrived before this step's
- * dots is an earlier step's and is ignored. [onCancel] is the chat's stop.
+ * Peacock Mythos: after ten quiet seconds, one line under the typing
+ * dots — «جاري التفكير لإظهار إجابة أفضل» — with the chat's stop.
+ * Nothing about queues, positions or retries is ever shown.
  */
 @Composable
 fun NmWaitLine(
@@ -47,22 +42,11 @@ fun NmWaitLine(
             value = System.currentTimeMillis()
         }
     }
-    val status by NmStreamStatus.latest.collectAsState()
     val waitedS = ((now - shownAt) / 1_000).toInt()
-    val queued = status?.takeIf { it.queuedFor(now, shownAt) }
-    val relayRetrying = status?.takeIf { it.retryingFor(now, shownAt) }
-    val text = when {
-        retryAttempt > 0 && retryMax > 0 && retryCountdown > 0 ->
-            stringResource(R.string.nm_wait_retrying_countdown, retryAttempt, retryMax, retryCountdown)
-        retryAttempt > 0 && retryMax > 0 ->
-            stringResource(R.string.nm_wait_retrying, retryAttempt, retryMax)
-        relayRetrying != null ->
-            stringResource(R.string.nm_wait_relay_retrying, waitedS)
-        queued != null && queued.ahead > 0 -> stringResource(R.string.nm_wait_queued, queued.ahead, waitedS)
-        queued != null -> stringResource(R.string.nm_wait_next, waitedS)
-        waitedS >= QUIET_S -> stringResource(R.string.nm_wait_busy, waitedS)
-        else -> return
-    }
+    // Peacock Mythos: the only waiting words are the thinking line.
+    // No queue position, no busy/retry wording, ever.
+    if (waitedS < QUIET_S) return
+    val text = stringResource(R.string.nm_wait_busy, waitedS)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = modifier.padding(bottom = 8.dp),

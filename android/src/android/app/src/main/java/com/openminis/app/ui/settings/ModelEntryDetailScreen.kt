@@ -204,7 +204,7 @@ fun ModelEntryDetailScreen(
                 if (probeAnswered && baseModel.contextWindow != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "مكتشفة من السيرفر نفسه: ${baseModel.contextWindow} توكن. " +
+                        text = "النافذة المؤكدة: ${baseModel.contextWindow} توكن. " +
                             "دي النافذة اللي الموديل شغال بيها فعلاً، والتطبيق بيحسب الميزانية عليها.",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -213,8 +213,8 @@ fun ModelEntryDetailScreen(
                 } else if (localBase != null && !probeAnswered) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "غير مؤكد: السيرفر ما قالش النافذة الحقيقية. الرقم اللي تحت تخمين من التطبيق، " +
-                            "ولو السيرفر رفض الطلب، التطبيق هياخد الرقم من رسالة الرفض ويحاول تاني مرة واحدة.",
+                        text = "غير مؤكد: النافذة الحقيقية مش معروفة. الرقم اللي تحت تخمين من التطبيق، " +
+                            "ولو الطلب اترفض، التطبيق هياخد الرقم من رسالة الرفض ويحاول تاني مرة واحدة.",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.tertiary,
@@ -225,8 +225,8 @@ fun ModelEntryDetailScreen(
                 // than it has to. On a laptop, a bigger window is paid for in RAM.
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "الرقم ده لازم يطابق النافذة اللي الموديل شغال بيها فعلاً على اللاب. " +
-                        "لو أكبر من الحقيقي، السيرفر هيرفض الطلب؛ وكل ما تكبّرها، الرام على اللاب بتزيد.",
+                    text = "الرقم ده لازم يطابق نافذة السياق الحقيقية للموديل. " +
+                        "لو أكبر من الحقيقي، الطلب هيترفض.",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

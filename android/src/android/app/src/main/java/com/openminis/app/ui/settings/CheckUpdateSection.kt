@@ -65,10 +65,6 @@ fun CheckUpdateSection() {
 
     var checking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    // When the GitHub API returns 403 / 451 we surface a dedicated row with a
-    // tappable "Open GitHub Releases" link beneath the row, so users behind a
-    // geo-block know what to do without hunting for the URL themselves.
-    var showReleasesLink by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateChecker.CheckResult.UpdateAvailable?>(null) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var downloadError by remember { mutableStateOf<String?>(null) }
@@ -126,7 +122,6 @@ fun CheckUpdateSection() {
                 {
                     checking = true
                     statusMessage = null
-                    showReleasesLink = false
                     scope.launch {
                         when (val r = UpdateChecker.check()) {
                             is UpdateChecker.CheckResult.UpdateAvailable -> {
@@ -135,14 +130,6 @@ fun CheckUpdateSection() {
                             }
                             UpdateChecker.CheckResult.UpToDate ->
                                 statusMessage = context.getString(R.string.check_update_up_to_date)
-                            UpdateChecker.CheckResult.NoReleaseAvailable ->
-                                statusMessage = context.getString(R.string.check_update_no_release)
-                            is UpdateChecker.CheckResult.NoApkAsset ->
-                                statusMessage = context.getString(R.string.check_update_no_apk_asset, r.tagName)
-                            UpdateChecker.CheckResult.Forbidden -> {
-                                statusMessage = context.getString(R.string.update_error_forbidden_with_link)
-                                showReleasesLink = true
-                            }
                             UpdateChecker.CheckResult.NetworkUnreachable ->
                                 statusMessage = context.getString(R.string.update_error_network_unreachable)
                             is UpdateChecker.CheckResult.Error ->
@@ -153,44 +140,6 @@ fun CheckUpdateSection() {
                 }
             },
         )
-        if (showReleasesLink) {
-            val linkLabel = stringResource(R.string.update_error_open_releases)
-            val annotated = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                ) {
-                    append(linkLabel)
-                }
-                addStringAnnotation(
-                    tag = "URL",
-                    annotation = UpdateChecker.RELEASES_URL,
-                    start = 0,
-                    end = length,
-                )
-            }
-            ClickableText(
-                text = annotated,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                onClick = { offset ->
-                    annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
-                        .firstOrNull()
-                        ?.let { ann ->
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(ann.item))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        }
-                },
-            )
-        }
     }
 
     update?.let { u ->
@@ -207,6 +156,9 @@ fun CheckUpdateSection() {
                         context = context,
                         url = u.apkUrl,
                         versionName = u.versionName,
+                        expectedSha256 = u.sha256,
+                        expectedSizeBytes = u.apkSizeBytes,
+                        expectedVersionCode = u.versionCode,
                     ) { p -> downloadProgress = p }
                     when (result) {
                         is UpdateChecker.DownloadResult.Success -> {

@@ -89,21 +89,6 @@ fun AboutScreen(onBack: () -> Unit) {
             )
         }
 
-        SettingsSection(header = stringResource(R.string.about_links)) {
-            SettingsRow(
-                icon = Icons.Outlined.Code,
-                iconColor = tileBlue,
-                title = stringResource(R.string.about_github_repository),
-                // Settings → ABOUT siblings (Privacy Policy / Submit GitHub
-                // Issues) all use openExternalUrl directly. The
-                // LocalInAppBrowserLauncher ambient defaults to a no-op when
-                // no InAppBrowserHost is in the tree above this screen — and
-                // nothing wraps Settings, so the row used to be a dead tap.
-                onClick = { openExternalUrl(context, "https://github.com/nano-muse/nanoMuse") },
-                trailing = { ExternalLinkIcon() },
-                showDivider = false,
-            )
-        }
 
         // Peacock Mythos: licence, upstream and trademark lines (GPL-3.0 attribution
         // to OpenMinis; see NOTICE in the repository).
@@ -113,16 +98,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 iconColor = tileBlue,
                 title = stringResource(R.string.nm_about_license),
                 subtitle = "GPL-3.0-or-later",
-                onClick = { openExternalUrl(context, "https://github.com/nano-muse/nanoMuse/blob/main/LICENSE") },
-                trailing = { ExternalLinkIcon() },
-                minHeight = 72.dp,
-            )
-            SettingsRow(
-                icon = Icons.Outlined.Code,
-                iconColor = tileBlue,
-                title = stringResource(R.string.nm_about_upstream),
-                subtitle = stringResource(R.string.nm_about_upstream_detail),
-                onClick = { openExternalUrl(context, "https://github.com/nano-muse/nanoMuse") },
+                onClick = {},
                 trailing = { ExternalLinkIcon() },
                 minHeight = 72.dp,
             )

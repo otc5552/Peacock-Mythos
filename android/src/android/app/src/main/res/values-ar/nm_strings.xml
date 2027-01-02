@@ -15,30 +15,6 @@
         <string name="nm_home_not_ready">لحظة واحدة، المحادثة لا تزال تُحمَّل.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-        <string name="nm_star_title">نجمة على GitHub تساعد</string>
-        <string name="nm_star_action">أضف نجمة على GitHub</string>
-        <string name="nm_star_later">ليس الآن</string>
-        <string name="nm_star_done">أضفت نجمة بالفعل</string>
-        <string name="nm_star_signed_in">أهلًا بك. بيكوك ميثوس مجاني ومفتوح المصدر وغير ربحي: وكيل شخصي لكل من يشغّله. إن كان ذلك يعني لك شيئًا، فنجمة على GitHub هي كيف يجده الشخص التالي.</string>
-        <plurals name="nm_star_tasks">
-        <item quantity="one">أُنجزت مهمة واحدة. إن كان بيكوك ميثوس قد ساعد، فنجمة على GitHub تخبر من يبنونه بذلك.</item>
-        <item quantity="two">أُنجزت مهمتان. إن كان بيكوك ميثوس مفيدًا، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="few">أُنجزت %1$d مهام. إن كان بيكوك ميثوس مفيدًا، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="many">أُنجز %1$d مهمة. إن كان بيكوك ميثوس مفيدًا، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="other">أُنجز %1$d مهمة. إن كان بيكوك ميثوس مفيدًا، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-    </plurals>
-        <string name="nm_star_days_used_week">أسبوع مع بيكوك ميثوس. إن كان قد نال مكانًا في يومك، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</string>
-        <string name="nm_star_days_used_month">شهر مع بيكوك ميثوس. إن صار جزءًا من روتينك، فنجمة على GitHub تخبر الآخرين أنه يستحق التجربة.</string>
-        <plurals name="nm_star_days_used">
-        <item quantity="one">يوم مع بيكوك ميثوس. إن كان قد ساعد، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="two">يومان مع بيكوك ميثوس. إن نال مكانًا في يومك، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="few">%1$d أيام مع بيكوك ميثوس. إن نال مكانًا في يومك، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="many">%1$d يومًا مع بيكوك ميثوس. إن نال مكانًا في يومك، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-        <item quantity="other">%1$d يوم مع بيكوك ميثوس. إن نال مكانًا في يومك، فنجمة على GitHub تساعد الشخص التالي على إيجاده.</item>
-    </plurals>
-        <string name="nm_star_goal_done">تحقق الهدف. إن كان بيكوك ميثوس قد ساعدك على الوصول إليه، فنجمة على GitHub تخبر من يبنونه.</string>
-        <string name="nm_star_new_look">وجه جديد، مرسوم لك. إن أعجبك اتجاه بيكوك ميثوس، فنجمة على GitHub تساعد مزيدًا من الناس على إيجاده.</string>
-        <string name="nm_star_exhausted">انتهت الحصة المجانية. شكرًا لأنك وصلت إلى هنا. إن كان بيكوك ميثوس قد استحقها، فنجمة على GitHub تُبقي المشروع في نظر الشخص التالي.</string>
         <string name="nm_chat_menu_rename">إعادة تسمية المحادثة</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -203,7 +179,7 @@
         <string name="nm_risk_needs_approval">يحتاج موافقة</string>
         <string name="nm_risk_elsewhere">%1$s ينتظر موافقتك في محادثة أخرى</string>
         <string name="nm_risk_view">عرض</string>
-        <string name="nm_risk_queued">%1$d أخرى في الانتظار</string>
+        <string name="nm_risk_queued">%1$d أخرى للمراجعة</string>
         <string name="nm_risk_preview_shell">الأمر</string>
         <string name="nm_risk_preview_browser">الصفحة</string>
         <string name="nm_risk_class_destructive">حذف</string>
@@ -331,10 +307,6 @@
 
     <!-- 0.1.5: status -->
         <string name="nm_tool_done">تم</string>
-        <string name="nm_continue_title">لا يزال يعمل بعد %1$d خطوة</string>
-        <string name="nm_continue_body">%1$s أخذ %2$d خطوة في هذا ولم ينتهِ. هل تريد المتابعة من هنا؟</string>
-        <string name="nm_continue_yes">متابعة</string>
-        <string name="nm_continue_no">التوقف هنا</string>
 
     <!-- 0.1.6 · appearance -->
         <string name="nm_avatar_title">الصورة الرمزية</string>
@@ -480,7 +452,7 @@
         <string name="nm_avatar_options_drawing">جارٍ رسم أربع محاولات لـ «%1$s»…</string>
         <string name="nm_avatar_options_pick_hint">اضغط الذي يعجبك، أو قل لي: «الثاني».</string>
         <string name="nm_avatar_options_failed">لم تصل الصور. تحقق من نموذج الصور في ••• ← استوديو الصورة الرمزية وأعد المحاولة.</string>
-        <string name="nm_avatar_provider_busy">مزود الصور مشغول الآن؛ أعد المحاولة بعد دقيقة.</string>
+        <string name="nm_avatar_provider_busy">الصورة ما اتعملتش دلوقتي؛ جرّب تاني بعد دقيقة.</string>
         <string name="nm_avatar_options_again">مرة أخرى</string>
         <string name="nm_avatar_options_keep">الإبقاء على الحالي</string>
         <string name="nm_avatar_option_n">الخيار %1$d</string>
@@ -498,7 +470,7 @@
         <string name="nm_avatar_share_title">مشاركة صورتي الرمزية</string>
         <string name="nm_avatar_share_subtitle">اختر بطاقة. تُرسل عبر ورقة المشاركة في النظام.</string>
         <string name="nm_avatar_share_system">مشاركة</string>
-        <string name="nm_avatar_share_bubble">مرحبًا، أنا %1$s، وكيل ذكاء اصطناعي شخصي. تعرّف على بيكوك ميثوس: مفتوح المصدر، ويعمل على هاتفك.</string>
+        <string name="nm_avatar_share_bubble">مرحبًا، أنا %1$s، وكيل ذكاء اصطناعي شخصي. تعرّف على بيكوك ميثوس.</string>
     <!-- 0.1.10 · Motion -->
         <string name="nm_media_title">نماذج الصور والفيديو</string>
         <string name="nm_media_intro">ثلاثة نماذج، كل واحد يُختار وحده: نموذج المحادثة الذي تكلمه، ونموذج صور للصورة الرمزية والصور، ونموذج فيديو يحرّك الصورة الرمزية. مفتاح واحد من Alibaba Cloud Model Studio يغطي الثلاثة.</string>
@@ -684,7 +656,7 @@
     <!-- Peacock Mythos Cloud: sign in with a phone/e-mail code for a starter allowance -->
         <string name="nm_setup_own_key">لدي مفتاح API خاص بي</string>
     <!-- Peacock Mythos: the first-run pages -->
-        <string name="nm_welcome_tagline">وكيل شخصي مفتوح المصدر لكل جهاز تملكه.</string>
+        <string name="nm_welcome_tagline">وكيل شخصي لكل جهاز تملكه.</string>
         <string name="nm_welcome_email">تسجيل الدخول (مجانًا)</string>
         <string name="nm_setup_source_title">أي نموذج يجيب؟</string>
         <string name="nm_setup_source_sub">حسابك يأتي بنموذج بالفعل. ويمكنك إضافة مفتاح API الخاص بك أيضًا والتبديل في أي وقت.</string>
@@ -692,17 +664,17 @@
         <string name="nm_setup_source_cloud_sub">DeepSeek للمحادثة وQwen لليدين، مع حصة مجانية لكل حساب يدفعها المطوّر. لا شيء لضبطه.</string>
         <string name="nm_setup_source_own_sub">OpenAI وAnthropic وDeepSeek وBailian ونقاط نهاية أخرى متوافقة مع OpenAI. يبقى المفتاح على هذا الهاتف.</string>
         <string name="nm_setup_source_fine_print">الاثنان لا يتنافسان: نموذج Cloud يبقى متاحًا، وكل مجموعة نماذج تختار نموذجها.</string>
-        <string name="nm_setup_password_title">عيّن كلمة مرور</string>
-        <string name="nm_setup_password_sub">حسابك جاهز. بكلمة مرور، تسجّل حواسيبك وهواتفك الأخرى الدخول فورًا دون انتظار رمز.</string>
-        <string name="nm_setup_password_set">تعيين كلمة المرور</string>
-        <string name="nm_setup_password_fine_print">اختياري. يمكنك تعيينها أو تغييرها لاحقًا من الحساب.</string>
+        <string name="nm_setup_password_title"></string>
+        <string name="nm_setup_password_sub"></string>
+        <string name="nm_setup_password_set"></string>
+        <string name="nm_setup_password_fine_print"></string>
         <string name="nm_welcome_feat_chat">محادثة وصور وفيديو</string>
         <string name="nm_welcome_feat_chat_sub">نموذج قادر، وتوليد صور وفيديو، وأدوات ومهارات وذاكرة، على هاتفك</string>
         <string name="nm_welcome_feat_hands">اليدان: يستخدم هاتفك</string>
         <string name="nm_welcome_feat_hands_sub">يحجز القطار، ويطلب الطعام، ويبحث عن شيء في تطبيق؛ وأنت تشاهد، ويمكنك إيقافه في أي وقت</string>
         <string name="nm_welcome_feat_reach">الوصول: حواسيبك من هنا</string>
         <string name="nm_welcome_feat_reach_sub">ثبّت Peacock Mythos Desktop على جهاز Mac أو Windows أو Linux، وسجّل الدخول بالحساب نفسه، وأعطه عملًا من الهاتف</string>
-        <string name="nm_welcome_notice">بيكوك ميثوس مشروع مجتمعي مفتوح المصدر وغير ربحي: مجاني إلى الأبد. يأتي النموذج بحصة مجانية يدفعها المطوّر؛ وبعدها مفتاحك الخاص. لا يُباع شيء؛ وما يحتفظ به المرحّل مذكور في سياسة الخصوصية، والإعدادات ← أدوات التحكم في البيانات لك.</string>
+        <string name="nm_welcome_notice">محادثاتك وأدوات التحكم في البيانات في الإعدادات.</string>
         <string name="nm_welcome_hands_title">دعه يستخدم هاتفك</string>
         <string name="nm_welcome_hands_sub">بإذنين يستطيع فتح التطبيقات واللمس والكتابة عنك. تبقى كبسولة بكل خطوة وزر إيقاف على الشاشة؛ وتسجيلات الدخول وكلمات المرور والرموز لك دائمًا.</string>
         <string name="nm_welcome_hands_turn_on">تشغيل</string>
@@ -711,13 +683,13 @@
         <string name="nm_welcome_meet_fine_print">قبل أي شيء لا يمكن التراجع عنه (حذف، إرسال، دفع) يتوقف ويسألك أولًا.</string>
         <string name="nm_cloud_signin_title">ابدأ مع Peacock Mythos Cloud</string>
         <string name="nm_cloud_signin_subtitle">رمز إلى هاتفك أو بريدك، أو كلمة مرورك بعد تعيينها.</string>
-        <string name="nm_cloud_mode_code">برمز</string>
-        <string name="nm_cloud_mode_password">بكلمة مرور</string>
-        <string name="nm_cloud_password">كلمة المرور</string>
-        <string name="nm_cloud_forgot_password">نسيت كلمة المرور؟ سجّل الدخول برمز</string>
+        <string name="nm_cloud_mode_code"></string>
+        <string name="nm_cloud_mode_password"></string>
+        <string name="nm_cloud_password"></string>
+        <string name="nm_cloud_forgot_password"></string>
         <string name="nm_cloud_identifier_hint">you@example.com</string>
         <string name="nm_cloud_code">الرمز</string>
-        <string name="nm_cloud_send_code">إرسال الرمز</string>
+        <string name="nm_cloud_send_code"></string>
         <string name="nm_cloud_resend">إرسال مرة أخرى</string>
         <string name="nm_cloud_resend_in">إرسال مرة أخرى بعد %1$d ثانية</string>
         <string name="nm_cloud_verify">تسجيل الدخول</string>
@@ -738,8 +710,8 @@
         <string name="nm_cloud_server_change_confirm">مفتاح هذا الهاتف يخص الخادم الحالي. سجّل الخروج هنا أولًا، ثم سجّل الدخول إلى الخادم الآخر من شاشة الدخول.</string>
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
         <string name="nm_cloud_fine_print">يحتفظ المرحّل بمعرّف حساب ومعرّف مقنّع وأعداد الاستخدام واسم وكيلك ومظهره؛ وما عدا ذلك وما يمكنك إيقافه مذكور في سياسة الخصوصية.</string>
-        <string name="nm_cloud_not_signed_in">لم تسجّل الدخول</string>
-        <string name="nm_cloud_not_signed_in_sub">سجّل الدخول برقم هاتف أو بريد إلكتروني لحصة مجانية. ويبقى مزودوك كما هم.</string>
+        <string name="nm_cloud_not_signed_in">حسابك وكمبيوترك</string>
+        <string name="nm_cloud_not_signed_in_sub">المحادثة شغالة من غير تسجيل دخول. الدخول بجيميل أو بفيسبوك لربط حسابك وكمبيوترك بس.</string>
         <string name="nm_cloud_sign_in">تسجيل الدخول</string>
         <string name="nm_cloud_channel_phone">رقم الهاتف</string>
         <string name="nm_cloud_channel_email">البريد الإلكتروني</string>
@@ -784,8 +756,8 @@
         <string name="nm_cloud_err_channel_unsupported">هذا المرحّل لا يرسل رموزًا إلى هذا النوع من العناوين. استخدم النوع الآخر (بريد إلكتروني أو رقم هاتف)، أو سجّل الدخول بكلمة مرور.</string>
         <string name="nm_cloud_err_too_large">هذه الرسالة كبيرة على النموذج. اختصرها، أو استبعد بعض المرفقات، أو ابدأ محادثة جديدة.</string>
         <string name="nm_cloud_err_content_rejected">رفض فحص المحتوى لدى مزود النموذج هذا الطلب. جرّب كلمات مختلفة، أو ابدأ محادثة جديدة إن تكرر: فالكلمات المعترض عليها قد تكون في وقت سابق من المحادثة.</string>
-        <string name="nm_cloud_err_provider_busy">مزود النموذج مشغول الآن. أعد المحاولة بعد قليل.</string>
-        <string name="nm_cloud_err_provider_busy_wait">مزود النموذج مشغول الآن. أعد المحاولة بعد %1$s.</string>
+        <string name="nm_cloud_err_provider_busy">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_cloud_err_provider_busy_wait">جاري التفكير لإظهار إجابة أفضل</string>
         <string name="nm_cloud_err_model_not_offered">لم يعد Peacock Mythos Cloud يقدم ذلك النموذج. اختر آخر من الإعدادات ← Peacock Mythos Cloud.</string>
         <string name="nm_cloud_err_relay_down">لم يستجب Peacock Mythos Cloud. أعد المحاولة بعد قليل.</string>
         <string name="nm_cloud_err_allowance_paused">الحصة المجانية موقوفة مؤقتًا على هذا المرحّل، ولم تنتهِ. أضف مفتاحًا خاصًا أو سجّل الدخول بخطة تدفعها بالفعل من الإعدادات ← Peacock Mythos Cloud. وتبقى تسجيلتك وأجهزتك وما تبقى من الحصة كما هي.</string>
@@ -799,18 +771,18 @@
     <!-- 0.1.20: the account page -->
         <string name="nm_cloud_since">منذ %1$s</string>
         <string name="nm_cloud_account_id">الحساب %1$s…</string>
-        <string name="nm_cloud_password_set">محددة</string>
-        <string name="nm_cloud_password_unset">غير محددة</string>
-        <string name="nm_cloud_password_title_set">تعيين كلمة مرور</string>
-        <string name="nm_cloud_password_title_change">تغيير كلمة المرور</string>
-        <string name="nm_cloud_password_current">كلمة المرور الحالية</string>
-        <string name="nm_cloud_password_new">كلمة المرور الجديدة (8 أحرف أو أكثر)</string>
-        <string name="nm_cloud_password_confirm">أعد كتابة كلمة المرور الجديدة</string>
-        <string name="nm_cloud_password_mismatch">كلمتا المرور مختلفتان.</string>
-        <string name="nm_cloud_password_why">بكلمة مرور يمكنك تسجيل الدخول على جهاز آخر دون انتظار رمز. وبعد الدخول برمز مباشرة قد تكون كلمة المرور الحالية فارغة.</string>
-        <string name="nm_cloud_password_remove">إزالة كلمة المرور</string>
-        <string name="nm_cloud_password_saved">حُفظت كلمة المرور.</string>
-        <string name="nm_cloud_password_removed">أُزيلت كلمة المرور.</string>
+        <string name="nm_cloud_password_set"></string>
+        <string name="nm_cloud_password_unset"></string>
+        <string name="nm_cloud_password_title_set"></string>
+        <string name="nm_cloud_password_title_change"></string>
+        <string name="nm_cloud_password_current"></string>
+        <string name="nm_cloud_password_new"></string>
+        <string name="nm_cloud_password_confirm"></string>
+        <string name="nm_cloud_password_mismatch"></string>
+        <string name="nm_cloud_password_why"></string>
+        <string name="nm_cloud_password_remove"></string>
+        <string name="nm_cloud_password_saved"></string>
+        <string name="nm_cloud_password_removed"></string>
         <string name="nm_cloud_devices_signed_in">مسجّل الدخول على</string>
         <string name="nm_cloud_device_unknown">جهاز غير معروف</string>
         <string name="nm_cloud_this_device">هذا الهاتف</string>
@@ -831,7 +803,7 @@
         <string name="nm_cloud_invite_share">مشاركة الرابط</string>
         <string name="nm_cloud_invite_copy">نسخ</string>
         <string name="nm_cloud_invite_copied">نُسخ</string>
-        <string name="nm_cloud_invite_share_text">جرّب بيكوك ميثوس معي: وكيل شخصي مفتوح المصدر بالكامل ومجاني الاستخدام. سجّل برمزي %1$s: %2$s</string>
+        <string name="nm_cloud_invite_share_text">جرّب بيكوك ميثوس معي. سجّل برمزي %1$s: %2$s</string>
         <string name="nm_cloud_invite_count">انضم %1$d صديقًا</string>
         <string name="nm_cloud_invite_earned">أُضيف ¥%1$s من الدعوات</string>
         <string name="nm_cloud_invite_have">لديك رمز دعوة؟</string>
@@ -969,9 +941,9 @@
         <string name="nm_cloud_allowance_of">من ¥%1$s · $%2$s، نهائيًا</string>
         <string name="nm_cloud_allowance_left">بقي ¥%1$s · $%2$s</string>
         <string name="nm_cloud_tokens_line">%1$s رمزًا في الإجمالي · %2$s اليوم</string>
-        <string name="nm_cloud_notice_title">مجاني ومفتوح المصدر وغير ربحي</string>
-        <string name="nm_cloud_notice_closing">وجدت خطأ، أو تريد ميزة، أو لديك تعديل؟ مستودع GitHub هو المكان.</string>
-        <string name="nm_cloud_notice">بيكوك ميثوس مشروع مجتمعي مفتوح المصدر وغير ربحي: مجاني إلى الأبد. يأتي النموذج بحصة مجانية يدفعها المطوّر؛ وبعدها مفتاحك. لا يُباع شيء؛ وما يحتفظ به المرحّل مذكور في سياسة الخصوصية، والإعدادات ← أدوات التحكم في البيانات لك. واحذف الحساب متى شئت.</string>
+        <string name="nm_cloud_notice_title">بيكوك ميثوس</string>
+        <string name="nm_cloud_notice_closing"></string>
+        <string name="nm_cloud_notice">محادثاتك وأدوات التحكم في البيانات في الإعدادات. واحذف الحساب متى شئت.</string>
     <!-- Peacock Mythos: devices on the hub -->
         <string name="nm_hub_channel">رسائل من أجهزتك</string>
         <string name="nm_hub_service_channel">متصل بأجهزتك</string>
@@ -1015,7 +987,7 @@
         <string name="nm_hub_err_disconnected">غير متصل بالمركز الآن.</string>
         <string name="nm_hub_err_timeout">لم يستجب الحاسوب في الوقت المحدد.</string>
         <string name="nm_hub_err_device_offline">ذلك الحاسوب غير متصل.</string>
-        <string name="nm_hub_err_busy">الحاسوب مشغول بتشغيل آخر؛ أعد المحاولة بعد قليل.</string>
+        <string name="nm_hub_err_busy">جاري التفكير لإظهار إجابة أفضل</string>
         <string name="nm_hub_err_not_controllable">لا يمكن مطالبة ذلك الجهاز بأشياء.</string>
         <string name="nm_hub_err_unknown_agent">وكيل البرمجة هذا ليس على الحاسوب.</string>
         <string name="nm_hub_err_no_session">تلك الجلسة لم تعد على الحاسوب.</string>
@@ -1223,12 +1195,12 @@
         <string name="nm_backup_run_started">بدأ النسخ الاحتياطي من الطرفية.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-        <string name="nm_wait_busy">في انتظار النموذج، مضى %1$d ثانية</string>
-        <string name="nm_wait_queued">%1$d قبلك، ومضى %2$d ثانية</string>
-        <string name="nm_wait_next">أنت التالي، ومضى %1$d ثانية</string>
-        <string name="nm_wait_retrying">النموذج مشغول، إعادة المحاولة تلقائيًا (%1$d/%2$d)…</string>
-        <string name="nm_wait_retrying_countdown">النموذج مشغول، إعادة المحاولة بعد %3$d ثانية (%1$d/%2$d)…</string>
-        <string name="nm_wait_relay_retrying">النموذج مشغول، إعادة المحاولة تلقائيًا (%1$d ثانية)…</string>
+        <string name="nm_wait_busy">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_wait_queued">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_wait_next">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_wait_retrying">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_wait_retrying_countdown">جاري التفكير لإظهار إجابة أفضل</string>
+        <string name="nm_wait_relay_retrying">جاري التفكير لإظهار إجابة أفضل</string>
     <!-- The lightest feedback (relay 0.31): two thumbs under a reply, one question after a Stop; codes travel, never the words -->
         <string name="nm_fb_up">رد جيد</string>
         <string name="nm_fb_down">ليس ردًا جيدًا</string>
@@ -1263,7 +1235,7 @@
         <string name="nm_remote_no_answer">%1$s انتهى بلا جواب.</string>
         <string name="nm_remote_failed">%1$s لم يجب: %2$s</string>
         <string name="nm_remote_offline">%1$s غير متصل.</string>
-        <string name="nm_remote_chat_busy">انتظر انتهاء هذه المحادثة قبل إرسال مهمة إلى جهاز.</string>
+        <string name="nm_remote_chat_busy">خلّي المحادثة دي تخلص الأول، وبعدين ابعت المهمة.</string>
 
         <string name="nm_reply_unread">رد غير مقروء</string>
         <string name="nm_restore_recovered">استُعيدت الاستعادة المتوقفة. وإن فشلت الاستعادة، تُحفظ بيانات الاستعادة لفرصة أخرى.</string>
@@ -1512,7 +1484,7 @@
         <string name="nm_composer_expand">توسيع المحرر</string>
         <string name="nm_composer_collapse">طيّ المحرر</string>
         <string name="nm_composer_send">إرسال</string>
-        <string name="nm_composer_enqueue">إضافة إلى قائمة الانتظار</string>
+        <string name="nm_composer_enqueue">إرسال</string>
         <string name="nm_psync_title">مزامنة مزودي API بين أجهزتي</string>
         <string name="nm_psync_caption">تُشفّر نقاط نهاية مزودي API ونماذجهم ومفاتيحهم عند التخزين بـ AES-256-GCM على Peacock Mythos Cloud ليشترك فيها كل جهاز مسجّل. أما عناوين الاسترجاع المحلية وتسجيلات OAuth فتبقى على هذا الجهاز.</string>
         <string name="nm_psync_sign_in">سجّل الدخول للمزامنة.</string>
@@ -1525,10 +1497,10 @@
         <string name="nm_psync_delete_sub">يزيل نسخ مزودي API المشفرة من Peacock Mythos Cloud. ويحتفظ كل جهاز بما لديه؛ وتبقى المزامنة مفعّلة.</string>
         <string name="nm_psync_delete_confirm">تُزال مزودو API المزامنون والمفاتيح المشفرة من Peacock Mythos Cloud. وتبقى المزودون المضبوطون على أجهزتك كما هم.</string>
         <string name="nm_psync_deleted">حُذف مزودو API المزامنون.</string>
-    <string name="nm_about_trademark_detail">بيكوك ميثوس مشروع برمجيات حرة مستقل، مبني على شغل مفتوح المصدر لناس كتير.</string>
+    <string name="nm_about_trademark_detail">بيكوك ميثوس مشروع مستقل من شركة بيكوك ايه اي.</string>
     <string name="nm_avatar_style_muse">لعبة ثلاثية الأبعاد</string>
-    <string name="nm_avatar_share_tagline">وكيلك الشخصي، مفتوح المصدر · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">الإيميل</string>
+    <string name="nm_avatar_share_tagline">وكيلك الشخصي · بيكوك ميثوس</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">الأكواد بتيجي على الإيميل: أكواد الرسايل بتوصل لأرقام في منطقة واحدة بس.</string>
     <string name="nm_ways_region_cn">علي بابا كلاود بَيليان: مفتاح واحد يكفي للشات والشاشة والصور والفيديوهات. كل مزوّد تحت بيقول بيغطي إيه.</string>
     <string name="nm_models_image_sub">صور وكيلك والصور اللي تطلبها.</string>
@@ -1541,4 +1513,6 @@
     <string name="nm_cloud_warn_line">الرصيد المجاني قرب يخلص: فاضل ¥%1$s من ¥%2$s. ضيف مفتاحك من «الحساب».</string>
     <string name="nm_face_cost_short">ده أكتر من اللي فاضل. ضيف مفتاحك من الإعدادات → المزوّدين.</string>
     <string name="nm_cloud_allowance_why">¥%1$s في الأول؛ وبعد كده مفتاحك هو اللي بيمشّي الموديل.</string>
+    <string name="nm_chat_menu_share">مشاركة المحادثة</string>
+    <string name="nm_camera_unavailable">تعذّر فتح الكاميرا. جرّب تاني.</string>
 </resources>

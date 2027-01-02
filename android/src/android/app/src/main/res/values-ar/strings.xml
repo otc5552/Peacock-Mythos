@@ -78,8 +78,6 @@
         <string name="mention_no_match">لا توجد ملفات مطابقة</string>
 
     <!-- T13: Resume banner (shown at the bottom of the message list when an interrupted agent loop can be resumed) -->
-        <string name="resume_banner_title">توقف — اضغط متابعة للاستمرار</string>
-        <string name="resume_action">متابعة</string>
 
     <!-- T46: Session-list search bar -->
         <string name="search_chats_placeholder">ابحث في المحادثات…</string>
@@ -332,7 +330,7 @@
         <string name="settings_feedback_telegram">الملاحظات (تيليجرام)</string>
         <string name="settings_feedback_email">الملاحظات (بريد إلكتروني)</string>
         <string name="about_title">حول</string>
-        <string name="about_minis_tagline">وكيل شخصي مفتوح المصدر لكل جهاز تملكه. على هذا الهاتف اليوم؛ كل شيء يعمل هنا، بنموذجك الخاص.</string>
+        <string name="about_minis_tagline">وكيل شخصي لكل جهاز تملكه.</string>
         <string name="about_links">روابط</string>
         <string name="about_github_repository">مستودع GitHub</string>
         <string name="about_version_format">الإصدار %1$s (%2$s)</string>
@@ -1795,7 +1793,7 @@
     <!-- T-request-imgsize: request-level image-budget Snackbar message -->
         <string name="image_budget_request_elided">حُذفت %1$d صورة أقدم من الطلب لتناسب حد 25 ميغابايت</string>
         <string name="composer_swipe_release_to_send">أفلت للإرسال</string>
-        <string name="composer_swipe_release_to_queue">أفلت للإضافة إلى قائمة الانتظار</string>
+        <string name="composer_swipe_release_to_queue">أفلت للإرسال</string>
 
     <!-- T-android-gc-storm-issue17: render-side safe mode for large messages -->
         <string name="chat_message_large_collapsed_title">محتوى كبير (%1$s)</string>
@@ -1803,7 +1801,6 @@
         <string name="chat_message_large_export">تصدير إلى ملف</string>
         <string name="chat_message_large_export_ok">صُدّر</string>
         <string name="chat_stream_degraded_notice">حماية الأداء: عرض مبسّط أثناء البث</string>
-        <string name="chat_resume_crash_warning">توقف هذا التطبيق عن الاستجابة آخر مرة أثناء البث. اضغط مرة أخرى للمتابعة على أي حال.</string>
         <string name="chat_message_large_export_fail">فشل التصدير</string>
     <!-- T-android-update-check-403-hint — friendly update-check failure hints -->
         <string name="update_error_network_unreachable">تعذر الوصول إلى خادم التحديث. تحقق من الشبكة وأعد المحاولة.</string>

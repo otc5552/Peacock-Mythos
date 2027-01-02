@@ -17,24 +17,6 @@
     <string name="nm_home_not_ready">Bir dakika, sohbet hâlâ yükleniyor.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">GitHub’da bir yıldız yardımcı olur</string>
-    <string name="nm_star_action">GitHub’da yıldızla</string>
-    <string name="nm_star_later">Şimdi değil</string>
-    <string name="nm_star_done">Zaten yıldız verdim</string>
-    <string name="nm_star_signed_in">Hoş geldin. Peacock Mythos ücretsiz, açık kaynak ve kâr amacı gütmeyen bir proje: çalıştıran herkes için kişisel bir ajan. Senin için bir değeri varsa, GitHub’da bir yıldız bir sonraki kişinin onu bulmasını sağlar.</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="one">Bir görev tamamlandı. Peacock Mythos yardımcı olduysa, GitHub’da bir yıldız onu geliştirenlere bunu söyler.</item>
-        <item quantity="other">%1$d görev tamamlandı. Peacock Mythos işe yarıyorsa, GitHub’da bir yıldız bir sonraki kişinin onu bulmasına yardım eder.</item>
-    </plurals>
-    <string name="nm_star_days_used_week">Peacock Mythos ile bir hafta. Gününde bir yer edindiyse, GitHub’da bir yıldız bir sonraki kişinin onu bulmasına yardım eder.</string>
-    <string name="nm_star_days_used_month">Peacock Mythos ile bir ay. Rutininin bir parçası olduysa, GitHub’da bir yıldız başkalarına denemeye değer olduğunu söyler.</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="one">Peacock Mythos ile bir gün. Yardımcı olduysa, GitHub’da bir yıldız bir sonraki kişinin onu bulmasına yardım eder.</item>
-        <item quantity="other">Peacock Mythos ile %1$d gün. Gününde bir yer edindiyse, GitHub’da bir yıldız bir sonraki kişinin onu bulmasına yardım eder.</item>
-    </plurals>
-    <string name="nm_star_goal_done">Hedefe ulaşıldı. Peacock Mythos oraya varmana yardım ettiyse, GitHub’da bir yıldız onu geliştirenlere bunu söyler.</string>
-    <string name="nm_star_new_look">Senin için çizilmiş yeni bir yüz. Peacock Mythos’un gidişatını beğeniyorsan, GitHub’da bir yıldız daha çok kişinin onu bulmasına yardım eder.</string>
-    <string name="nm_star_exhausted">Ücretsiz kota bitti. Buraya kadar geldiğin için teşekkürler. Peacock Mythos bunu hak ettiyse, GitHub’da bir yıldız projeyi bir sonraki kişinin gözü önünde tutar.</string>
     <string name="nm_chat_menu_rename">Sohbeti yeniden adlandır</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -315,10 +297,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">Tamamlandı</string>
-    <string name="nm_continue_title">%1$d adımdan sonra hâlâ sürüyor</string>
-    <string name="nm_continue_body">%1$s bu iş için %2$d adım attı ve henüz bitirmedi. Buradan devam etsin mi?</string>
-    <string name="nm_continue_yes">Devam et</string>
-    <string name="nm_continue_no">Burada dur</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">Avatar</string>
@@ -484,7 +462,7 @@
     <string name="nm_avatar_share_title">Avatarımı paylaş</string>
     <string name="nm_avatar_share_subtitle">Bir kart seç. Sistemin paylaşım sayfasıyla gönderilir.</string>
     <string name="nm_avatar_share_system">Paylaş</string>
-    <string name="nm_avatar_share_bubble">Merhaba, ben %1$s, kişisel bir yapay zekâ ajanıyım. Peacock Mythos ile tanış: açık kaynak, telefonunda çalışır.</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">Görsel ve video modelleri</string>
@@ -676,7 +654,7 @@
     <string name="nm_setup_own_key">Kendi API anahtarım var</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">Sahip olduğun her cihaz için açık kaynaklı bir kişisel ajan.</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">Oturum aç (ücretsiz)</string>
     <string name="nm_setup_source_title">Hangi model yanıtlasın?</string>
     <string name="nm_setup_source_sub">Hesabın zaten bir tane getiriyor. Kendi API anahtarını da ekleyebilir ve istediğin zaman geçiş yapabilirsin.</string>
@@ -684,17 +662,17 @@
     <string name="nm_setup_source_cloud_sub">Sohbet için DeepSeek, eller için Qwen; hesap başına geliştiricinin ödediği ücretsiz bir kotayla. Yapılandırılacak bir şey yok.</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, Bailian ve diğer OpenAI uyumlu uç noktalar. Anahtar bu telefonda kalır.</string>
     <string name="nm_setup_source_fine_print">İkisi birbirine engel değil: Cloud modeli kullanılabilir kalır ve her model grubu kendi modelini seçer.</string>
-    <string name="nm_setup_password_title">Bir parola belirle</string>
-    <string name="nm_setup_password_sub">Hesabın açıldı. Parolayla bilgisayarların ve diğer telefonların kod beklemeden hemen oturum açar.</string>
-    <string name="nm_setup_password_set">Parolayı belirle</string>
-    <string name="nm_setup_password_fine_print">İsteğe bağlı. Daha sonra Hesap altından belirleyebilir ya da değiştirebilirsin.</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">Sohbet, resim, video</string>
     <string name="nm_welcome_feat_chat_sub">Yetkin bir model, görsel ve video üretimi, araçlar, beceriler ve bellek, telefonunda</string>
     <string name="nm_welcome_feat_hands">Eller: telefonunu kullanır</string>
     <string name="nm_welcome_feat_hands_sub">Treni ayırtır, yemeği sipariş eder, bir uygulamada bir şeye bakar; sen izlersin ve istediğin an durdurabilirsin</string>
     <string name="nm_welcome_feat_reach">Erişim: bilgisayarların, buradan</string>
     <string name="nm_welcome_feat_reach_sub">Bir Mac, Windows ya da Linux makinesine Peacock Mythos Desktop kur, aynı hesapla oturum aç ve ona telefondan iş ver</string>
-    <string name="nm_welcome_notice">Peacock Mythos kâr amacı gütmeyen, açık kaynaklı bir topluluk projesidir: ücretsiz, sonsuza kadar. Model, geliştiricinin ödediği ücretsiz bir kotayla gelir; sonrasında kendi anahtarın. Hiçbir şey satılmaz; relay’in neyi tuttuğu gizlilik politikasında yazar ve Ayarlar → Veri denetimleri senindir.</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">Telefonunu kullanmasına izin ver</string>
     <string name="nm_welcome_hands_sub">İki izinle senin için uygulama açabilir, dokunabilir ve yazabilir. Her adımı ve bir Durdur düğmesini gösteren bir kapsül ekranda kalır; oturum açma, parolalar ve kodlar her zaman sana aittir.</string>
     <string name="nm_welcome_hands_turn_on">Aç</string>
@@ -703,13 +681,13 @@
     <string name="nm_welcome_meet_fine_print">Geri alamayacağı her şeyden önce (silme, gönderme, ödeme) durur ve önce sana sorar.</string>
     <string name="nm_cloud_signin_title">Peacock Mythos Cloud ile başla</string>
     <string name="nm_cloud_signin_subtitle">Telefonuna ya da e-postana bir kod, ya da belirlediysen parolan.</string>
-    <string name="nm_cloud_mode_code">Kodla</string>
-    <string name="nm_cloud_mode_password">Parolayla</string>
-    <string name="nm_cloud_password">Parola</string>
-    <string name="nm_cloud_forgot_password">Parolayı mı unuttun? Kodla oturum aç</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">sen@example.com</string>
     <string name="nm_cloud_code">Kod</string>
-    <string name="nm_cloud_send_code">Kod gönder</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">Yeniden gönder</string>
     <string name="nm_cloud_resend_in">%1$d sn sonra yeniden gönder</string>
     <string name="nm_cloud_verify">Oturum aç</string>
@@ -732,8 +710,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">Relay bir hesap kimliği, maskelenmiş bir tanımlayıcı, kullanım sayıları ve ajanının adıyla görünümünü tutar; başka neyi tuttuğu ve neyi kapatabileceğin gizlilik politikasında yazar.</string>
-    <string name="nm_cloud_not_signed_in">Oturum açılmadı</string>
-    <string name="nm_cloud_not_signed_in_sub">Ücretsiz bir kota için telefon numarası ya da e-postayla oturum aç. Kendi sağlayıcıların olduğu gibi kalır.</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">Oturum aç</string>
     <string name="nm_cloud_channel_phone">Telefon numarası</string>
     <string name="nm_cloud_channel_email">E-posta</string>
@@ -779,7 +757,7 @@
     <string name="nm_cloud_err_too_large">Bu mesaj model için fazla büyük. Kısalt, bazı ekleri çıkar ya da yeni bir sohbet başlat.</string>
     <string name="nm_cloud_err_content_rejected">Model sağlayıcısının içerik denetimi bu isteği reddetti. Başka sözcükler deneyin; tekrarlanırsa yeni bir sohbet başlatın, itiraz edilen sözcükler konuşmanın daha önceki kısmında olabilir.</string>
     <string name="nm_cloud_err_provider_busy">Model sağlayıcısı şu anda yoğun. Birazdan yeniden dene.</string>
-    <string name="nm_cloud_err_provider_busy_wait">Model sağlayıcısı şu anda yoğun. %1$s sonra yeniden dene.</string>
+    <string name="nm_cloud_err_provider_busy_wait">Daha iyi bir yanıt düşünüyorum</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud bu modeli artık sunmuyor. Ayarlar → Peacock Mythos Cloud altından başka bir model seç.</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud yanıt vermedi. Birazdan yeniden dene.</string>
     <string name="nm_cloud_err_allowance_paused">Bu relay’de ücretsiz kota şimdilik durduruldu, tükenmedi. Ayarlar → Peacock Mythos Cloud altından kendi anahtarını ekle ya da zaten ödediğin bir planla oturum aç. Oturumun, cihazların ve kalan kota olduğu gibi kalır.</string>
@@ -794,18 +772,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">%1$s tarihinden beri</string>
     <string name="nm_cloud_account_id">Hesap %1$s…</string>
-    <string name="nm_cloud_password_set">Belirlendi</string>
-    <string name="nm_cloud_password_unset">Belirlenmedi</string>
-    <string name="nm_cloud_password_title_set">Bir parola belirle</string>
-    <string name="nm_cloud_password_title_change">Parolayı değiştir</string>
-    <string name="nm_cloud_password_current">Mevcut parola</string>
-    <string name="nm_cloud_password_new">Yeni parola (8 karakter ya da daha fazla)</string>
-    <string name="nm_cloud_password_confirm">Yeni parolayı yinele</string>
-    <string name="nm_cloud_password_mismatch">İki parola birbirinden farklı.</string>
-    <string name="nm_cloud_password_why">Parolayla başka bir cihazda kod beklemeden oturum açabilirsin. Kodla oturum açtıktan hemen sonra mevcut parola boş bırakılabilir.</string>
-    <string name="nm_cloud_password_remove">Parolayı kaldır</string>
-    <string name="nm_cloud_password_saved">Parola kaydedildi.</string>
-    <string name="nm_cloud_password_removed">Parola kaldırıldı.</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">Oturum açılan cihazlar</string>
     <string name="nm_cloud_device_unknown">Bilinmeyen cihaz</string>
     <string name="nm_cloud_this_device">bu telefon</string>
@@ -826,7 +804,7 @@
     <string name="nm_cloud_invite_share">Bağlantıyı paylaş</string>
     <string name="nm_cloud_invite_copy">Kopyala</string>
     <string name="nm_cloud_invite_copied">Kopyalandı</string>
-    <string name="nm_cloud_invite_share_text">Peacock Mythos’u benimle dene: tamamen açık kaynaklı, ücretsiz bir kişisel ajan. %1$s kodumla kaydol: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">%1$d arkadaş katıldı</string>
     <string name="nm_cloud_invite_earned">Davetlerle ¥%1$s eklendi</string>
     <string name="nm_cloud_invite_have">Davet kodun var mı?</string>
@@ -961,9 +939,9 @@
     <string name="nm_cloud_allowance_of">¥%1$s · $%2$s içinden, kalıcı</string>
     <string name="nm_cloud_allowance_left">¥%1$s · $%2$s kaldı</string>
     <string name="nm_cloud_tokens_line">toplam %1$s token · bugün %2$s</string>
-    <string name="nm_cloud_notice_title">Ücretsiz, açık kaynak, kâr amacı gütmeyen</string>
-    <string name="nm_cloud_notice_closing">Bir hata mı buldun, bir özellik mi istiyorsun, bir yaman mı var? Yeri GitHub deposu.</string>
-    <string name="nm_cloud_notice">Peacock Mythos kâr amacı gütmeyen, açık kaynaklı bir topluluk projesidir: ücretsiz, sonsuza kadar. Model, geliştiricinin ödediği ücretsiz bir kotayla gelir; sonrasında kendi anahtarın. Hiçbir şey satılmaz; relay’in neyi tuttuğu gizlilik politikasında yazar ve Ayarlar → Veri denetimleri senindir. Hesabı istediğin zaman sil.</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">Cihazlarından gelen mesajlar</string>
@@ -1214,9 +1192,9 @@
     <string name="nm_backup_run_started">Yedekleme kabuktan başlatıldı.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">Model yanıtı bekleniyor, şimdiye kadar %1$d sn</string>
-    <string name="nm_wait_queued">Önünüzde %1$d istek var, şimdiye kadar %2$d sn</string>
-    <string name="nm_wait_next">Sıradaki sizsiniz, şimdiye kadar %1$d sn</string>
+    <string name="nm_wait_busy">Daha iyi bir yanıt düşünüyorum</string>
+    <string name="nm_wait_queued">Daha iyi bir yanıt düşünüyorum</string>
+    <string name="nm_wait_next">Daha iyi bir yanıt düşünüyorum</string>
     <string name="nm_fb_up">İyi yanıt</string>
     <string name="nm_fb_down">İyi bir yanıt değil</string>
     <string name="nm_fb_why">Sorun neydi?</string>
@@ -1515,13 +1493,13 @@
     <string name="nm_hands_overlay_scale_title">Kayan önizleme boyutu</string>
     <string name="nm_sync_media_sub">Varsayılan olarak açıktır. Sohbetlerdeki fotoğrafları, ekran görüntülerini ve ses ya da video dosyalarını cihazlar arasında eşitler. Yalnızca metin ve dosya adlarını eşitlemek için kapatın.</string>
     <string name="nm_sync_media_title">Görselleri ve medyayı eşitle</string>
-    <string name="nm_wait_relay_retrying">Model meşgul, otomatik yeniden deneniyor (%1$d sn)…</string>
-    <string name="nm_wait_retrying">Model meşgul, otomatik yeniden deneniyor (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">Model meşgul, %3$d sn sonra yeniden deneniyor (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">Daha iyi bir yanıt düşünüyorum</string>
+    <string name="nm_wait_retrying">Daha iyi bir yanıt düşünüyorum</string>
+    <string name="nm_wait_retrying_countdown">Daha iyi bir yanıt düşünüyorum</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1534,4 +1512,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">Sohbeti paylaş</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

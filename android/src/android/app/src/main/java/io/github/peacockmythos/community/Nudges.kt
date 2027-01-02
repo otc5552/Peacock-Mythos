@@ -185,6 +185,10 @@ object Nudges {
      * Own-key users without an account fetch from the default relay base too.
      */
     fun refreshIfStale(context: Context) {
+        // Peacock Mythos: the star ask was removed permanently, so there is
+        // no policy to fetch and no reason to hit a missing relay endpoint.
+        return
+        @Suppress("UNREACHABLE_CODE")
         if (System.currentTimeMillis() - checkedAt(context) < FRESH_MS) return
         if (!fetching.compareAndSet(false, true)) return
         val app = context.applicationContext

@@ -154,7 +154,12 @@ fun FeedTab(
     var editPrefs by remember { mutableStateOf(false) }
 
     // The routine needs a model; retry quietly whenever the tab shows.
-    LaunchedEffect(Unit) { runCatching { FeedFlow.ensureRoutine(context) } }
+    LaunchedEffect(Unit) {
+        runCatching { FeedFlow.ensureRoutine(context) }
+        // The bridge feed (memory/goals/tasks/events) lives on the owner's
+        // machine; pull it into the local store so this tab is not empty.
+        runCatching { io.github.peacockmythos.feed.BridgeFeedSync.sync(context) }
+    }
 
     LaunchedEffect(posts, infoPost) { if (infoPost != null && infoPost !in posts) infoPost = null }
     val deadline = currentGoalDeadline()

@@ -540,6 +540,10 @@ fun StreamingMarkdownText(
     /** MinisTextKit shard id (see [MarkdownBlock]). */
     shardId: TextShardId? = null,
 ) {
+    // Peacock Mythos: the reply-options marker renders as buttons above
+    // the composer, never as raw text in the message (2027-01-01: the
+    // inline strip alone left it visible in the bubble).
+    val content = io.github.peacockmythos.ui.chat.ReplyOptions.strip(content)
     if (shardId != null) {
         androidx.compose.runtime.CompositionLocalProvider(LocalShardId provides shardId) {
             StreamingMarkdownTextBody(content, isStreaming, modifier)
@@ -837,6 +841,8 @@ fun MarkdownBlock(
      */
     shardId: TextShardId? = null,
 ) {
+    // Peacock Mythos: reply-options marker is buttons, never raw text.
+    val rawText = io.github.peacockmythos.ui.chat.ReplyOptions.strip(rawText)
     if (shardId != null) {
         androidx.compose.runtime.CompositionLocalProvider(LocalShardId provides shardId) {
             // [T-android-markdown-longtext-selection-broken] Disambiguate the

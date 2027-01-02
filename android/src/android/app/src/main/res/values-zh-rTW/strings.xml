@@ -69,8 +69,6 @@
     <string name="permissions_category_system">系統</string>
     <string name="mention_scanning">掃描檔案中…</string>
     <string name="mention_no_match">沒有符合的檔案</string>
-    <string name="resume_banner_title">已中斷——點擊「繼續」以接續</string>
-    <string name="resume_action">繼續</string>
     <string name="search_chats_placeholder">搜尋對話…</string>
     <string name="search_no_results">找不到「%1$s」的結果</string>
     <string name="stop_tool">停止工具</string>
@@ -296,7 +294,7 @@
     <string name="settings_feedback_telegram">意見回饋（Telegram）</string>
     <string name="settings_feedback_email">意見回饋（電子郵件）</string>
     <string name="about_title">關於</string>
-    <string name="about_minis_tagline">一個開源的個人智慧體，面向你的所有裝置。目前在這支手機上：一切都在本機執行，模型由你自己帶。</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">連結</string>
     <string name="about_github_repository">GitHub 儲存庫</string>
     <string name="about_version_format">版本 %1$s（%2$s）</string>
@@ -1644,7 +1642,6 @@
     <string name="chat_message_large_export">匯出成檔案</string>
     <string name="chat_message_large_export_ok">已匯出</string>
     <string name="chat_stream_degraded_notice">效能保護：串流期間採用簡化算繪</string>
-    <string name="chat_resume_crash_warning">上次這個應用程式在串流時停止回應。再點一次即可仍要繼續。</string>
     <string name="chat_message_large_export_fail">匯出失敗</string>
     <string name="update_error_network_unreachable">無法連線到更新伺服器，請檢查網路後重試。</string>
     <string name="update_error_forbidden_with_link">存取更新伺服器失敗，可能受網路限制。可前往 GitHub Releases 手動下載最新版本。</string>

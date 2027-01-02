@@ -168,6 +168,35 @@ class AgentForegroundService : Service() {
         Log.d(TAG, "Service created")
     }
 
+    // Peacock Mythos: startForeground must never crash the app. If the
+    // requested type is not a subset of the manifest declaration on some
+    // build, fall back to dataSync, then to the untyped call.
+    private fun safeStartForeground(notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification)
+            return
+        }
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "mediaPlayback startForeground failed, falling back: ${t.message}")
+            try {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                )
+            } catch (t2: Throwable) {
+                Log.w(TAG, "dataSync startForeground failed, falling back: ${t2.message}")
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // [T-STALL-DIAG] Revival probe. `intent == null` means the SYSTEM
         // re-created this service under START_STICKY after the process died —
@@ -241,15 +270,7 @@ class AgentForegroundService : Service() {
 
         val notification = buildNotification(sessionCount, toolStatus)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        safeStartForeground(notification) // Peacock Mythos: never crash on foreground type mismatch
 
         // Peacock Mythos: leaving the last chat while starting defers its stop until promotion completes.
         starts.promoted(ticket) { stopSelfResult(startId) }
@@ -301,15 +322,7 @@ class AgentForegroundService : Service() {
             SessionActivityTracker.activeSessions.value.size,
             SessionActivityTracker.currentToolStatus.value,
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        safeStartForeground(notification) // Peacock Mythos: never crash on foreground type mismatch
     }
 
     // [T-android-overlay-landscape-width-rotation-drift] A Service receives

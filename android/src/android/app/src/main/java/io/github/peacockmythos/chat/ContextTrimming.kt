@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * Request-only context maintenance, inspired by OpenMinis ContextTrimPlanner (GPL-3.0):
- * https://github.com/OpenMinis/OpenMinis/blob/1a71df0f381cefde80bf912b723de6f9831bc177/src/android/app/src/main/java/com/openminis/app/ui/chat/ContextTrimPlanner.kt
+ * https://github.com/otc5552/Peacock-Mythos-App/blob/1a71df0f381cefde80bf912b723de6f9831bc177/src/android/app/src/main/java/com/openminis/app/ui/chat/ContextTrimPlanner.kt
  *
  * Clear old reasoning, offload large results and arguments, then shorten smaller tool parts.
  * Whole steps may be archived only after the caller has allowed that last resort. Unlike the

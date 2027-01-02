@@ -46,7 +46,7 @@ import java.text.DateFormat
 import java.util.Date
 
 const val ROUTE_COMPUTERS = "peacock_mythos/computers"
-const val DESKTOP_DOWNLOAD_URL = "https://nanomuse.cn/#download"
+const val DESKTOP_DOWNLOAD_URL = "https://github.com/otc5552/Peacock-Mythos-App/releases"
 
 /**
  * Settings → Computers: the account's computers, as the hub knows them. One way in — Peacock Mythos
@@ -73,6 +73,10 @@ fun ComputersScreen(onBack: () -> Unit, onOpenAccount: () -> Unit = {}) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp),
         )
+
+        // Peacock Mythos: «كمبيوتري» — Facebook identity + linking your
+        // own computer once, with your consent (MyComputerSection).
+        MyComputerSection()
 
         // ── the one way in: the desktop app on the same account ──
         Surface(

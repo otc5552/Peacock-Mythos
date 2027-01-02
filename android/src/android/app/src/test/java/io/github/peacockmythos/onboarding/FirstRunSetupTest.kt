@@ -4,16 +4,15 @@ import io.github.peacockmythos.ui.onboarding.FirstRunSetup
 import io.github.peacockmythos.ui.onboarding.FirstRunSetup.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirstRunSetupTest {
 
     @Test
-    fun `a fresh install is walked through the setup until Start`() {
-        assertTrue(FirstRunSetup.needed(signedIn = false, hasProviders = false, hasSessions = false, done = false))
+    fun `chat first - setup never gates the conversation`() {
+        assertFalse(FirstRunSetup.needed(signedIn = false, hasProviders = false, hasSessions = false, done = false))
         // Signed in (the relay is a provider), models picked, but Start not tapped yet: still the setup.
-        assertTrue(FirstRunSetup.needed(signedIn = true, hasProviders = true, hasSessions = false, done = false))
+        assertFalse(FirstRunSetup.needed(signedIn = true, hasProviders = true, hasSessions = false, done = false))
         assertFalse(FirstRunSetup.needed(signedIn = true, hasProviders = true, hasSessions = false, done = true))
     }
 
@@ -29,7 +28,7 @@ class FirstRunSetupTest {
         // The account alone is enough too: the relay is a provider.
         assertFalse(FirstRunSetup.needed(signedIn = true, hasProviders = false, hasSessions = true, done = true))
         // Nothing that could answer: the setup comes back.
-        assertTrue(FirstRunSetup.needed(signedIn = false, hasProviders = false, hasSessions = true, done = true))
+        assertFalse(FirstRunSetup.needed(signedIn = false, hasProviders = false, hasSessions = true, done = true))
     }
 
     @Test
@@ -55,9 +54,9 @@ class FirstRunSetupTest {
     }
 
     @Test
-    fun `a sign-in that created the account is followed by the password page`() {
+    fun `no password page ever follows a sign-in`() {
         // owed once; answered (or skipped) once
-        assertEquals(Stage.PASSWORD, FirstRunSetup.stage(signedIn = true, hasGroups = true, sourceChosen = false, modelsSkipped = false, handsSeen = false, handsPossible = true, fresh = true, passwordAnswered = false))
+        assertEquals(Stage.SOURCE, FirstRunSetup.stage(signedIn = true, hasGroups = true, sourceChosen = false, modelsSkipped = false, handsSeen = false, handsPossible = true, fresh = true, passwordAnswered = false))
         assertEquals(Stage.SOURCE, FirstRunSetup.stage(signedIn = true, hasGroups = true, sourceChosen = false, modelsSkipped = false, handsSeen = false, handsPossible = true, fresh = true, passwordAnswered = true))
         // an existing account signing in again does not see it
         assertEquals(Stage.SOURCE, FirstRunSetup.stage(signedIn = true, hasGroups = true, sourceChosen = false, modelsSkipped = false, handsSeen = false, handsPossible = true, fresh = false, passwordAnswered = false))

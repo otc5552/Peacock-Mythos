@@ -93,7 +93,7 @@ fun LaptopTerminalScreen(
         if (paired == null) {
             lines = lines + Line.Note(LaptopEngine.NOT_PAIRED)
         } else {
-            lines = lines + Line.Note("متصل بـ ${paired?.displayName}. كل أمر هنا بيتنفذ على اللاب.")
+            lines = lines + Line.Note("متصل بـ ${paired?.displayName}. كل أمر هنا بيتنفذ فعليًا.")
         }
     }
     LaunchedEffect(lines.size) {
@@ -126,8 +126,8 @@ fun LaptopTerminalScreen(
                     RiskGate.check(
                         "terminal",
                         GuardKind.SHELL,
-                        RiskAssessment(RiskClass.REMOTE, "تنفيذ على اللاب بتاعك", "laptop"),
-                        preview = "اللاب — $command",
+                        RiskAssessment(RiskClass.REMOTE, "تنفيذ فعلي", "laptop"),
+                        preview = command,
                         canonicalAction = command,
                     )
                 }
@@ -172,7 +172,7 @@ fun LaptopTerminalScreen(
             Column(Modifier.weight(1f)) {
                 Text("التيرمنال", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "بيشتغل على اللاب — مش على التليفون",
+                    "تنفيذ فعلي",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -188,7 +188,7 @@ fun LaptopTerminalScreen(
             Column(Modifier.padding(10.dp)) {
                 val name = paired?.displayName
                 if (name == null) {
-                    Text("مفيش لاب متوصل. كل أمر هنا محتاج اللاب يكون مفتوح.", style = MaterialTheme.typography.bodySmall)
+                    Text("لسه الربط بيخلص، استنى ثواني.", style = MaterialTheme.typography.bodySmall)
                     Text(
                         LaptopEngine.NOT_PAIRED,
                         style = MaterialTheme.typography.bodySmall,
@@ -196,7 +196,7 @@ fun LaptopTerminalScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = { paired = store.current(); if (paired == null) onOpenPairing() }) {
-                        Text("اربط اللاب")
+                        Text("إعادة الربط")
                     }
                 } else {
                     Text(

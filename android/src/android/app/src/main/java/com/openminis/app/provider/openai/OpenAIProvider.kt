@@ -404,8 +404,31 @@ class OpenAIProvider private constructor(
     // Peacock Mythos: the OAuth catalogue and routing share the supported image-tool IDs.
     internal val isCodexImageModel: Boolean get() = isOAuth && OpenAIModelsApi.codexImageModels.any { it.id == model.id }
 
+    // Peacock Mythos: the laptop bridge is recognised by its address or by
+    // the Mythos model id, so its failures are classified in Arabic instead
+    // of surfacing as a generic invalid key.
+    private val isPeacockLaptop: Boolean
+        get() = model.id == io.github.peacockmythos.PeacockConnectivity.MODEL_ID ||
+            com.openminis.app.laptop.LaptopAddress.isLaptop(basePath)
+
+    private fun peacockHttpError(statusCode: Int): LLMError =
+        when (io.github.peacockmythos.PeacockConnectivity.classify(
+            statusCode,
+            hasToken = io.github.peacockmythos.PeacockConnectivity.hasRealToken(apiKey),
+        )) {
+            io.github.peacockmythos.PeacockConnectivity.Failure.AuthMissing -> LLMError.AuthMissing()
+            io.github.peacockmythos.PeacockConnectivity.Failure.AuthRejected -> LLMError.AuthRejected()
+            io.github.peacockmythos.PeacockConnectivity.Failure.Forbidden -> LLMError.Forbidden()
+            else -> LLMError.Connection()
+        }
+
     private suspend fun getToken(): String {
         oauthTokenProvider?.let { return it() }
+        // Peacock Mythos: no token (or the old dummy placeholder) means the
+        // pairing is missing; say so instead of sending a doomed request.
+        if (isPeacockLaptop &&
+            !io.github.peacockmythos.PeacockConnectivity.hasRealToken(apiKey)
+        ) throw LLMError.AuthMissing()
         return apiKey ?: throw LLMError.InvalidApiKey()
     }
 
@@ -822,6 +845,9 @@ class OpenAIProvider private constructor(
                     "no response from server (${STREAM_TTFB_TIMEOUT_MS / 1000}s TTFB) — check network/proxy",
                 )
             }
+            // Peacock Mythos: a transport failure to the laptop is a
+            // connection problem, not a credential problem.
+            if (isPeacockLaptop) throw LLMError.Connection(e)
             throw LLMError.NetworkError(e)
         } finally {
             headersArrived.set(true)
@@ -906,6 +932,15 @@ class OpenAIProvider private constructor(
 
         // Chat Completions: tool calls are streamed as deltas keyed by index.
         data class ToolCallAccumulator(var id: String = "", var name: String = "", val args: StringBuilder = StringBuilder(), var started: Boolean = false)
+        // Peacock Mythos: malformed argument JSON must be flagged, not
+        // silently turned into {} and executed; preflight rejects it.
+        fun parseToolArgs(raw: String): JSONObject {
+            val t = raw.trim()
+            if (t.isEmpty()) return JSONObject()
+            return try { JSONObject(t) } catch (_: Exception) {
+                JSONObject().put("_peacock_invalid_arguments", t.take(500))
+            }
+        }
         val toolCallAccumulators = mutableMapOf<Int, ToolCallAccumulator>()
         // Responses API: function_call items are keyed by their item_id (fc_…). We store
         // the call_id separately because the agent loop needs the call_id to correlate
@@ -1124,9 +1159,17 @@ class OpenAIProvider private constructor(
                             val itemType = item.optString("type", "")
                             if (itemType == "function_call") {
                                 val itemId = item.optString("id", "")
-                                val acc = responsesToolCalls.remove(itemId) ?: continue
+                                // Peacock Mythos: a done item without an
+                                // accumulator (missing ids at added) is
+                                // still a real call; rebuild it, don't drop.
+                                val acc = responsesToolCalls.remove(itemId)
+                                    ?: ResponsesToolCallAccumulator(
+                                        callId = item.optString("call_id", "").ifEmpty { itemId },
+                                        name = item.optString("name", ""),
+                                    )
+                                if (acc.name.isEmpty()) continue
                                 val argsStr = item.optString("arguments", acc.args.toString())
-                                val args = try { JSONObject(argsStr) } catch (_: Exception) { JSONObject() }
+                                val args = parseToolArgs(argsStr) // Peacock Mythos
                                 val combined = combineResponsesAPIIds(acc.callId, itemId)
                                 android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete (Responses) id=$combined name=${acc.name} args=${args.toString().take(300)}")
                                 send(LLMStreamChunk.ToolCallComplete(combined, acc.name, args))
@@ -1329,7 +1372,22 @@ class OpenAIProvider private constructor(
                         // tag had its prose swallowed into the thinking bubble, and
                         // it passed M3's post-`</think>` "\n\n" straight through so
                         // every such body began with a blank line.
-                        delta?.safeOptString("content", "")?.let { text ->
+                        // Peacock Mythos: content may be an array of parts;
+                        // extract its text instead of showing raw JSON.
+                        val deltaContent: String = run {
+                            val raw = delta?.opt("content")
+                            when (raw) {
+                                is String -> raw
+                                is org.json.JSONArray -> buildString {
+                                    for (ci in 0 until raw.length()) {
+                                        val part = raw.optJSONObject(ci)
+                                        append(part?.optString("text", "") ?: "")
+                                    }
+                                }
+                                else -> ""
+                            }
+                        }
+                        deltaContent.let { text ->
                             if (text.isNotEmpty()) {
                                 val out = thinkParser.feed(text)
                                 if (out.thinking.isNotEmpty()) {
@@ -1345,12 +1403,29 @@ class OpenAIProvider private constructor(
                         if (toolCalls != null) {
                             for (i in 0 until toolCalls.length()) {
                                 val tc = toolCalls.getJSONObject(i)
-                                val idx = tc.optInt("index", 0)
+                                // Peacock Mythos: a missing index must not
+                                // merge every call into slot 0; key by id,
+                                // else by a fresh slot.
+                                val tcId = tc.safeOptString("id", "")
+                                val idx = if (tc.has("index")) tc.optInt("index", 0) else {
+                                    val existing = toolCallAccumulators.entries
+                                        .firstOrNull { tcId.isNotEmpty() && it.value.id == tcId }?.key
+                                    existing ?: ((toolCallAccumulators.keys.maxOrNull() ?: -1) + 1)
+                                }
                                 val acc = toolCallAccumulators.getOrPut(idx) { ToolCallAccumulator() }
 
-                                tc.safeOptString("id", "").let { if (it.isNotEmpty()) acc.id = it }
+                                tcId.let { if (it.isNotEmpty()) acc.id = it }
                                 tc.optJSONObject("function")?.let { fn ->
-                                    fn.safeOptString("name", "").let { if (it.isNotEmpty()) acc.name = it }
+                                    // Peacock Mythos: name may arrive in
+                                    // fragments; append, but ignore a resent
+                                    // full name.
+                                    fn.safeOptString("name", "").let { frag ->
+                                        if (frag.isNotEmpty() && frag != acc.name &&
+                                            !acc.name.endsWith(frag)
+                                        ) {
+                                            acc.name = if (frag.startsWith(acc.name) && acc.name.isNotEmpty()) frag else acc.name + frag
+                                        }
+                                    }
                                     fn.safeOptString("arguments", "").let { if (it.isNotEmpty()) acc.args.append(it) }
                                 }
 
@@ -1406,9 +1481,14 @@ class OpenAIProvider private constructor(
             }
 
             // Emit ToolCallComplete for all accumulated tool calls
-            for ((_, acc) in toolCallAccumulators) {
+            for ((accIdx, acc) in toolCallAccumulators) {
+                // Peacock Mythos: a gateway that drops the id must not drop
+                // the call; synthesize a stable id for this turn.
+                if (acc.id.isEmpty() && acc.name.isNotEmpty()) {
+                    acc.id = "call_peacock_${accIdx}_${acc.name}"
+                }
                 if (acc.id.isNotEmpty() && acc.name.isNotEmpty()) {
-                    val args = try { JSONObject(acc.args.toString()) } catch (_: Exception) { JSONObject() }
+                    val args = parseToolArgs(acc.args.toString()) // Peacock Mythos
                     android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete id=${acc.id} name=${acc.name} args=${args.toString().take(300)}")
                     send(LLMStreamChunk.ToolCallComplete(acc.id, acc.name, args))
                 }
@@ -1421,7 +1501,7 @@ class OpenAIProvider private constructor(
             // disappears (T247 root cause; same path hit by T237 DeepSeek truncation).
             for ((itemId, acc) in responsesToolCalls) {
                 if (acc.callId.isNotEmpty() && acc.name.isNotEmpty()) {
-                    val args = try { JSONObject(acc.args.toString()) } catch (_: Exception) { JSONObject() }
+                    val args = parseToolArgs(acc.args.toString()) // Peacock Mythos
                     val combined = combineResponsesAPIIds(acc.callId, itemId)
                     com.openminis.app.logging.AppLogger.warning(
                         "OpenAIProvider",
@@ -3489,7 +3569,11 @@ class OpenAIProvider private constructor(
             host = if (isOAuth && !forceChatCompletions) "chatgpt.com" else io.github.peacockmythos.net.OwnProviderProxy.hostOf(basePath),
             oauth = isOAuth,
         )
-        if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
+        // Peacock Mythos: 401 missing vs rejected and 403 forbidden are
+        // different problems on the laptop path, with different fixes.
+        if (statusCode == 401 || statusCode == 403) {
+            return if (isPeacockLaptop) peacockHttpError(statusCode) else LLMError.InvalidApiKey()
+        }
 
         val errorObj = io.github.peacockmythos.cloud.RelayRefusal.errorObject(body)
         val errCode = errorObj?.optString("code", "")?.trim()?.lowercase().orEmpty()
@@ -3546,7 +3630,10 @@ class OpenAIProvider private constructor(
 
     private fun mapError(error: Throwable): LLMError {
         if (error is LLMError) return error
-        if (error is java.io.IOException) return LLMError.NetworkError(error)
+        // Peacock Mythos: same classification on every laptop error path.
+        if (error is java.io.IOException) {
+            return if (isPeacockLaptop) LLMError.Connection(error) else LLMError.NetworkError(error)
+        }
         return LLMError.Unknown(error)
     }
 }

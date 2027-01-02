@@ -296,7 +296,7 @@ fun AppearanceScreen(
     var headerModel by remember { mutableStateOf(prefs.getBoolean(KEY_NM_HEADER_MODEL, false)) } // Peacock Mythos
     var showSteps by remember { mutableStateOf(prefs.getBoolean(KEY_NM_SHOW_STEPS, true)) } // Peacock Mythos: on by default
     var finalReplyOnly by remember { mutableStateOf(io.github.peacockmythos.speech.NanoMuseSpeechPrefs.finalReplyOnly(context)) } // Peacock Mythos: on by default
-    var showVoiceInput by remember { mutableStateOf(io.github.peacockmythos.speech.NanoMuseSpeechPrefs.showVoiceInputButton(context)) } // Peacock Mythos: off by default
+    var showVoiceInput by remember { mutableStateOf(io.github.peacockmythos.speech.NanoMuseSpeechPrefs.showVoiceInputButton(context)) } // Peacock Mythos: on by default
     var avatarSize by remember { mutableStateOf(io.github.peacockmythos.ui.avatar.AvatarSize.current(context)) } // Peacock Mythos
 
     val fontsModified = chatInputLevel != 0 || messageLevel != 0 || appBaseLevel != 0

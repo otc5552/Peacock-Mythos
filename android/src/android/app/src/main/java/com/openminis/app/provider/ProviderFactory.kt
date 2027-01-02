@@ -126,7 +126,7 @@ object ProviderFactory {
                     model = model,
                     basePath = "https://openrouter.ai/api/v1",
                     extraHeaders = mapOf(
-                        "HTTP-Referer" to "https://github.com/OpenMinis/OpenMinis",
+                        "HTTP-Referer" to "https://github.com/otc5552/Peacock-Mythos-App",
                         "X-Title" to "Peacock Mythos App",
                     ),
                 )

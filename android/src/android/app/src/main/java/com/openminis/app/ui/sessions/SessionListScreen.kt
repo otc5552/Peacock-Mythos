@@ -1247,7 +1247,9 @@ fun SessionListScreen(
                 // Selection toolbar at bottom (matching iOS: Export + Delete)
                 SelectionToolbar(
                     selectedCount = selectedIds.size,
-                    onExport = { /* TODO: export */ },
+                    onExport = {
+                        exportSessions(context, sessions.filter { it.id in selectedIds }, chatRepository, scope)
+                    },
                     onMove = { viewModel.requestGroupPickerForSelection() },
                     onDelete = { showBulkDeleteDialog = true },
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -3365,6 +3367,44 @@ internal fun SessionEditSheet(
  * share sheet as a real file attachment. Peak memory stays bounded by
  * batch size regardless of session length.
  */
+/** Bulk export: one JSON zip per selected session, shared together. */
+private fun exportSessions(
+    context: Context,
+    selected: List<ChatSessionEntity>,
+    chatRepository: ChatRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    if (selected.isEmpty()) return
+    scope.launch {
+        try {
+            // Fail before writing anything if any selected session is locked.
+            selected.forEach { io.github.peacockmythos.guard.SessionAccess.requireUnlocked(it.id) }
+            val uris = ArrayList<android.net.Uri>()
+            for (s in selected) {
+                uris += com.openminis.app.share.ChatExporter.exportToZip(
+                    context = context, session = s, repository = chatRepository, format = "json",
+                ).first
+            }
+            if (io.github.peacockmythos.guard.AppAccess.locked.value) throw SecurityException("App access expired")
+            selected.forEach { io.github.peacockmythos.guard.SessionAccess.requireUnlocked(it.id) }
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "application/zip"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = android.content.ClipData.newRawUri("export", uris[0]).also { clip ->
+                    uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.sessionlist_export)))
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.export_progress_failed), android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+}
+
 private fun exportSession(
     context: Context,
     session: ChatSessionEntity,

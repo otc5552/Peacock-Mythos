@@ -68,8 +68,6 @@
     <string name="permissions_category_system">Sistema</string>
     <string name="mention_scanning">Verificando arquivos…</string>
     <string name="mention_no_match">Nenhum arquivo correspondente</string>
-    <string name="resume_banner_title">Interrompido — toque em Retomar para continuar</string>
-    <string name="resume_action">Retomar</string>
     <string name="search_chats_placeholder">Buscar nas conversas…</string>
     <string name="search_no_results">Nenhum resultado para “%1$s”</string>
     <string name="stop_tool">Parar ferramenta</string>
@@ -290,7 +288,7 @@
     <string name="settings_feedback_telegram">Feedback (Telegram)</string>
     <string name="settings_feedback_email">Feedback (e-mail)</string>
     <string name="about_title">Sobre</string>
-    <string name="about_minis_tagline">O Peacock Mythos é o seu Agente totalmente local e totalmente privado, rodando no próprio aparelho.</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">Links</string>
     <string name="about_github_repository">Repositório no GitHub</string>
     <string name="about_version_format">Versão %1$s (%2$s)</string>
@@ -1620,7 +1618,6 @@
     <string name="chat_message_large_export">Exportar para arquivo</string>
     <string name="chat_message_large_export_ok">Exportado</string>
     <string name="chat_stream_degraded_notice">Proteção de desempenho: exibição simplificada durante a resposta</string>
-    <string name="chat_resume_crash_warning">Da última vez, este app parou de responder durante a resposta. Toque de novo para retomar mesmo assim.</string>
     <string name="chat_message_large_export_fail">Falha na exportação</string>
     <string name="update_error_network_unreachable">Não foi possível acessar o servidor de atualização. Verifique sua rede e tente de novo.</string>
     <string name="update_error_forbidden_with_link">Não foi possível acessar o servidor de atualização; talvez sua rede esteja bloqueando. Abra o GitHub Releases para baixar manualmente.</string>

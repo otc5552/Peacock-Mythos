@@ -101,6 +101,23 @@ object FeedStore {
         return AppendResult(written, plan.droppedByLimit)
     }
 
+    /**
+     * Bridge feed posts: appended for today, dropping any whose title or
+     * normalized body is already posted, so a re-sync never duplicates.
+     * Returns how many were newly written.
+     */
+    @Synchronized fun appendBridge(drafts: List<Draft>): Int {
+        if (drafts.isEmpty()) return 0
+        val existingTitles = _posts.value.map { it.title.trim().lowercase().replace(Regex("\\s*:\\s*(done|ok|error|failed)\\s*$"), "") }.toMutableSet()
+        val existingBodies = _posts.value.map { it.body.trim().replace(Regex("\\s+"), " ").lowercase() }.toMutableSet()
+        val fresh = drafts.filter { d ->
+            existingTitles.add(d.title.trim().lowercase()) &&
+                existingBodies.add(d.body.trim().replace(Regex("\\s+"), " ").lowercase())
+        }
+        if (fresh.isEmpty()) return 0
+        return append(fresh).written.size
+    }
+
     /** Remaining slots today, calculated using the same daily cap as [append]. */
     fun remainingCapacity(now: Long = System.currentTimeMillis()): Int {
         val day = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()

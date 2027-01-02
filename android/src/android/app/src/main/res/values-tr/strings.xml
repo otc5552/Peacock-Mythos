@@ -68,8 +68,6 @@
     <string name="permissions_category_system">Sistem</string>
     <string name="mention_scanning">Dosyalar taranıyor…</string>
     <string name="mention_no_match">Eşleşen dosya yok</string>
-    <string name="resume_banner_title">Kesintiye uğradı — devam etmek için Sürdür\'e dokunun</string>
-    <string name="resume_action">Sürdür</string>
     <string name="search_chats_placeholder">Sohbetlerde ara…</string>
     <string name="search_no_results">\"%1$s\" için sonuç bulunamadı</string>
     <string name="stop_tool">Aracı durdur</string>
@@ -290,7 +288,7 @@
     <string name="settings_feedback_telegram">Geri Bildirim (Telegram)</string>
     <string name="settings_feedback_email">Geri Bildirim (E-posta)</string>
     <string name="about_title">Hakkında</string>
-    <string name="about_minis_tagline">Peacock Mythos, cihazınızda çalışan tamamen yerel ve tamamen gizli Agent\'ınızdır.</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">Bağlantılar</string>
     <string name="about_github_repository">GitHub Deposu</string>
     <string name="about_version_format">Sürüm %1$s (%2$s)</string>
@@ -1620,7 +1618,6 @@
     <string name="chat_message_large_export">Dosyaya aktar</string>
     <string name="chat_message_large_export_ok">Dışa aktarıldı</string>
     <string name="chat_stream_degraded_notice">Başarım koruması: yanıt akarken görüntüleme sadeleştirildi</string>
-    <string name="chat_resume_crash_warning">Geçen sefer bu uygulama yanıt akarken yanıt vermez olmuştu. Yine de sürdürmek için tekrar dokunun.</string>
     <string name="chat_message_large_export_fail">Dışa aktarma başarısız</string>
     <string name="update_error_network_unreachable">Güncelleme sunucusuna ulaşılamadı. Ağınızı denetleyip yeniden deneyin.</string>
     <string name="update_error_forbidden_with_link">Güncelleme sunucusuna erişilemedi; ağınız engelliyor olabilir. Elle indirmek için GitHub Releases sayfasını açın.</string>

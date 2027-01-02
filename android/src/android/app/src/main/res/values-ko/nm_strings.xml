@@ -17,22 +17,6 @@
     <string name="nm_home_not_ready">잠시만요, 채팅을 아직 불러오는 중입니다.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">GitHub 별 하나가 도움이 됩니다</string>
-    <string name="nm_star_action">GitHub에서 별 주기</string>
-    <string name="nm_star_later">나중에</string>
-    <string name="nm_star_done">이미 별을 눌렀어요</string>
-    <string name="nm_star_signed_in">환영합니다. Peacock Mythos는 무료이고 오픈 소스이며 비영리입니다: 누구나 쓸 수 있는 개인 에이전트입니다. 그 점이 가치 있다고 느끼신다면, GitHub의 별 하나가 다음 사람이 이 프로젝트를 찾는 길이 됩니다.</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="other">%1$d개의 작업을 마쳤습니다. Peacock Mythos가 쓸모 있다면, GitHub의 별 하나가 다음 사람이 찾는 데 도움이 됩니다.</item>
-    </plurals>
-    <string name="nm_star_days_used_week">Peacock Mythos와 함께한 일주일. 하루에 자리를 잡았다면, GitHub의 별 하나가 다음 사람이 찾는 데 도움이 됩니다.</string>
-    <string name="nm_star_days_used_month">Peacock Mythos와 함께한 한 달. 일상의 일부가 되었다면, GitHub의 별 하나가 다른 사람에게 써 볼 만하다고 알려 줍니다.</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="other">Peacock Mythos와 함께한 %1$d일. 하루에 자리를 잡았다면, GitHub의 별 하나가 다음 사람이 찾는 데 도움이 됩니다.</item>
-    </plurals>
-    <string name="nm_star_goal_done">목표를 이뤘습니다. Peacock Mythos가 도움이 되었다면, GitHub의 별 하나가 만드는 사람들에게 그 사실을 전해 줍니다.</string>
-    <string name="nm_star_new_look">새 얼굴을 그렸습니다. Peacock Mythos가 가는 방향이 마음에 든다면, GitHub의 별 하나가 더 많은 사람이 찾는 데 도움이 됩니다.</string>
-    <string name="nm_star_exhausted">무료 사용량을 다 썼습니다. 여기까지 함께해 주셔서 고맙습니다. Peacock Mythos가 그럴 만했다면, GitHub의 별 하나가 다음 사람의 눈에 띄게 해 줍니다.</string>
     <string name="nm_chat_menu_rename">채팅 이름 바꾸기</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -312,10 +296,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">완료</string>
-    <string name="nm_continue_title">%1$d단계를 지나도 진행 중</string>
-    <string name="nm_continue_body">%1$s이(가) 이 일에 %2$d단계를 거쳤지만 아직 끝나지 않았습니다. 여기서 계속할까요?</string>
-    <string name="nm_continue_yes">계속</string>
-    <string name="nm_continue_no">여기서 멈추기</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">아바타</string>
@@ -481,7 +461,7 @@
     <string name="nm_avatar_share_title">내 아바타 공유</string>
     <string name="nm_avatar_share_subtitle">카드를 고르세요. 시스템 공유 시트로 내보냅니다.</string>
     <string name="nm_avatar_share_system">공유</string>
-    <string name="nm_avatar_share_bubble">안녕하세요, 저는 개인 AI 에이전트 %1$s예요. Peacock Mythos를 만나 보세요: 오픈 소스이고, 휴대전화에서 실행돼요.</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">이미지 및 동영상 모델</string>
@@ -673,7 +653,7 @@
     <string name="nm_setup_own_key">내 API 키가 있어요</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">내가 가진 모든 기기를 위한 오픈 소스 개인 에이전트.</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">로그인(무료)</string>
     <string name="nm_setup_source_title">어떤 모델이 답할까요?</string>
     <string name="nm_setup_source_sub">계정에 이미 하나가 딸려 있습니다. 내 API 키도 추가하고 언제든 바꿀 수 있습니다.</string>
@@ -681,17 +661,17 @@
     <string name="nm_setup_source_cloud_sub">채팅은 DeepSeek, 손은 Qwen. 개발자가 부담하는 계정당 무료 사용량이 있습니다. 설정할 것이 없습니다.</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, 바이롄(Bailian) 및 기타 OpenAI 호환 엔드포인트. 키는 이 휴대전화에 머뭅니다.</string>
     <string name="nm_setup_source_fine_print">둘은 서로 경쟁하지 않습니다. Cloud 모델은 계속 쓸 수 있고, 모델 그룹마다 각자 고릅니다.</string>
-    <string name="nm_setup_password_title">비밀번호 설정</string>
-    <string name="nm_setup_password_sub">계정에 들어왔습니다. 비밀번호가 있으면 컴퓨터와 다른 휴대전화에서 코드를 기다리지 않고 바로 로그인합니다.</string>
-    <string name="nm_setup_password_set">비밀번호 설정</string>
-    <string name="nm_setup_password_fine_print">선택 사항입니다. 나중에 계정에서 설정하거나 바꿀 수 있습니다.</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">채팅, 그림, 동영상</string>
     <string name="nm_welcome_feat_chat_sub">쓸 만한 모델, 이미지와 동영상 생성, 도구, 스킬, 메모리. 모두 휴대전화에서</string>
     <string name="nm_welcome_feat_hands">손: 휴대전화를 직접 씁니다</string>
     <string name="nm_welcome_feat_hands_sub">기차표를 예매하고, 식사를 주문하고, 앱에서 무언가를 찾아봅니다. 지켜보다가 언제든 멈출 수 있습니다</string>
     <string name="nm_welcome_feat_reach">원격: 내 컴퓨터를 여기서</string>
     <string name="nm_welcome_feat_reach_sub">Mac, Windows, Linux 컴퓨터에 Peacock Mythos Desktop을 설치하고 같은 계정으로 로그인하면 휴대전화에서 일을 맡길 수 있습니다</string>
-    <string name="nm_welcome_notice">Peacock Mythos는 비영리 오픈 소스 커뮤니티 프로젝트입니다: 영원히 무료. 모델에는 개발자가 부담하는 무료 사용량이 딸려 있고, 그다음은 내 키입니다. 아무것도 팔지 않습니다. 릴레이가 보관하는 것은 개인정보 처리방침에 있고, 설정 → 데이터 관리는 내 것입니다.</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">휴대전화를 쓰게 허용</string>
     <string name="nm_welcome_hands_sub">권한 두 개만 있으면 앱을 열고, 탭하고, 대신 입력할 수 있습니다. 각 단계와 중지 버튼이 있는 캡슐이 화면에 머뭅니다. 로그인, 비밀번호, 인증 코드는 항상 직접 합니다.</string>
     <string name="nm_welcome_hands_turn_on">켜기</string>
@@ -700,13 +680,13 @@
     <string name="nm_welcome_meet_fine_print">되돌릴 수 없는 일(삭제, 전송, 결제) 앞에서는 멈추고 먼저 묻습니다.</string>
     <string name="nm_cloud_signin_title">Peacock Mythos Cloud로 시작</string>
     <string name="nm_cloud_signin_subtitle">휴대전화나 받은 편지함으로 코드를 받거나, 설정해 둔 비밀번호로.</string>
-    <string name="nm_cloud_mode_code">코드로</string>
-    <string name="nm_cloud_mode_password">비밀번호로</string>
-    <string name="nm_cloud_password">비밀번호</string>
-    <string name="nm_cloud_forgot_password">비밀번호를 잊으셨나요? 코드로 로그인</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">you@example.com</string>
     <string name="nm_cloud_code">코드</string>
-    <string name="nm_cloud_send_code">코드 보내기</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">다시 보내기</string>
     <string name="nm_cloud_resend_in">%1$d초 후 다시 보내기</string>
     <string name="nm_cloud_verify">로그인</string>
@@ -729,8 +709,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">릴레이는 계정 ID, 가려진 식별자, 사용량 집계, 에이전트의 이름과 모습을 보관합니다. 그 밖의 것과 직접 끌 수 있는 것은 개인정보 처리방침에 있습니다.</string>
-    <string name="nm_cloud_not_signed_in">로그인하지 않음</string>
-    <string name="nm_cloud_not_signed_in_sub">휴대전화 번호나 이메일로 로그인하면 무료 사용량을 받습니다. 내 제공자는 그대로 유지됩니다.</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">로그인</string>
     <string name="nm_cloud_channel_phone">휴대전화 번호</string>
     <string name="nm_cloud_channel_email">이메일</string>
@@ -776,7 +756,7 @@
     <string name="nm_cloud_err_too_large">이 메시지는 모델이 받기엔 너무 큽니다. 줄이거나, 첨부 일부를 빼거나, 새 채팅을 시작하세요.</string>
     <string name="nm_cloud_err_content_rejected">모델 제공자의 콘텐츠 검사가 이 요청을 거부했습니다. 다른 표현으로 시도해 보세요. 계속 반복되면 새 대화를 시작하세요. 문제가 된 표현이 대화의 앞부분에 있을 수 있습니다.</string>
     <string name="nm_cloud_err_provider_busy">모델 제공자가 지금 바쁩니다. 잠시 후 다시 시도하세요.</string>
-    <string name="nm_cloud_err_provider_busy_wait">모델 제공자가 지금 바쁩니다. %1$s 후에 다시 시도하세요.</string>
+    <string name="nm_cloud_err_provider_busy_wait">더 나은 답변을 생각하고 있습니다</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud에서 그 모델을 더 이상 제공하지 않습니다. 설정 → Peacock Mythos Cloud에서 다른 모델을 고르세요.</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud가 응답하지 않았습니다. 잠시 후 다시 시도하세요.</string>
     <string name="nm_cloud_err_allowance_paused">이 릴레이의 무료 사용량이 당분간 중지되었을 뿐, 다 쓴 것이 아닙니다. 설정 → Peacock Mythos Cloud에서 직접 키를 추가하거나 이미 결제 중인 요금제로 로그인하세요. 로그인, 기기, 남은 사용량은 그대로 유지됩니다.</string>
@@ -791,18 +771,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">%1$s부터</string>
     <string name="nm_cloud_account_id">계정 %1$s…</string>
-    <string name="nm_cloud_password_set">설정됨</string>
-    <string name="nm_cloud_password_unset">설정 안 됨</string>
-    <string name="nm_cloud_password_title_set">비밀번호 설정</string>
-    <string name="nm_cloud_password_title_change">비밀번호 변경</string>
-    <string name="nm_cloud_password_current">현재 비밀번호</string>
-    <string name="nm_cloud_password_new">새 비밀번호(8자 이상)</string>
-    <string name="nm_cloud_password_confirm">새 비밀번호 다시 입력</string>
-    <string name="nm_cloud_password_mismatch">두 비밀번호가 다릅니다.</string>
-    <string name="nm_cloud_password_why">비밀번호가 있으면 다른 기기에서 코드를 기다리지 않고 로그인할 수 있습니다. 코드로 로그인한 직후에는 현재 비밀번호를 비워 둘 수 있습니다.</string>
-    <string name="nm_cloud_password_remove">비밀번호 제거</string>
-    <string name="nm_cloud_password_saved">비밀번호를 저장했습니다.</string>
-    <string name="nm_cloud_password_removed">비밀번호를 제거했습니다.</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">로그인한 기기</string>
     <string name="nm_cloud_device_unknown">알 수 없는 기기</string>
     <string name="nm_cloud_this_device">이 휴대전화</string>
@@ -823,7 +803,7 @@
     <string name="nm_cloud_invite_share">링크 공유</string>
     <string name="nm_cloud_invite_copy">복사</string>
     <string name="nm_cloud_invite_copied">복사했습니다</string>
-    <string name="nm_cloud_invite_share_text">저와 함께 Peacock Mythos를 써 보세요: 완전한 오픈 소스 개인 에이전트, 무료입니다. 제 코드 %1$s(으)로 가입하세요: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">친구 %1$d명 가입</string>
     <string name="nm_cloud_invite_earned">초대로 ¥%1$s 추가됨</string>
     <string name="nm_cloud_invite_have">초대 코드가 있나요?</string>
@@ -958,9 +938,9 @@
     <string name="nm_cloud_allowance_of">총 ¥%1$s · $%2$s, 만료 없음</string>
     <string name="nm_cloud_allowance_left">¥%1$s · $%2$s 남음</string>
     <string name="nm_cloud_tokens_line">토큰 총 %1$s개 · 오늘 %2$s개</string>
-    <string name="nm_cloud_notice_title">무료, 오픈 소스, 비영리</string>
-    <string name="nm_cloud_notice_closing">버그를 찾았거나, 원하는 기능이 있거나, 패치가 있나요? GitHub 저장소가 그 자리입니다.</string>
-    <string name="nm_cloud_notice">Peacock Mythos는 비영리 오픈 소스 커뮤니티 프로젝트입니다: 영원히 무료. 모델에는 개발자가 부담하는 무료 사용량이 딸려 있고, 그다음은 내 키입니다. 아무것도 팔지 않습니다. 릴레이가 보관하는 것은 개인정보 처리방침에 있고, 설정 → 데이터 관리는 내 것입니다. 계정은 원할 때 언제든 삭제하세요.</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">내 기기에서 온 메시지</string>
@@ -1210,9 +1190,9 @@
     <string name="nm_backup_run_started">셸에서 백업을 시작했습니다.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">모델 응답을 기다리는 중입니다. %1$d초 경과</string>
-    <string name="nm_wait_queued">앞에 %1$d건, %2$d초 경과</string>
-    <string name="nm_wait_next">다음은 내 차례입니다. %1$d초 경과</string>
+    <string name="nm_wait_busy">더 나은 답변을 생각하고 있습니다</string>
+    <string name="nm_wait_queued">더 나은 답변을 생각하고 있습니다</string>
+    <string name="nm_wait_next">더 나은 답변을 생각하고 있습니다</string>
     <string name="nm_fb_up">좋은 답변</string>
     <string name="nm_fb_down">좋지 않은 답변</string>
     <string name="nm_fb_why">무엇이 문제였나요?</string>
@@ -1511,13 +1491,13 @@
     <string name="nm_hands_overlay_scale_title">플로팅 미리보기 크기</string>
     <string name="nm_sync_media_sub">기본으로 켜져 있습니다. 대화의 사진, 스크린샷 및 오디오·비디오 미디어를 기기 간에 동기화합니다. 끄면 텍스트와 파일 이름만 동기화됩니다.</string>
     <string name="nm_sync_media_title">이미지 및 미디어 동기화</string>
-    <string name="nm_wait_relay_retrying">모델이 혼잡해 자동으로 다시 시도 중입니다 (%1$d초)…</string>
-    <string name="nm_wait_retrying">모델이 혼잡해 자동으로 다시 시도 중입니다 (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">모델이 혼잡해 %3$d초 후 자동 재시도합니다 (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">더 나은 답변을 생각하고 있습니다</string>
+    <string name="nm_wait_retrying">더 나은 답변을 생각하고 있습니다</string>
+    <string name="nm_wait_retrying_countdown">더 나은 답변을 생각하고 있습니다</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1530,4 +1510,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">채팅 공유</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

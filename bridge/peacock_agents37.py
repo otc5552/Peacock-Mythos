@@ -1013,6 +1013,10 @@ class Coordinator:
                 result = {"evidence": result,
                           "model_reply": str(reply.get("content") or "")[:4000],
                           "model_latency_s": reply.get("latency_s")}
+            _cur = self.get(task["id"]) or {}
+            if _cur.get("status") == "cancelled":
+                self._audit(f"AGENTS37 cancelled {task['id']} agent={agent['id']}")
+                return {"id": task["id"], "status": "cancelled"}
             self._update(task["id"], status="done", result=result,
                          error=None, finished_at=time.time())
             self._audit(f"AGENTS37 done {task['id']} agent={agent['id']}")

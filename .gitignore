@@ -78,3 +78,7 @@ uv.lock
 
 # Peacock Mythos Cloud relay runtime data
 cloud/data/
+
+bridge/bridge-audit.log
+*.dpapi
+**/build/

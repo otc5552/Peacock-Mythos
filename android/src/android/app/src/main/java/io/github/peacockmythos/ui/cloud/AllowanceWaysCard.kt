@@ -63,7 +63,7 @@ import io.github.peacockmythos.cloud.Ways
 import io.github.peacockmythos.ui.home.MuseTones
 
 /** The public guide for bringing one's own key, when the relay did not name one. */
-const val OWN_KEY_DOCS = "https://nanomuse.cn/own-key"
+const val OWN_KEY_DOCS = "https://github.com/otc5552/Peacock-Mythos-App"
 
 /** The in-app link that opens "add a provider" pre-filled for Alibaba Cloud Bailian. */
 val OWN_KEY_DEEP_LINK: String = OwnKeyPresets.deepLink(OwnKeyPresets.BAILIAN)
@@ -100,18 +100,6 @@ fun AllowanceWaysCard(
     val inviteeBonus = info.inviteeBonusCny.takeIf { it > 0 } ?: account?.inviteeBonusCny?.takeIf { it > 0 } ?: inviteBonus
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1500); copied = false } }
-    // The star row shows when the policy makes this moment due (StarPrompt: once, past the
-    // cooldown, under the cap) and goes once the person has been to GitHub from any ask.
-    val starAsk = remember(exhausted) {
-        val ask = io.github.peacockmythos.community.StarPrompt.Ask(io.github.peacockmythos.community.StarPrompt.Moment.EXHAUSTED)
-        when {
-            !exhausted -> false
-            io.github.peacockmythos.community.StarPrompt.shownThisRun(ask) -> true // the card scrolled back into view
-            io.github.peacockmythos.community.StarPrompt.due(context, ask) -> { io.github.peacockmythos.community.StarPrompt.markShown(context, ask); true }
-            else -> false
-        }
-    }
-    var starred by remember { mutableStateOf(io.github.peacockmythos.community.StarPrompt.starred(context)) }
     // a link the relay did not send is not made up here: no link, no invitation card
     val link = info.inviteUrl.ifBlank { account?.inviteUrl.orEmpty() }
     // the ways as the relay lists them (`guidance`, contract C11) first — the one sent with the
@@ -265,19 +253,6 @@ fun AllowanceWaysCard(
                 }
             }
 
-            // ⑥ a star — asked only when the pool is spent, and only until the person went
-            if (starAsk && !starred) {
-                Way(Icons.Outlined.StarOutline, Color(0xFFF5A623), remember { io.github.peacockmythos.community.StarPrompt.text(context, io.github.peacockmythos.community.StarPrompt.Ask(io.github.peacockmythos.community.StarPrompt.Moment.EXHAUSTED)) }, null) {
-                    TextButton(onClick = { io.github.peacockmythos.community.StarPrompt.open(context); starred = true }) {
-                        Icon(Icons.Outlined.StarOutline, contentDescription = null, modifier = Modifier.size(15.dp), tint = MuseTones.action)
-                        Spacer(Modifier.width(5.dp))
-                        Text(stringResource(R.string.nm_star_action), fontSize = 13.sp, color = MuseTones.action)
-                    }
-                    TextButton(onClick = { io.github.peacockmythos.community.StarPrompt.markStarred(context); starred = true }) {
-                        Text(stringResource(R.string.nm_star_done), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
         }
     }
 }

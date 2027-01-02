@@ -57,8 +57,10 @@ class NanoMuseSpeechPrefsTest {
     }
 
     @Test
-    fun `built-in voice input button defaults off but remains escapable while active`() {
-        assertFalse(NanoMuseSpeechPrefs.DEFAULT_SHOW_VOICE_INPUT)
+    fun `built-in voice input button defaults on but remains escapable while active`() {
+        // Peacock Mythos: hidden-by-default made the mic undiscoverable
+        // on the owner's phone; it shows unless turned off in Appearance.
+        assertTrue(NanoMuseSpeechPrefs.DEFAULT_SHOW_VOICE_INPUT)
         assertFalse(NanoMuseSpeechPrefs.shouldShowComposerMic(showVoiceInputButton = false, isVoiceActive = false))
         assertTrue(NanoMuseSpeechPrefs.shouldShowComposerMic(showVoiceInputButton = false, isVoiceActive = true))
         assertTrue(NanoMuseSpeechPrefs.shouldShowComposerMic(showVoiceInputButton = true, isVoiceActive = false))

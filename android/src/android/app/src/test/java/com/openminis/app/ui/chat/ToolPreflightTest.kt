@@ -174,11 +174,12 @@ class ToolPreflightTest {
     }
 
     @Test
-    fun `an unknown tool stays silent`() {
-        // Dispatch already returns "Unknown tool: …"; preflight must not
-        // double-fail.
-        assertNull(validate("not_a_real_tool", "{}"))
-        assertNull(validate("not_a_real_tool", """{"anything":""}"""))
+    fun `an unknown tool is rejected before execution`() {
+        // Peacock Mythos: unregistered tools never reach an executor.
+        val err = validate("not_a_real_tool", "{}")
+        assertNotNull(err)
+        assertTrue("got: $err", err!!.contains("not registered"))
+        assertNotNull(validate("not_a_real_tool", """{"anything":""}"""))
     }
 
     @Test
@@ -202,5 +203,18 @@ class ToolPreflightTest {
                 "numeric_tool", JSONObject("""{"count":0}"""), listOf(numeric),
             ),
         )
+    }
+
+    // Peacock Mythos: type, enum, conditional and malformed-JSON gates.
+    @Test
+    fun `wrong type is rejected`() {
+        assertNotNull(validate("shell_execute", """{"command":123}"""))
+    }
+
+    @Test
+    fun `malformed arguments sentinel is rejected`() {
+        val err = validate("titled_tool", """{"_peacock_invalid_arguments":"{oops"}""")
+        assertNotNull(err)
+        assertTrue(err!!.contains("not valid JSON"))
     }
 }

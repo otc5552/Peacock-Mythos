@@ -46,7 +46,7 @@ import org.json.JSONObject
  * content is forwarded to the model, not stored. See `docs/cloud.md`.
  */
 object NanoMuseCloud {
-    const val DEFAULT_BASE = "https://cloud.nanomuse.cn"
+    const val DEFAULT_BASE = "https://github.com/otc5552/Peacock-Mythos-App"
     const val LABEL = "Peacock Mythos Cloud"
 
     private const val PREFS = "peacock-mythos"

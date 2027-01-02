@@ -68,8 +68,6 @@
     <string name="permissions_category_system">ระบบ</string>
     <string name="mention_scanning">กำลังสแกนไฟล์…</string>
     <string name="mention_no_match">ไม่พบไฟล์ที่ตรงกัน</string>
-    <string name="resume_banner_title">หยุดชะงัก — แตะ ดำเนินการต่อ เพื่อไปต่อ</string>
-    <string name="resume_action">ดำเนินการต่อ</string>
     <string name="search_chats_placeholder">ค้นหาแชท…</string>
     <string name="search_no_results">ไม่พบผลลัพธ์สำหรับ \"%1$s\"</string>
     <string name="stop_tool">หยุดเครื่องมือ</string>
@@ -290,7 +288,7 @@
     <string name="settings_feedback_telegram">ข้อเสนอแนะ (Telegram)</string>
     <string name="settings_feedback_email">ข้อเสนอแนะ (อีเมล)</string>
     <string name="about_title">เกี่ยวกับ</string>
-    <string name="about_minis_tagline">Peacock Mythos คือ Agent บนอุปกรณ์ของคุณที่ทำงานในเครื่องทั้งหมดและเป็นส่วนตัวอย่างสมบูรณ์</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">ลิงก์</string>
     <string name="about_github_repository">GitHub Repository</string>
     <string name="about_version_format">เวอร์ชัน %1$s (%2$s)</string>
@@ -1620,7 +1618,6 @@
     <string name="chat_message_large_export">ส่งออกเป็นไฟล์</string>
     <string name="chat_message_large_export_ok">ส่งออกแล้ว</string>
     <string name="chat_stream_degraded_notice">การป้องกันประสิทธิภาพ: ลดความซับซ้อนของการแสดงผลขณะรับคำตอบ</string>
-    <string name="chat_resume_crash_warning">ครั้งที่แล้วแอปนี้ไม่ตอบสนองขณะรับคำตอบ แตะอีกครั้งเพื่อดำเนินการต่อ</string>
     <string name="chat_message_large_export_fail">ส่งออกไม่สำเร็จ</string>
     <string name="update_error_network_unreachable">ติดต่อเซิร์ฟเวอร์อัปเดตไม่ได้ ตรวจสอบเครือข่ายของคุณแล้วลองอีกครั้ง</string>
     <string name="update_error_forbidden_with_link">เข้าถึงเซิร์ฟเวอร์อัปเดตไม่ได้ อาจถูกบล็อกโดยเครือข่ายของคุณ เปิด GitHub Releases เพื่อดาวน์โหลดด้วยตนเอง</string>

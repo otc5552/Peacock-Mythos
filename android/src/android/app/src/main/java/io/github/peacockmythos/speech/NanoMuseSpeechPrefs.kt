@@ -20,7 +20,10 @@ object NanoMuseSpeechPrefs {
     const val KEY_FINAL_REPLY_ONLY = "nm.tts.final_only"
     const val DEFAULT_FINAL_REPLY_ONLY = true
     const val KEY_SHOW_VOICE_INPUT = "nm.voice.show_input_button"
-    const val DEFAULT_SHOW_VOICE_INPUT = false
+    // Peacock Mythos: the mic is shown by default. Hiding it made voice
+    // input undiscoverable on the owner's phone (2027-01-02 test: no mic
+    // in the composer at all). Users who turned it off keep it off.
+    const val DEFAULT_SHOW_VOICE_INPUT = true
 
     fun finalReplyOnly(context: Context): Boolean =
         getAppearancePrefs(context).getBoolean(KEY_FINAL_REPLY_ONLY, DEFAULT_FINAL_REPLY_ONLY)
@@ -37,9 +40,10 @@ object NanoMuseSpeechPrefs {
     }
 
     /**
-     * Built-in online voice recognition is hidden by default so people use their keyboard's
-     * native dictation instead. Keep the toggle reachable while already inside the voice panel
-     * so toggling the setting off never traps the user out of text mode.
+     * The composer mic is shown by default; the Appearance setting can hide
+     * it for people who prefer keyboard dictation. Keep the toggle reachable
+     * while already inside the voice panel so toggling the setting off never
+     * traps the user out of text mode.
      */
     fun shouldShowComposerMic(showVoiceInputButton: Boolean, isVoiceActive: Boolean): Boolean =
         showVoiceInputButton || isVoiceActive

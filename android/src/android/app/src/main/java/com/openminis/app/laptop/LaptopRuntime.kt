@@ -22,18 +22,23 @@ sealed interface LaptopRuntimeState {
     /** No laptop: the turn runs in the app, which has no account tools. */
     data object NotPaired : LaptopRuntimeState
 
+    // Peacock Mythos: no usable address or no pairing token yet. This is
+    // not "connected" and not merely "down": the fix is pairing, and the
+    // line says which piece is missing.
+    data class NeedsPairing(val reason: String) : LaptopRuntimeState
+
     /** What the composer line says. One sentence, no jargon, no false comfort. */
     fun line(): String = when (this) {
-        is Paired ->
-            "الشات شغال على اللاب «$name» — أدوات حسابك (GitHub وGmail) متاحة هنا."
-        is Down ->
-            "اللاب «$name» متوصل، بس بيكوك مش شغال عليه — أدوات حسابك مش متاحة دلوقتي. " +
-                "افتح بيكوك على اللاب ودوس \"تشغيل الجسر\"."
-        TailscaleBridge ->
-            "الشات شغال على نموذج اللاب — أدوات حسابك (GitHub وGmail) متاحة هنا عبر اللاب."
+        // Peacock Mythos: one short honest line. The old line promised
+        // account tools to every install, including public users who
+        // have none, and buried the only fact that matters here.
+        is Paired -> "متصل · جاهز"
+        is Down -> "غير متصل دلوقتي"
+        TailscaleBridge -> "متصل · جاهز"
         NotPaired ->
-            "الشات شغال جوه التطبيق — أدوات حسابك (GitHub وGmail) مش متاحة هنا. " +
-                "اربط اللاب من الإعدادات ← حساباتك."
+            "أدوات حسابك (GitHub وGmail) مش متاحة هنا. اربط حسابك من الإعدادات ← حساباتك."
+        // Peacock Mythos: honest pre-pairing state, never "متصل · جاهز".
+        is NeedsPairing -> reason
     }
 
     /** Whether a turn sent now could touch the user's accounts at all. */
@@ -41,7 +46,7 @@ sealed interface LaptopRuntimeState {
 
     companion object {
         /**
-         * The state from a pairing name and the bridge's answer to `GET /info`.
+         * The state from a pairing name and the bridge's answer to the authenticated probe.
          *
          * A pairing with no answer is [Down], never [NotPaired]: the difference matters, because
          * the fix is different (wake the laptop, start the bridge) and because a silent fall back
@@ -56,7 +61,15 @@ sealed interface LaptopRuntimeState {
                 ?: return if (tailscaleBridge) TailscaleBridge else NotPaired
             return when (info) {
                 is LaptopResult.Ok -> Paired(name)
-                is LaptopResult.Failed -> Down(name)
+                // A rejected token is a pairing problem with its own fix
+                // (the app re-pairs by itself); calling it "غير متصل"
+                // sent the user hunting for a connection fault.
+                is LaptopResult.Failed ->
+                    if (info.code == 401 || info.code == 403) {
+                        NeedsPairing(info.message)
+                    } else {
+                        Down(name)
+                    }
                 null -> Down(name)
             }
         }

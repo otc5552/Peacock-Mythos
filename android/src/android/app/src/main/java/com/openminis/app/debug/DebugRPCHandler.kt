@@ -936,12 +936,6 @@ class DebugRPCHandler(private val context: Context) {
                 .put("changelog", r.changelog)
             com.openminis.app.data.UpdateChecker.CheckResult.UpToDate ->
                 JSONObject().put("status", "up_to_date")
-            com.openminis.app.data.UpdateChecker.CheckResult.NoReleaseAvailable ->
-                JSONObject().put("status", "no_release")
-            is com.openminis.app.data.UpdateChecker.CheckResult.NoApkAsset ->
-                JSONObject().put("status", "no_apk_asset").put("tag_name", r.tagName)
-            com.openminis.app.data.UpdateChecker.CheckResult.Forbidden ->
-                JSONObject().put("status", "forbidden")
             com.openminis.app.data.UpdateChecker.CheckResult.NetworkUnreachable ->
                 JSONObject().put("status", "network_unreachable")
             is com.openminis.app.data.UpdateChecker.CheckResult.Error ->

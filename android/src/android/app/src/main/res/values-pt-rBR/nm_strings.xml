@@ -17,24 +17,6 @@
     <string name="nm_home_not_ready">Um momento, a conversa ainda está carregando.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">Uma estrela no GitHub ajuda</string>
-    <string name="nm_star_action">Dar estrela no GitHub</string>
-    <string name="nm_star_later">Agora não</string>
-    <string name="nm_star_done">Já dei a estrela</string>
-    <string name="nm_star_signed_in">Bem-vindo. O Peacock Mythos é gratuito, de código aberto e sem fins lucrativos: um agente pessoal para quem quiser rodá-lo. Se isso vale algo para você, uma estrela no GitHub é como a próxima pessoa vai encontrá-lo.</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="one">%1$d tarefa concluída. Se o Peacock Mythos ajudou, uma estrela no GitHub diz isso a quem o constrói.</item>
-        <item quantity="other">%1$d tarefas concluídas. Se o Peacock Mythos é útil, uma estrela no GitHub ajuda a próxima pessoa a encontrá-lo.</item>
-    </plurals>
-    <string name="nm_star_days_used_week">Uma semana com o Peacock Mythos. Se ele conquistou um lugar no seu dia, uma estrela no GitHub ajuda a próxima pessoa a encontrá-lo.</string>
-    <string name="nm_star_days_used_month">Um mês com o Peacock Mythos. Se ele já faz parte da sua rotina, uma estrela no GitHub diz aos outros que vale a pena experimentar.</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="one">%1$d dia com o Peacock Mythos. Se ele ajudou, uma estrela no GitHub ajuda a próxima pessoa a encontrá-lo.</item>
-        <item quantity="other">%1$d dias com o Peacock Mythos. Se ele conquistou um lugar no seu dia, uma estrela no GitHub ajuda a próxima pessoa a encontrá-lo.</item>
-    </plurals>
-    <string name="nm_star_goal_done">Meta alcançada. Se o Peacock Mythos ajudou você a chegar lá, uma estrela no GitHub diz isso a quem o constrói.</string>
-    <string name="nm_star_new_look">Um rosto novo, desenhado para você. Se gosta do rumo do Peacock Mythos, uma estrela no GitHub ajuda mais pessoas a encontrá-lo.</string>
-    <string name="nm_star_exhausted">A cota gratuita acabou. Obrigado por chegar até aqui. Se o Peacock Mythos mereceu, uma estrela no GitHub mantém o projeto à vista para a próxima pessoa.</string>
     <string name="nm_chat_menu_rename">Renomear conversa</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -316,10 +298,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">Concluído</string>
-    <string name="nm_continue_title">Ainda em andamento após %1$d passos</string>
-    <string name="nm_continue_body">%1$s já deu %2$d passos nisto e ainda não terminou. Continuar daqui?</string>
-    <string name="nm_continue_yes">Continuar</string>
-    <string name="nm_continue_no">Parar aqui</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">Avatar</string>
@@ -485,7 +463,7 @@
     <string name="nm_avatar_share_title">Compartilhar meu avatar</string>
     <string name="nm_avatar_share_subtitle">Escolha um cartão. Ele sai pela tela de compartilhamento do sistema.</string>
     <string name="nm_avatar_share_system">Compartilhar</string>
-    <string name="nm_avatar_share_bubble">Oi, eu sou %1$s, um agente pessoal de IA. Conheça o Peacock Mythos: código aberto, roda no seu celular.</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">Modelos de imagem e vídeo</string>
@@ -677,7 +655,7 @@
     <string name="nm_setup_own_key">Tenho minha própria chave de API</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">Um agente pessoal de código aberto para todos os seus dispositivos.</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">Entrar (grátis)</string>
     <string name="nm_setup_source_title">Qual modelo responde?</string>
     <string name="nm_setup_source_sub">Sua conta já traz um. Você também pode adicionar sua própria chave de API e trocar a qualquer momento.</string>
@@ -685,17 +663,17 @@
     <string name="nm_setup_source_cloud_sub">DeepSeek para o chat e Qwen para as mãos, com uma cota gratuita por conta paga pelo desenvolvedor. Nada a configurar.</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, Bailian e outros endpoints compatíveis com OpenAI. A chave fica neste celular.</string>
     <string name="nm_setup_source_fine_print">Os dois não competem: o modelo do Cloud continua disponível, e cada grupo de modelos escolhe o seu.</string>
-    <string name="nm_setup_password_title">Defina uma senha</string>
-    <string name="nm_setup_password_sub">Sua conta está pronta. Com uma senha, seus computadores e seus outros celulares entram de imediato, sem esperar um código.</string>
-    <string name="nm_setup_password_set">Definir a senha</string>
-    <string name="nm_setup_password_fine_print">Opcional. Você pode definir ou mudar depois em Conta.</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">Chat, imagens, vídeo</string>
     <string name="nm_welcome_feat_chat_sub">Um modelo capaz, geração de imagem e vídeo, ferramentas, skills e memória, no seu celular</string>
     <string name="nm_welcome_feat_hands">Mãos: ele usa seu celular</string>
     <string name="nm_welcome_feat_hands_sub">Reserva o trem, pede a comida, procura algo em um app; você acompanha e pode parar a qualquer momento</string>
     <string name="nm_welcome_feat_reach">Alcance: seus computadores, daqui</string>
     <string name="nm_welcome_feat_reach_sub">Instale o Peacock Mythos Desktop em um Mac, Windows ou Linux, entre com a mesma conta e passe trabalho a ele pelo celular</string>
-    <string name="nm_welcome_notice">O Peacock Mythos é um projeto comunitário de código aberto, sem fins lucrativos: gratuito, para sempre. O modelo vem com uma cota gratuita paga pelo desenvolvedor; depois dela, sua própria chave. Nada é vendido; o que o relay guarda está na política de privacidade, e Configurações → Controles de dados é seu.</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">Deixe-o usar seu celular</string>
     <string name="nm_welcome_hands_sub">Com duas permissões ele pode abrir apps, tocar e digitar por você. Uma cápsula com cada passo e um botão Parar fica na tela; logins, senhas e códigos são sempre seus.</string>
     <string name="nm_welcome_hands_turn_on">Ligar</string>
@@ -704,13 +682,13 @@
     <string name="nm_welcome_meet_fine_print">Antes de qualquer coisa que não dê para desfazer (excluir, enviar, pagar) ele para e pergunta a você primeiro.</string>
     <string name="nm_cloud_signin_title">Comece com o Peacock Mythos Cloud</string>
     <string name="nm_cloud_signin_subtitle">Um código no seu celular ou e-mail, ou sua senha, depois de definir uma.</string>
-    <string name="nm_cloud_mode_code">Com um código</string>
-    <string name="nm_cloud_mode_password">Com uma senha</string>
-    <string name="nm_cloud_password">Senha</string>
-    <string name="nm_cloud_forgot_password">Esqueceu a senha? Entre com um código</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">voce@example.com</string>
     <string name="nm_cloud_code">Código</string>
-    <string name="nm_cloud_send_code">Enviar código</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">Enviar de novo</string>
     <string name="nm_cloud_resend_in">Enviar de novo em %1$ds</string>
     <string name="nm_cloud_verify">Entrar</string>
@@ -733,8 +711,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">O relay guarda um id de conta, um identificador mascarado, contagens de uso e o nome e a aparência do seu agente; o que mais, e o que você pode desligar, está na política de privacidade.</string>
-    <string name="nm_cloud_not_signed_in">Não conectado</string>
-    <string name="nm_cloud_not_signed_in_sub">Entre com um número de celular ou um e-mail para uma cota gratuita. Seus próprios provedores ficam como estão.</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">Entrar</string>
     <string name="nm_cloud_channel_phone">Número de celular</string>
     <string name="nm_cloud_channel_email">E-mail</string>
@@ -780,7 +758,7 @@
     <string name="nm_cloud_err_too_large">Essa mensagem é grande demais para o modelo. Encurte, tire alguns anexos ou comece uma conversa nova.</string>
     <string name="nm_cloud_err_content_rejected">A verificação de conteúdo do provedor do modelo recusou esta solicitação. Tente outras palavras ou, se continuar acontecendo, comece uma nova conversa: as palavras recusadas podem estar mais acima na conversa.</string>
     <string name="nm_cloud_err_provider_busy">O provedor do modelo está ocupado agora. Tente de novo em instantes.</string>
-    <string name="nm_cloud_err_provider_busy_wait">O provedor do modelo está ocupado agora. Tente de novo em %1$s.</string>
+    <string name="nm_cloud_err_provider_busy_wait">Pensando em uma resposta melhor</string>
     <string name="nm_cloud_err_model_not_offered">O Peacock Mythos Cloud não oferece mais esse modelo. Escolha outro em Ajustes → Peacock Mythos Cloud.</string>
     <string name="nm_cloud_err_relay_down">O Peacock Mythos Cloud não respondeu. Tente de novo em instantes.</string>
     <string name="nm_cloud_err_allowance_paused">O saldo gratuito está pausado neste relay por enquanto, não acabou. Adicione uma chave sua ou entre com um plano que você já paga, em Ajustes → Peacock Mythos Cloud. Seu login, seus dispositivos e o que resta continuam como estão.</string>
@@ -795,18 +773,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">desde %1$s</string>
     <string name="nm_cloud_account_id">Conta %1$s…</string>
-    <string name="nm_cloud_password_set">Definida</string>
-    <string name="nm_cloud_password_unset">Não definida</string>
-    <string name="nm_cloud_password_title_set">Definir uma senha</string>
-    <string name="nm_cloud_password_title_change">Mudar a senha</string>
-    <string name="nm_cloud_password_current">Senha atual</string>
-    <string name="nm_cloud_password_new">Nova senha (8 caracteres ou mais)</string>
-    <string name="nm_cloud_password_confirm">Repita a nova senha</string>
-    <string name="nm_cloud_password_mismatch">As duas senhas são diferentes.</string>
-    <string name="nm_cloud_password_why">Com uma senha você entra em outro dispositivo sem esperar um código. Logo após entrar com um código, a senha atual pode ficar em branco.</string>
-    <string name="nm_cloud_password_remove">Remover a senha</string>
-    <string name="nm_cloud_password_saved">Senha salva.</string>
-    <string name="nm_cloud_password_removed">Senha removida.</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">Conectado em</string>
     <string name="nm_cloud_device_unknown">Dispositivo desconhecido</string>
     <string name="nm_cloud_this_device">este celular</string>
@@ -827,7 +805,7 @@
     <string name="nm_cloud_invite_share">Compartilhar o link</string>
     <string name="nm_cloud_invite_copy">Copiar</string>
     <string name="nm_cloud_invite_copied">Copiado</string>
-    <string name="nm_cloud_invite_share_text">Experimente o Peacock Mythos comigo: um agente pessoal totalmente de código aberto, gratuito. Cadastre-se com meu código %1$s: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">%1$d amigos entraram</string>
     <string name="nm_cloud_invite_earned">¥%1$s somados por convites</string>
     <string name="nm_cloud_invite_have">Tem um código de convite?</string>
@@ -962,9 +940,9 @@
     <string name="nm_cloud_allowance_of">de ¥%1$s · $%2$s, sem prazo</string>
     <string name="nm_cloud_allowance_left">Restam ¥%1$s · $%2$s</string>
     <string name="nm_cloud_tokens_line">%1$s tokens no total · %2$s hoje</string>
-    <string name="nm_cloud_notice_title">Gratuito, código aberto, sem fins lucrativos</string>
-    <string name="nm_cloud_notice_closing">Achou um erro, quer um recurso, tem um patch? O repositório no GitHub é o lugar.</string>
-    <string name="nm_cloud_notice">O Peacock Mythos é um projeto comunitário de código aberto, sem fins lucrativos: gratuito, para sempre. O modelo vem com uma cota gratuita paga pelo desenvolvedor; depois dela, sua própria chave. Nada é vendido; o que o relay guarda está na política de privacidade, e Configurações → Controles de dados é seu. Exclua a conta quando quiser.</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">Mensagens dos seus dispositivos</string>
@@ -1215,9 +1193,9 @@
     <string name="nm_backup_run_started">Backup iniciado pelo shell.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">Aguardando o modelo, %1$d s até agora</string>
-    <string name="nm_wait_queued">%1$d na sua frente, %2$d s até agora</string>
-    <string name="nm_wait_next">Você é o próximo, %1$d s até agora</string>
+    <string name="nm_wait_busy">Pensando em uma resposta melhor</string>
+    <string name="nm_wait_queued">Pensando em uma resposta melhor</string>
+    <string name="nm_wait_next">Pensando em uma resposta melhor</string>
     <string name="nm_fb_up">Boa resposta</string>
     <string name="nm_fb_down">Resposta ruim</string>
     <string name="nm_fb_why">O que deu errado?</string>
@@ -1516,13 +1494,13 @@
     <string name="nm_hands_overlay_scale_title">Tamanho da prévia flutuante</string>
     <string name="nm_sync_media_sub">Ativado por padrão. Sincroniza fotos, capturas de tela e arquivos de áudio e vídeo dos seus chats entre dispositivos. Desative para sincronizar apenas texto e nomes de arquivo.</string>
     <string name="nm_sync_media_title">Sincronizar imagens e mídia</string>
-    <string name="nm_wait_relay_retrying">Modelo ocupado, tentando novamente (%1$d s)…</string>
-    <string name="nm_wait_retrying">Modelo ocupado, tentando novamente (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">Modelo ocupado, tentando novamente em %3$d s (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">Pensando em uma resposta melhor</string>
+    <string name="nm_wait_retrying">Pensando em uma resposta melhor</string>
+    <string name="nm_wait_retrying_countdown">Pensando em uma resposta melhor</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1535,4 +1513,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">Compartilhar conversa</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

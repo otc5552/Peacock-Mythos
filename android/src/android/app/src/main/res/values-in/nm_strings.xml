@@ -17,22 +17,6 @@
     <string name="nm_home_not_ready">Sebentar, chat masih dimuat.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">Bintang di GitHub membantu</string>
-    <string name="nm_star_action">Beri bintang di GitHub</string>
-    <string name="nm_star_later">Nanti saja</string>
-    <string name="nm_star_done">Sudah saya beri bintang</string>
-    <string name="nm_star_signed_in">Selamat datang. Peacock Mythos gratis, open source dan nirlaba: agen pribadi untuk siapa saja yang menjalankannya. Jika itu berarti bagimu, bintang di GitHub adalah cara orang berikutnya menemukannya.</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="other">%1$d tugas selesai. Jika Peacock Mythos berguna, bintang di GitHub membantu orang berikutnya menemukannya.</item>
-    </plurals>
-    <string name="nm_star_days_used_week">Seminggu bersama Peacock Mythos. Jika ia sudah punya tempat dalam harimu, bintang di GitHub membantu orang berikutnya menemukannya.</string>
-    <string name="nm_star_days_used_month">Sebulan bersama Peacock Mythos. Jika ia sudah jadi bagian dari rutinitasmu, bintang di GitHub memberi tahu orang lain bahwa ia layak dicoba.</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="other">%1$d hari bersama Peacock Mythos. Jika ia sudah punya tempat dalam harimu, bintang di GitHub membantu orang berikutnya menemukannya.</item>
-    </plurals>
-    <string name="nm_star_goal_done">Tujuan tercapai. Jika Peacock Mythos membantumu sampai di sini, bintang di GitHub memberi tahu orang-orang yang membangunnya.</string>
-    <string name="nm_star_new_look">Wajah baru, digambar untukmu. Jika kamu suka arah Peacock Mythos, bintang di GitHub membantu lebih banyak orang menemukannya.</string>
-    <string name="nm_star_exhausted">Kuota gratis sudah habis. Terima kasih sudah sampai sejauh ini. Jika Peacock Mythos layak mendapatkannya, bintang di GitHub menjaga proyek ini tetap terlihat bagi orang berikutnya.</string>
     <string name="nm_chat_menu_rename">Ubah nama chat</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -312,10 +296,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">Selesai</string>
-    <string name="nm_continue_title">Masih berjalan setelah %1$d langkah</string>
-    <string name="nm_continue_body">%1$s sudah mengambil %2$d langkah untuk ini dan belum selesai. Lanjutkan dari sini?</string>
-    <string name="nm_continue_yes">Lanjutkan</string>
-    <string name="nm_continue_no">Berhenti di sini</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">Avatar</string>
@@ -481,7 +461,7 @@
     <string name="nm_avatar_share_title">Bagikan avatarku</string>
     <string name="nm_avatar_share_subtitle">Pilih kartu. Dibagikan lewat lembar berbagi sistem.</string>
     <string name="nm_avatar_share_system">Bagikan</string>
-    <string name="nm_avatar_share_bubble">Hai, aku %1$s, agen AI pribadi. Kenalan dengan Peacock Mythos: open source, berjalan di ponselmu.</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">Model gambar &amp; video</string>
@@ -673,7 +653,7 @@
     <string name="nm_setup_own_key">Aku punya kunci API sendiri</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">Agen pribadi open source untuk setiap perangkat yang kamu miliki.</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">Masuk (gratis)</string>
     <string name="nm_setup_source_title">Model mana yang menjawab?</string>
     <string name="nm_setup_source_sub">Akunmu sudah membawa satu. Kamu juga bisa menambahkan kunci API sendiri dan berpindah kapan saja.</string>
@@ -681,17 +661,17 @@
     <string name="nm_setup_source_cloud_sub">DeepSeek untuk chat dan Qwen untuk tangan, dengan kuota gratis per akun yang dibayar pengembang. Tidak perlu diatur apa-apa.</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, Bailian dan endpoint lain yang kompatibel dengan OpenAI. Kuncinya tetap di ponsel ini.</string>
     <string name="nm_setup_source_fine_print">Keduanya tidak saling bersaing: model Cloud tetap tersedia, dan setiap grup model memilih modelnya sendiri.</string>
-    <string name="nm_setup_password_title">Atur kata sandi</string>
-    <string name="nm_setup_password_sub">Akunmu sudah masuk. Dengan kata sandi, komputermu dan ponselmu yang lain bisa langsung masuk tanpa menunggu kode.</string>
-    <string name="nm_setup_password_set">Atur kata sandi</string>
-    <string name="nm_setup_password_fine_print">Opsional. Kamu bisa mengatur atau mengubahnya nanti di Akun.</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">Chat, gambar, video</string>
     <string name="nm_welcome_feat_chat_sub">Model yang cakap, pembuatan gambar dan video, alat, skill dan memori, di ponselmu</string>
     <string name="nm_welcome_feat_hands">Tangan: ia memakai ponselmu</string>
     <string name="nm_welcome_feat_hands_sub">Memesan kereta, memesan makanan, mencari sesuatu di aplikasi; kamu mengawasi, dan bisa menghentikannya kapan saja</string>
     <string name="nm_welcome_feat_reach">Jangkauan: komputermu, dari sini</string>
     <string name="nm_welcome_feat_reach_sub">Pasang Peacock Mythos Desktop di mesin Mac, Windows atau Linux, masuk dengan akun yang sama, lalu beri pekerjaan dari ponsel</string>
-    <string name="nm_welcome_notice">Peacock Mythos adalah proyek komunitas open source nirlaba: gratis, selamanya. Modelnya datang dengan kuota gratis yang dibayar pengembang; setelah itu, kuncimu sendiri. Tidak ada yang dijual; apa yang disimpan relay ada di kebijakan privasi, dan Pengaturan → Kontrol data ada di tanganmu.</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">Izinkan ia memakai ponselmu</string>
     <string name="nm_welcome_hands_sub">Dengan dua izin ia bisa membuka aplikasi, mengetuk dan mengetik untukmu. Kapsul dengan setiap langkah dan tombol Berhenti tetap ada di layar; login, kata sandi dan kode selalu milikmu.</string>
     <string name="nm_welcome_hands_turn_on">Nyalakan</string>
@@ -700,13 +680,13 @@
     <string name="nm_welcome_meet_fine_print">Sebelum hal yang tidak bisa ditarik kembali (menghapus, mengirim, membayar) ia berhenti dan bertanya dulu padamu.</string>
     <string name="nm_cloud_signin_title">Mulai dengan Peacock Mythos Cloud</string>
     <string name="nm_cloud_signin_subtitle">Kode ke ponsel atau kotak masukmu, atau kata sandimu, setelah kamu mengaturnya.</string>
-    <string name="nm_cloud_mode_code">Dengan kode</string>
-    <string name="nm_cloud_mode_password">Dengan kata sandi</string>
-    <string name="nm_cloud_password">Kata sandi</string>
-    <string name="nm_cloud_forgot_password">Lupa kata sandi? Masuk dengan kode</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">kamu@example.com</string>
     <string name="nm_cloud_code">Kode</string>
-    <string name="nm_cloud_send_code">Kirim kode</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">Kirim lagi</string>
     <string name="nm_cloud_resend_in">Kirim lagi dalam %1$ds</string>
     <string name="nm_cloud_verify">Masuk</string>
@@ -729,8 +709,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">Relay menyimpan id akun, pengenal yang disamarkan, jumlah pemakaian serta nama dan tampilan agenmu; selebihnya, dan apa yang bisa kamu matikan, ada di kebijakan privasi.</string>
-    <string name="nm_cloud_not_signed_in">Belum masuk</string>
-    <string name="nm_cloud_not_signed_in_sub">Masuk dengan nomor ponsel atau e-mail untuk kuota gratis. Penyediamu sendiri tetap seperti semula.</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">Masuk</string>
     <string name="nm_cloud_channel_phone">Nomor ponsel</string>
     <string name="nm_cloud_channel_email">E-mail</string>
@@ -776,7 +756,7 @@
     <string name="nm_cloud_err_too_large">Pesan itu terlalu besar untuk model. Persingkat, hilangkan beberapa lampiran, atau mulai obrolan baru.</string>
     <string name="nm_cloud_err_content_rejected">Pemeriksaan konten penyedia model menolak permintaan ini. Coba kata-kata lain, atau mulai obrolan baru jika terus terjadi: kata-kata yang ditolaknya bisa berada lebih awal dalam percakapan.</string>
     <string name="nm_cloud_err_provider_busy">Penyedia model sedang sibuk. Coba lagi sebentar lagi.</string>
-    <string name="nm_cloud_err_provider_busy_wait">Penyedia model sedang sibuk. Coba lagi dalam %1$s.</string>
+    <string name="nm_cloud_err_provider_busy_wait">Memikirkan jawaban yang lebih baik</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud tidak lagi menyediakan model itu. Pilih yang lain di Pengaturan → Peacock Mythos Cloud.</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud tidak menjawab. Coba lagi sebentar lagi.</string>
     <string name="nm_cloud_err_allowance_paused">Kuota gratis di relay ini dijeda untuk sementara, bukan habis. Tambahkan kunci sendiri atau masuk dengan paket yang sudah kamu bayar, di Pengaturan → Peacock Mythos Cloud. Login, perangkat, dan sisa kuotamu tetap seperti semula.</string>
@@ -791,18 +771,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">sejak %1$s</string>
     <string name="nm_cloud_account_id">Akun %1$s…</string>
-    <string name="nm_cloud_password_set">Sudah diatur</string>
-    <string name="nm_cloud_password_unset">Belum diatur</string>
-    <string name="nm_cloud_password_title_set">Atur kata sandi</string>
-    <string name="nm_cloud_password_title_change">Ubah kata sandi</string>
-    <string name="nm_cloud_password_current">Kata sandi saat ini</string>
-    <string name="nm_cloud_password_new">Kata sandi baru (8 karakter atau lebih)</string>
-    <string name="nm_cloud_password_confirm">Ulangi kata sandi baru</string>
-    <string name="nm_cloud_password_mismatch">Kedua kata sandi berbeda.</string>
-    <string name="nm_cloud_password_why">Dengan kata sandi kamu bisa masuk di perangkat lain tanpa menunggu kode. Tepat setelah masuk dengan kode, kata sandi saat ini boleh dikosongkan.</string>
-    <string name="nm_cloud_password_remove">Hapus kata sandi</string>
-    <string name="nm_cloud_password_saved">Kata sandi disimpan.</string>
-    <string name="nm_cloud_password_removed">Kata sandi dihapus.</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">Masuk di</string>
     <string name="nm_cloud_device_unknown">Perangkat tidak dikenal</string>
     <string name="nm_cloud_this_device">ponsel ini</string>
@@ -823,7 +803,7 @@
     <string name="nm_cloud_invite_share">Bagikan tautan</string>
     <string name="nm_cloud_invite_copy">Salin</string>
     <string name="nm_cloud_invite_copied">Disalin</string>
-    <string name="nm_cloud_invite_share_text">Coba Peacock Mythos bersamaku: agen pribadi yang sepenuhnya open source, gratis dipakai. Daftar dengan kodeku %1$s: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">%1$d teman bergabung</string>
     <string name="nm_cloud_invite_earned">¥%1$s ditambahkan dari undangan</string>
     <string name="nm_cloud_invite_have">Punya kode undangan?</string>
@@ -958,9 +938,9 @@
     <string name="nm_cloud_allowance_of">dari ¥%1$s · $%2$s, tanpa kedaluwarsa</string>
     <string name="nm_cloud_allowance_left">Tersisa ¥%1$s · $%2$s</string>
     <string name="nm_cloud_tokens_line">%1$s token seluruhnya · %2$s hari ini</string>
-    <string name="nm_cloud_notice_title">Gratis, open source, nirlaba</string>
-    <string name="nm_cloud_notice_closing">Menemukan bug, ingin fitur, punya patch? Repositori GitHub tempatnya.</string>
-    <string name="nm_cloud_notice">Peacock Mythos adalah proyek komunitas open source nirlaba: gratis, selamanya. Modelnya datang dengan kuota gratis yang dibayar pengembang; setelah itu, kuncimu sendiri. Tidak ada yang dijual; apa yang disimpan relay ada di kebijakan privasi, dan Pengaturan → Kontrol data ada di tanganmu. Hapus akun kapan pun kamu mau.</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">Pesan dari perangkatmu</string>
@@ -1210,9 +1190,9 @@
     <string name="nm_backup_run_started">Pencadangan dimulai dari shell.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">Menunggu respons model, sudah %1$d dtk</string>
-    <string name="nm_wait_queued">%1$d di depan Anda, sudah %2$d dtk</string>
-    <string name="nm_wait_next">Anda berikutnya, sudah %1$d dtk</string>
+    <string name="nm_wait_busy">Memikirkan jawaban yang lebih baik</string>
+    <string name="nm_wait_queued">Memikirkan jawaban yang lebih baik</string>
+    <string name="nm_wait_next">Memikirkan jawaban yang lebih baik</string>
     <string name="nm_fb_up">Jawaban bagus</string>
     <string name="nm_fb_down">Jawaban kurang bagus</string>
     <string name="nm_fb_why">Apa yang salah?</string>
@@ -1511,13 +1491,13 @@
     <string name="nm_hands_overlay_scale_title">Ukuran pratinjau mengambang</string>
     <string name="nm_sync_media_sub">Aktif secara default. Menyinkronkan foto, tangkapan layar, serta media audio dan video di obrolan antarperangkat. Nonaktifkan untuk menyinkronkan teks dan nama file saja.</string>
     <string name="nm_sync_media_title">Sinkronkan gambar dan media</string>
-    <string name="nm_wait_relay_retrying">Model sibuk, mencoba ulang otomatis (%1$d dtk)…</string>
-    <string name="nm_wait_retrying">Model sibuk, mencoba ulang otomatis (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">Model sibuk, mencoba ulang dalam %3$d dtk (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">Memikirkan jawaban yang lebih baik</string>
+    <string name="nm_wait_retrying">Memikirkan jawaban yang lebih baik</string>
+    <string name="nm_wait_retrying_countdown">Memikirkan jawaban yang lebih baik</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1530,4 +1510,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">Bagikan obrolan</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

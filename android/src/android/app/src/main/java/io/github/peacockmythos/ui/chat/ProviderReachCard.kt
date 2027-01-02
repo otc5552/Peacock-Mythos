@@ -77,6 +77,26 @@ fun NmProviderErrorOrBanner(error: String, onRetry: () -> Unit, onRetryOnCloud: 
         RelayRefusalCard(refusal, onRetry)
         return
     }
+    // Peacock Mythos: its own connection failure is one plain sentence.
+    // Never the provider card with VPN/proxy/own-key/retry/network actions,
+    // including a canonical error persisted by an older build.
+    if (ProviderReach.mentionsPeacockHost(error)) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MuseTones.surface,
+            border = BorderStroke(1.dp, MuseTones.hairline),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        ) {
+            Text(
+                "مش قادر أوصل دلوقتي. اتأكد من الإنترنت وجرّب تاني.",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+        return
+    }
     val reach = remember(error) { ProviderReach.classify(error) }
     if (reach != null) {
         ProviderReachCard(reach, onRetry, onRetryOnCloud = onRetryOnCloud)

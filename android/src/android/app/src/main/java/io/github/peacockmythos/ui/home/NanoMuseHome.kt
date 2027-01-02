@@ -498,6 +498,50 @@ fun NanoMuseHome(
                     }
                 }
 
+                // Peacock Mythos: greet the signed-in account owner by their
+                // real name on open; the name is remembered from sign-in and
+                // never invented when no account is linked yet.
+                run {
+                    val greetName = remember {
+                        context.getSharedPreferences("peacock-frontend", android.content.Context.MODE_PRIVATE)
+                            .getString("peacock_account_name", "").orEmpty()
+                    }
+                    var greetShown by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        if (greetShown) {
+                            kotlinx.coroutines.delay(8000)
+                            greetShown = false
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = greetShown && chatVisible,
+                        enter = fadeIn(tween(300)),
+                        exit = fadeOut(tween(400)),
+                        modifier = Modifier
+                            .align(androidx.compose.ui.Alignment.TopCenter)
+                            .padding(top = 150.dp)
+                            .zIndex(2f),
+                    ) {
+                        Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                            color = MuseTones.action.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                run {
+                                    val hour = java.util.Calendar.getInstance()
+                                        .get(java.util.Calendar.HOUR_OF_DAY)
+                                    val hello = if (hour < 12) "صباح الخير" else "مرحبًا بك"
+                                    if (greetName.isNotBlank() && greetName != "صاحب الحساب")
+                                        "$hello يا $greetName" else hello
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MuseTones.action,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 val holder = rememberSaveableStateHolder()
                 // The page that is (or was last) on top of the chat. Keeping it while the
                 // sheet fades back to the chat means the content does not blink to empty.

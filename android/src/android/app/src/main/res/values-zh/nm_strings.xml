@@ -16,22 +16,6 @@
     <string name="nm_home_not_ready">稍等，聊天还在加载。</string>
 
     <!-- 求个 Star：首次登录、第一个任务完成、额度用完时 -->
-    <string name="nm_star_title">GitHub 上的一颗 Star 帮得上忙</string>
-    <string name="nm_star_action">去 GitHub 点亮 Star</string>
-    <string name="nm_star_later">以后再说</string>
-    <string name="nm_star_done">已经点过了</string>
-    <string name="nm_star_signed_in">欢迎加入。Peacock Mythos 免费、开源、非营利，做的是一个属于每个人的个人智能体。如果你认同，GitHub 上的一颗 Star 能让下一个人也找到这里。</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="other">已经一起完成 %1$d 个任务。如果 Peacock Mythos 帮上了忙，到 GitHub 点一颗 Star，下一个人也能找到它。</item>
-    </plurals>
-    <string name="nm_star_days_used_week">和 Peacock Mythos 一起过了一周。如果它在你的日常里有了位置，到 GitHub 点一颗 Star，下一个人也能找到它。</string>
-    <string name="nm_star_days_used_month">和 Peacock Mythos 一起过了一个月。如果它成了你习惯的一部分，一颗 Star 会让更多人愿意试一试。</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="other">和 Peacock Mythos 一起过了 %1$d 天。如果它在你的日常里有了位置，到 GitHub 点一颗 Star，下一个人也能找到它。</item>
-    </plurals>
-    <string name="nm_star_goal_done">目标达成了。如果 Peacock Mythos 帮你走到了这一步，到 GitHub 点一颗 Star，做它的人就知道了。</string>
-    <string name="nm_star_new_look">一张为你画的新面孔。如果你喜欢 Peacock Mythos 现在的样子，到 GitHub 点一颗 Star，更多人就能遇见它。</string>
-    <string name="nm_star_exhausted">免费额度用完了，谢谢你一路用到这里。如果 Peacock Mythos 值得，到 GitHub 点一颗 Star，下一个人也能找到它。</string>
     <string name="nm_chat_menu_rename">重命名对话</string>
 
     <!-- 前台服务通知标题（没有工具在跑时） -->
@@ -305,10 +289,6 @@
 
     <!-- 0.1.5: 状态 -->
     <string name="nm_tool_done">已完成</string>
-    <string name="nm_continue_title">已经走了 %1$d 步，还没做完</string>
-    <string name="nm_continue_body">%1$s 在这件事上已经连续走了 %2$d 步，还没有结束。从这里继续吗？</string>
-    <string name="nm_continue_yes">继续</string>
-    <string name="nm_continue_no">先停在这里</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">形象</string>
@@ -472,7 +452,7 @@
     <string name="nm_avatar_share_title">分享我的形象</string>
     <string name="nm_avatar_share_subtitle">选一张卡片，用系统分享发出去。</string>
     <string name="nm_avatar_share_system">分享</string>
-    <string name="nm_avatar_share_bubble">你好，我是你的个人 AI 智能体%1$s。Peacock Mythos：开源、在手机上本地运行。</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">图像与视频模型</string>
     <string name="nm_media_intro">三个模型，各自单独选择：和你对话的对话模型、画形象和图片的图像模型、让形象动起来的视频模型。一把阿里云百炼的 key 三个全包。</string>
@@ -658,7 +638,7 @@
     <!-- Peacock Mythos Cloud：手机号/邮箱验证码登录，赠送体验额度 -->
     <string name="nm_setup_own_key">我有自己的 API key</string>
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">一个开源的个人智能体，装在你的每一台设备上。</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">登录，免费开始</string>
     <string name="nm_setup_source_title">让哪个模型来回答？</string>
     <string name="nm_setup_source_sub">你的账号已经自带了一个。也可以加上自己的 API key，随时切换。</string>
@@ -666,17 +646,17 @@
     <string name="nm_setup_source_cloud_sub">对话用 DeepSeek，动手用 Qwen；每个账号都有一份由开发者承担的免费额度，不用配置。</string>
     <string name="nm_setup_source_own_sub">OpenAI、Anthropic、DeepSeek、百炼等兼容 OpenAI 接口的服务。key 只留在这台手机上。</string>
     <string name="nm_setup_source_fine_print">两种方式不冲突：Cloud 模型始终可用，每个模型组各选各的。</string>
-    <string name="nm_setup_password_title">设一个密码</string>
-    <string name="nm_setup_password_sub">账号已登录。设了密码，电脑和其他手机就能直接登录，不用再等验证码。</string>
-    <string name="nm_setup_password_set">设置密码</string>
-    <string name="nm_setup_password_fine_print">可选。以后也可以在「账号」里设置或修改。</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">对话、图片、视频</string>
     <string name="nm_welcome_feat_chat_sub">能力不错的模型，图片与视频生成，工具、技能和记忆，都在你的手机上</string>
     <string name="nm_welcome_feat_hands">Hands：替你操作手机</string>
     <string name="nm_welcome_feat_hands_sub">订车票、点外卖、在应用里查东西；你全程看着，随时可以停</string>
     <string name="nm_welcome_feat_reach">Reach：从手机使用你的电脑</string>
     <string name="nm_welcome_feat_reach_sub">在 Mac、Windows 或 Linux 电脑上装好 Peacock Mythos 桌面版，用同一个账号登录，就能在手机上派活给它</string>
-    <string name="nm_welcome_notice">Peacock Mythos 是非营利的开源社区项目，永久免费。模型自带一份由开发者承担的免费额度，用完换自己的 key。数据不会出售；服务器保存什么写在隐私政策里，「设置 → 数据控制」由你决定。</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">让它替你操作手机</string>
     <string name="nm_welcome_hands_sub">开启两项权限后，它就能替你打开应用、点按和输入。屏幕上始终有显示当前步骤和「停止」的胶囊；登录、密码和验证码永远由你自己来。</string>
     <string name="nm_welcome_hands_turn_on">去开启</string>
@@ -685,13 +665,13 @@
     <string name="nm_welcome_meet_fine_print">凡是无法撤回的事（删除、发送、付款）它都会先停下来问你。</string>
     <string name="nm_cloud_signin_title">用 Peacock Mythos Cloud 开始</string>
     <string name="nm_cloud_signin_subtitle">手机号或邮箱收一个验证码；设过密码的话也可以直接用密码。</string>
-    <string name="nm_cloud_mode_code">验证码登录</string>
-    <string name="nm_cloud_mode_password">密码登录</string>
-    <string name="nm_cloud_password">密码</string>
-    <string name="nm_cloud_forgot_password">忘了密码？用验证码登录</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">you@example.com</string>
     <string name="nm_cloud_code">验证码</string>
-    <string name="nm_cloud_send_code">发送验证码</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">重新发送</string>
     <string name="nm_cloud_resend_in">%1$d 秒后可重发</string>
     <string name="nm_cloud_verify">登录</string>
@@ -712,8 +692,8 @@
     <string name="nm_cloud_server_change_confirm">这台手机的密钥属于当前服务器。请先在这里退出登录，再到登录页登录另一个服务器。</string>
     <!-- 短信验证码：登录页在发送前就说明；中继服务返回 phone_region 时也用这一句 -->
     <string name="nm_cloud_fine_print">服务器保存账号 id、打码后的手机号或邮箱、用量，以及你的智能体的名字和形象；其余保存什么、哪些由你决定，见隐私政策。</string>
-    <string name="nm_cloud_not_signed_in">尚未登录</string>
-    <string name="nm_cloud_not_signed_in_sub">用手机号或邮箱登录，送一份免费额度。你自己添加的服务商不受影响。</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">登录</string>
     <string name="nm_cloud_channel_phone">手机号</string>
     <string name="nm_cloud_channel_email">邮箱</string>
@@ -759,7 +739,7 @@
     <string name="nm_cloud_err_too_large">这条消息对模型来说太长了。缩短一些、去掉几个附件，或者新开一个对话。</string>
     <string name="nm_cloud_err_content_rejected">模型服务商的内容审核没有放行这次请求。换个说法试试；如果反复出现，就新开一个对话，被拦下的可能是对话里更早的内容。</string>
     <string name="nm_cloud_err_provider_busy">模型服务商现在很忙，稍后再试。</string>
-    <string name="nm_cloud_err_provider_busy_wait">模型服务商现在很忙，请在 %1$s 后再试。</string>
+    <string name="nm_cloud_err_provider_busy_wait">正在思考更好的回答</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud 不再提供这个模型。到「设置 → Peacock Mythos Cloud」换一个。</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud 没有响应，稍后再试。</string>
     <string name="nm_cloud_err_allowance_paused">这台中继暂时停发了免费额度，不是用完了。到「设置 → Peacock Mythos Cloud」添加自己的密钥，或用已付费的订阅登录。登录、多设备和剩余额度都原样保留。</string>
@@ -773,18 +753,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">%1$s 加入</string>
     <string name="nm_cloud_account_id">账号 %1$s…</string>
-    <string name="nm_cloud_password_set">已设置</string>
-    <string name="nm_cloud_password_unset">未设置</string>
-    <string name="nm_cloud_password_title_set">设置密码</string>
-    <string name="nm_cloud_password_title_change">修改密码</string>
-    <string name="nm_cloud_password_current">当前密码</string>
-    <string name="nm_cloud_password_new">新密码（至少 8 位）</string>
-    <string name="nm_cloud_password_confirm">再输一次新密码</string>
-    <string name="nm_cloud_password_mismatch">两次输入的密码不一致。</string>
-    <string name="nm_cloud_password_why">设了密码，在别的设备上登录就不用等验证码。刚用验证码登录时，当前密码可以不填。</string>
-    <string name="nm_cloud_password_remove">去掉密码</string>
-    <string name="nm_cloud_password_saved">密码已保存。</string>
-    <string name="nm_cloud_password_removed">密码已去掉。</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">已登录的设备</string>
     <string name="nm_cloud_device_unknown">未知设备</string>
     <string name="nm_cloud_this_device">这台手机</string>
@@ -805,7 +785,7 @@
     <string name="nm_cloud_invite_share">分享链接</string>
     <string name="nm_cloud_invite_copy">复制</string>
     <string name="nm_cloud_invite_copied">已复制</string>
-    <string name="nm_cloud_invite_share_text">来和我一起用 Peacock Mythos：完全开源的个人智能体，免费使用。用我的邀请码 %1$s 注册：%2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">已邀请 %1$d 位</string>
     <string name="nm_cloud_invite_earned">邀请带来 ¥%1$s</string>
     <string name="nm_cloud_invite_have">有邀请码？</string>
@@ -925,9 +905,9 @@
     <string name="nm_cloud_allowance_of">共 ¥%1$s · $%2$s，不按天重置</string>
     <string name="nm_cloud_allowance_left">剩余 ¥%1$s · $%2$s</string>
     <string name="nm_cloud_tokens_line">累计 %1$s tokens · 今天 %2$s</string>
-    <string name="nm_cloud_notice_title">免费 · 开源 · 非营利</string>
-    <string name="nm_cloud_notice_closing">发现问题、想要新功能、愿意改代码，都欢迎到 GitHub 上提。</string>
-    <string name="nm_cloud_notice">Peacock Mythos 是非营利的开源社区项目，永久免费。模型自带一份由开发者承担的免费额度，用完换自己的 key。数据不会出售；服务器保存什么写在隐私政策里，「设置 → 数据控制」由你决定；随时可以删除账号。</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">来自你其他设备的消息</string>
     <string name="nm_hub_service_channel">与你的设备保持连接</string>
@@ -1194,12 +1174,12 @@
     <string name="nm_backup_run_started">从命令行发起的备份已开始。</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">正在等待模型回复，已等待 %1$d 秒</string>
-    <string name="nm_wait_queued">前面还有 %1$d 个，已等待 %2$d 秒</string>
-    <string name="nm_wait_next">下一个就到你，已等待 %1$d 秒</string>
-    <string name="nm_wait_retrying">服务繁忙，正在自动重试（%1$d/%2$d）…</string>
-    <string name="nm_wait_retrying_countdown">服务繁忙，%3$d 秒后自动重试（%1$d/%2$d）…</string>
-    <string name="nm_wait_relay_retrying">服务繁忙，正在自动重试（已等待 %1$d 秒）…</string>
+    <string name="nm_wait_busy">正在思考更好的回答</string>
+    <string name="nm_wait_queued">正在思考更好的回答</string>
+    <string name="nm_wait_next">正在思考更好的回答</string>
+    <string name="nm_wait_retrying">正在思考更好的回答</string>
+    <string name="nm_wait_retrying_countdown">正在思考更好的回答</string>
+    <string name="nm_wait_relay_retrying">正在思考更好的回答</string>
     <string name="nm_fb_up">回答得好</string>
     <string name="nm_fb_down">回答得不好</string>
     <string name="nm_fb_why">哪里不对？</string>
@@ -1490,10 +1470,10 @@
     <string name="nm_psync_delete_sub">从 Peacock Mythos Cloud 删除已加密的 API 服务商副本，每台设备本地配置保留，同步开关保持开启。</string>
     <string name="nm_psync_delete_confirm">已同步的 API 服务商与加密密钥将从 Peacock Mythos Cloud 删除，你设备上的本地配置保持不变。</string>
     <string name="nm_psync_deleted">已删除已同步的 API 服务商。</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1506,4 +1486,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">分享对话</string>
+    <string name="nm_camera_unavailable">无法打开相机，请重试。</string>
 </resources>

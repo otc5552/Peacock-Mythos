@@ -93,6 +93,14 @@ class ProviderReachTest {
         assertEquals(ProviderReach.Reach(ProviderReach.Kind.QUOTA, "chatgpt.com", "x", null), ProviderReach.classify("nm_reach:quota:chatgpt.com|x"))
     }
 
+    @Test fun `peacock hosts never get the provider card`() {
+        assertNull(ProviderReach.classify("Network error: failed to connect to atlanta-enforcement-bracket-tim.trycloudflare.com (port 443)"))
+        assertNull(ProviderReach.classify("nm_reach:unreachable:atlanta-enforcement-bracket-tim.trycloudflare.com|failed"))
+        assertNull(ProviderReach.classify("Network error: timeout", "desktop-o73us63.tail49a8a8.ts.net"))
+        assertNull(ProviderReach.fromHttp(403, "<html>blocked</html>", "old.trycloudflare.com", oauth = false))
+        assertTrue(ProviderReach.mentionsPeacockHost("old.trycloudflare.com"))
+    }
+
     @Test fun `plan hosts`() {
         assertTrue(ProviderReach.isPlanHost("chatgpt.com"))
         assertTrue(ProviderReach.isPlanHost("auth.openai.com"))

@@ -17,11 +17,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The installed version and the latest one, side by side (shared contract C2). The latest
- * comes from the download index on nanomuse.cn first, then GitHub's latest release; it is
- * looked up at most once a day and the answer kept, with a "check now" for a stale or failed
- * check. Only the two lines of the Version row live on this; the in-app APK download on the
- * About page is the upstream UpdateChecker, untouched.
+ * The installed version and the latest one, side by side (shared contract C2).
+ * Peacock Mythos: the latest comes from the same one update channel as
+ * the APK itself — the fixed address's `/app/update` metadata — never a
+ * second source that could disagree with the build the app would
+ * actually install. Looked up at most once a day, answer kept.
  */
 object UpdateCheck {
     private const val TAG = "UpdateCheck"
@@ -30,10 +30,9 @@ object UpdateCheck {
     private const val KEY_CHECKED_AT = "checked_at"
     private const val KEY_FAILED = "failed"
 
-    /** Where "Update" goes on Android: the download page, with the APK and the store links. */
-    const val DOWNLOAD_URL = "https://nanomuse.cn/dl/"
-    const val INDEX_URL = "https://nanomuse.cn/dl/index.json"
-    const val GITHUB_LATEST_URL = "https://api.github.com/repos/nano-muse/nanoMuse/releases/latest"
+    /** The one update channel's metadata (see UpdateChecker). */
+    val UPDATE_META_URL: String
+        get() = com.openminis.app.laptop.LaptopAddress.FIXED + "/app/update"
 
     /** A check is repeated at most this often on its own. */
     const val FRESH_MS = 24L * 60 * 60 * 1000
@@ -109,10 +108,9 @@ object UpdateCheck {
         }
     }
 
-    /** The index on nanomuse.cn, then GitHub; null when neither answered with a version. */
+    /** The update channel's version_name; null when it did not answer. */
     internal fun fetchLatest(): String? {
-        get(INDEX_URL)?.let { parseIndex(it) }?.let { return it }
-        return get(GITHUB_LATEST_URL)?.let { parseGitHubLatest(it) }
+        return get(UPDATE_META_URL)?.let { parseUpdateMeta(it) }
     }
 
     private fun get(url: String): String? = try {
@@ -133,21 +131,12 @@ object UpdateCheck {
         null
     }
 
-    /** `{"releases":[{"tag":"v0.1.34",…},…]}`, newest first → "0.1.34". */
-    fun parseIndex(text: String): String? {
+    /** `/app/update` metadata → its version name ("1.0.519"). */
+    fun parseUpdateMeta(text: String): String? {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        val releases = o.optJSONArray("releases") ?: return null
-        for (i in 0 until releases.length()) {
-            val tag = releases.optJSONObject(i)?.optString("tag")?.let(::normalize) ?: continue
-            if (tag.isNotEmpty()) return tag
-        }
-        return null
-    }
-
-    /** GitHub's `/releases/latest` → its `tag_name`, normalised. */
-    fun parseGitHubLatest(text: String): String? {
-        val o = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        return normalize(o.optString("tag_name")).takeIf { it.isNotEmpty() }
+        val code = o.optInt("version_code", 0)
+        if (code <= 0) return null
+        return normalize(o.optString("version_name")).ifEmpty { "1.0.$code" }
     }
 
     /** "v0.1.35" → "0.1.35"; a stray space or newline goes. */

@@ -20,7 +20,7 @@ object RelayMediaPolicy {
 
     fun isPublicCloud(baseUrl: String): Boolean {
         val url = baseUrl.trim().toHttpUrlOrNull() ?: return false
-        return url.scheme == "https" && url.host == "cloud.nanomuse.cn" && url.port == 443
+        return url.scheme == "https" && url.host == "github.com" && url.port == 443
     }
 
     fun available(baseUrl: String, menuIds: Collection<String>, candidates: Collection<String>): List<String> {

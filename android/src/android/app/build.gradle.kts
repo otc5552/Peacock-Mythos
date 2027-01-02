@@ -57,8 +57,8 @@ android {
         applicationId = "com.peacockai.mythos" // Peacock Mythos: independent app id; Kotlin package/namespace kept upstream per AGENTS.md
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("PEACOCK_VERSION_CODE")?.toIntOrNull() ?: 58) // Peacock Mythos: CI raises this every release
-        versionName = System.getenv("PEACOCK_VERSION_NAME") ?: "1.0.11"
+        versionCode = (System.getenv("PEACOCK_VERSION_CODE")?.toIntOrNull() ?: 1518) // Peacock Mythos: default = last published build; the release build raises it via env
+        versionName = System.getenv("PEACOCK_VERSION_NAME") ?: "1.0.518"
 
         testInstrumentationRunner = "io.github.peacockmythos.testing.AccessibilityPreservingRunner"
 
@@ -93,6 +93,14 @@ android {
             "\"${customizationValue("PEACOCK_LAPTOP_ADDR")}\""
         )
 
+        // Peacock Mythos: Google sign-in web client id, from the same gitignored
+        // properties file; empty in public builds.
+        buildConfigField(
+            "String",
+            "GOOGLE_SIGNIN_WEB_CLIENT_ID",
+            "\"${customizationValue("GOOGLE_SIGNIN_WEB_CLIENT_ID")}\""
+        )
+
         ndk {
             // Peacock Mythos: `-Pnm.abi=x86_64` builds a chat-only test APK for the x86_64 emulator
             // (the proot / rclone / VAD payloads are arm64-only, so the sandbox stays off there).
@@ -118,6 +126,12 @@ android {
             // still installs over the previous build.
             isMinifyEnabled = true
             isShrinkResources = true
+            // Peacock Mythos: the published APK must not be debuggable. A
+            // debuggable build gets no AOT compilation and runs largely
+            // JIT/interpreter, which made cold start take 7-9s with
+            // hundreds of skipped frames on the emulator and far worse
+            // on low-end phones (users saw the app close on open).
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -163,8 +177,7 @@ android {
             "jieba", "jieba/**", "katex", "katex/**", "nanomuse", "nanomuse/**",
             "default_mount", "default_mount/**", "bashism", "bashism/**",
             "models-dev-api.json", "debug-skill", "debug-skill/**",
-            "peacock_mythos", "peacock_mythos/**"
-        )
+                    )
         noCompress += listOf("tar.gz", "proot-aarch64")
         // Peacock Mythos: a warm arm64 build leaves sandbox payloads in the shared assets directory.
         if (project.findProperty("nm.abi") == "x86_64") {
@@ -256,6 +269,11 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") && it
     .configureEach { dependsOn(stageDebugSkillAssets) }
 
 dependencies {
+    // Peacock Mythos: Google sign-in through Credential Manager.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
     // Compose BOM
     val composeBom = platform("androidx.compose:compose-bom:2025.09.00")
     implementation(composeBom)

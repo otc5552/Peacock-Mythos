@@ -26,26 +26,14 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun `the download index is read newest first`() {
-        val index = """
-            {"repo":"nano-muse/nanoMuse","releases":[
-              {"tag":"v0.1.35","name":"Turns+","published_at":"2026-10-05T00:00:00Z","assets":[{"name":"Peacock Mythos-0.1.35.apk","size":1}]},
-              {"tag":"v0.1.34","name":"Turns","published_at":"2026-09-28T00:00:00Z","assets":[]}
-            ]}
-        """.trimIndent()
-        assertEquals("0.1.35", UpdateCheck.parseIndex(index))
-        assertNull(UpdateCheck.parseIndex("""{"repo":"x","releases":[]}"""))
-        assertNull(UpdateCheck.parseIndex("""{"repo":"x"}"""))
-        assertNull(UpdateCheck.parseIndex("<html>"))
-        // An entry without a tag is skipped, not taken as empty.
-        assertEquals("0.1.34", UpdateCheck.parseIndex("""{"releases":[{"name":"draft"},{"tag":"v0.1.34"}]}"""))
-    }
-
-    @Test
-    fun `GitHub's latest release gives its tag`() {
-        assertEquals("0.1.34", UpdateCheck.parseGitHubLatest("""{"tag_name":"v0.1.34","name":"Turns"}"""))
-        assertNull(UpdateCheck.parseGitHubLatest("""{"message":"Not Found"}"""))
-        assertNull(UpdateCheck.parseGitHubLatest(""))
+    fun `the one update channel metadata gives its version`() {
+        assertEquals("1.0.519", UpdateCheck.parseUpdateMeta(
+            """{"version_code":1519,"version_name":"1.0.519","sha256":"abc"}"""))
+        assertEquals("1.0.1519", UpdateCheck.parseUpdateMeta(
+            """{"version_code":1519}"""))
+        assertNull(UpdateCheck.parseUpdateMeta("""{"version_code":0,"version_name":""}"""))
+        assertNull(UpdateCheck.parseUpdateMeta("<html>"))
+        assertNull(UpdateCheck.parseUpdateMeta(""))
     }
 
     @Test

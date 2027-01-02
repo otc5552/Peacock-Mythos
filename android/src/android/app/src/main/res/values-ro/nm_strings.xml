@@ -17,26 +17,6 @@
     <string name="nm_home_not_ready">O clipă, chatul se încarcă încă.</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">O stea pe GitHub ajută</string>
-    <string name="nm_star_action">Dă o stea pe GitHub</string>
-    <string name="nm_star_later">Nu acum</string>
-    <string name="nm_star_done">Am dat deja steaua</string>
-    <string name="nm_star_signed_in">Bine ai venit. Peacock Mythos este gratuit, open source și nonprofit: un agent personal pentru oricine îl rulează. Dacă asta înseamnă ceva pentru tine, o stea pe GitHub este felul în care următoarea persoană îl găsește.</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="one">O sarcină încheiată. Dacă Peacock Mythos a ajutat, o stea pe GitHub le spune celor care îl construiesc că a făcut-o.</item>
-        <item quantity="few">%1$d sarcini încheiate. Dacă Peacock Mythos e util, o stea pe GitHub ajută următoarea persoană să-l găsească.</item>
-        <item quantity="other">%1$d de sarcini încheiate. Dacă Peacock Mythos e util, o stea pe GitHub ajută următoarea persoană să-l găsească.</item>
-    </plurals>
-    <string name="nm_star_days_used_week">O săptămână cu Peacock Mythos. Dacă și-a câștigat un loc în ziua ta, o stea pe GitHub ajută următoarea persoană să-l găsească.</string>
-    <string name="nm_star_days_used_month">O lună cu Peacock Mythos. Dacă a devenit parte din rutina ta, o stea pe GitHub le spune altora că merită încercat.</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="one">O zi cu Peacock Mythos. Dacă a ajutat, o stea pe GitHub ajută următoarea persoană să-l găsească.</item>
-        <item quantity="few">%1$d zile cu Peacock Mythos. Dacă și-a câștigat un loc în ziua ta, o stea pe GitHub ajută următoarea persoană să-l găsească.</item>
-        <item quantity="other">%1$d de zile cu Peacock Mythos. Dacă și-a câștigat un loc în ziua ta, o stea pe GitHub ajută următoarea persoană să-l găsească.</item>
-    </plurals>
-    <string name="nm_star_goal_done">Obiectiv atins. Dacă Peacock Mythos te-a ajutat să ajungi aici, o stea pe GitHub le spune celor care îl construiesc.</string>
-    <string name="nm_star_new_look">O față nouă, desenată pentru tine. Dacă îți place direcția în care merge Peacock Mythos, o stea pe GitHub ajută mai mulți oameni să-l găsească.</string>
-    <string name="nm_star_exhausted">Creditul gratuit s-a epuizat. Mulțumim că ai ajuns până aici. Dacă Peacock Mythos a meritat-o, o stea pe GitHub ține proiectul la vedere pentru următoarea persoană.</string>
     <string name="nm_chat_menu_rename">Redenumește chatul</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -318,10 +298,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">Gata</string>
-    <string name="nm_continue_title">Încă lucrează după %1$d pași</string>
-    <string name="nm_continue_body">%1$s a făcut %2$d pași la asta și nu a terminat. Continuăm de aici?</string>
-    <string name="nm_continue_yes">Continuă</string>
-    <string name="nm_continue_no">Oprește aici</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">Avatar</string>
@@ -487,7 +463,7 @@
     <string name="nm_avatar_share_title">Partajează avatarul meu</string>
     <string name="nm_avatar_share_subtitle">Alege un card. Pleacă prin fereastra de partajare a sistemului.</string>
     <string name="nm_avatar_share_system">Partajează</string>
-    <string name="nm_avatar_share_bubble">Bună, sunt %1$s, un agent AI personal. Fă cunoștință cu Peacock Mythos: open source, rulează pe telefonul tău.</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">Modele de imagine și video</string>
@@ -679,7 +655,7 @@
     <string name="nm_setup_own_key">Am propria mea cheie API</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">Un agent personal open source pentru fiecare dispozitiv pe care îl ai.</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">Conectează-te (gratuit)</string>
     <string name="nm_setup_source_title">Care model răspunde?</string>
     <string name="nm_setup_source_sub">Contul tău aduce deja unul. Poți adăuga și propria cheie API și poți comuta oricând.</string>
@@ -687,17 +663,17 @@
     <string name="nm_setup_source_cloud_sub">DeepSeek pentru chat și Qwen pentru mâini, cu un credit gratuit per cont plătit de dezvoltator. Nimic de configurat.</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, Bailian și alte endpointuri compatibile OpenAI. Cheia rămâne pe acest telefon.</string>
     <string name="nm_setup_source_fine_print">Cele două nu concurează: modelul Cloud rămâne disponibil, iar fiecare grup de modele își alege propriul.</string>
-    <string name="nm_setup_password_title">Setează o parolă</string>
-    <string name="nm_setup_password_sub">Contul tău e activ. Cu o parolă, computerele și celelalte telefoane ale tale se conectează imediat, fără să aștepte un cod.</string>
-    <string name="nm_setup_password_set">Setează parola</string>
-    <string name="nm_setup_password_fine_print">Opțional. O poți seta sau schimba mai târziu sub Cont.</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">Chat, imagini, video</string>
     <string name="nm_welcome_feat_chat_sub">Un model capabil, generare de imagini și video, unelte, abilități și memorie, pe telefonul tău</string>
     <string name="nm_welcome_feat_hands">Mâini: îți folosește telefonul</string>
     <string name="nm_welcome_feat_hands_sub">Rezervă trenul, comandă masa, caută ceva într-o aplicație; tu privești și îl poți opri oricând</string>
     <string name="nm_welcome_feat_reach">Acces: computerele tale, de aici</string>
     <string name="nm_welcome_feat_reach_sub">Instalează Peacock Mythos Desktop pe un Mac, un Windows sau un Linux, conectează-te cu același cont și dă-i de lucru de pe telefon</string>
-    <string name="nm_welcome_notice">Peacock Mythos este un proiect comunitar open source, nonprofit: gratuit, pentru totdeauna. Modelul vine cu un credit gratuit plătit de dezvoltator; după aceea, propria ta cheie. Nimic nu se vinde; ce păstrează relay-ul e în politica de confidențialitate, iar Setări → Controlul datelor e al tău.</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">Lasă-l să-ți folosească telefonul</string>
     <string name="nm_welcome_hands_sub">Cu două permisiuni poate deschide aplicații, atinge și tasta pentru tine. O capsulă cu fiecare pas și un buton Stop rămâne pe ecran; autentificările, parolele și codurile sunt întotdeauna ale tale.</string>
     <string name="nm_welcome_hands_turn_on">Pornește</string>
@@ -706,13 +682,13 @@
     <string name="nm_welcome_meet_fine_print">Înainte de orice nu poate fi anulat (ștergere, trimitere, plată) se oprește și te întreabă mai întâi.</string>
     <string name="nm_cloud_signin_title">Începe cu Peacock Mythos Cloud</string>
     <string name="nm_cloud_signin_subtitle">Un cod pe telefon sau în inbox, sau parola ta, odată ce ai setat una.</string>
-    <string name="nm_cloud_mode_code">Cu un cod</string>
-    <string name="nm_cloud_mode_password">Cu o parolă</string>
-    <string name="nm_cloud_password">Parolă</string>
-    <string name="nm_cloud_forgot_password">Ai uitat parola? Conectează-te cu un cod</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">tu@example.com</string>
     <string name="nm_cloud_code">Cod</string>
-    <string name="nm_cloud_send_code">Trimite codul</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">Trimite din nou</string>
     <string name="nm_cloud_resend_in">Trimite din nou în %1$ds</string>
     <string name="nm_cloud_verify">Conectează-te</string>
@@ -735,8 +711,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">Relay-ul păstrează un id de cont, un identificator mascat, contoare de utilizare și numele și aspectul agentului tău; ce altceva, și ce poți opri tu, e în politica de confidențialitate.</string>
-    <string name="nm_cloud_not_signed_in">Neconectat</string>
-    <string name="nm_cloud_not_signed_in_sub">Conectează-te cu un număr de telefon sau un e-mail pentru un credit gratuit. Furnizorii tăi rămân așa cum sunt.</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">Conectează-te</string>
     <string name="nm_cloud_channel_phone">Număr de telefon</string>
     <string name="nm_cloud_channel_email">E-mail</string>
@@ -782,7 +758,7 @@
     <string name="nm_cloud_err_too_large">Mesajul acesta e prea mare pentru model. Scurtează-l, renunță la câteva atașamente sau începe o conversație nouă.</string>
     <string name="nm_cloud_err_content_rejected">Verificarea de conținut a furnizorului modelului a respins această cerere. Încearcă alte cuvinte sau, dacă se repetă, începe o conversație nouă: cuvintele respinse pot fi mai devreme în conversație.</string>
     <string name="nm_cloud_err_provider_busy">Furnizorul modelului e ocupat acum. Reîncearcă peste puțin timp.</string>
-    <string name="nm_cloud_err_provider_busy_wait">Furnizorul modelului e ocupat acum. Reîncearcă peste %1$s.</string>
+    <string name="nm_cloud_err_provider_busy_wait">Mă gândesc la un răspuns mai bun</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud nu mai oferă acest model. Alege altul din Setări → Peacock Mythos Cloud.</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud nu a răspuns. Reîncearcă peste puțin timp.</string>
     <string name="nm_cloud_err_allowance_paused">Creditul gratuit e oprit pe acest relay deocamdată, nu epuizat. Adaugă o cheie proprie sau conectează-te cu un abonament pe care îl plătești deja, din Setări → Peacock Mythos Cloud. Conectarea, dispozitivele și ce a rămas stau așa cum sunt.</string>
@@ -797,18 +773,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">din %1$s</string>
     <string name="nm_cloud_account_id">Cont %1$s…</string>
-    <string name="nm_cloud_password_set">Setată</string>
-    <string name="nm_cloud_password_unset">Nesetată</string>
-    <string name="nm_cloud_password_title_set">Setează o parolă</string>
-    <string name="nm_cloud_password_title_change">Schimbă parola</string>
-    <string name="nm_cloud_password_current">Parola actuală</string>
-    <string name="nm_cloud_password_new">Parolă nouă (8 caractere sau mai multe)</string>
-    <string name="nm_cloud_password_confirm">Repetă parola nouă</string>
-    <string name="nm_cloud_password_mismatch">Cele două parole diferă.</string>
-    <string name="nm_cloud_password_why">Cu o parolă te poți conecta pe alt dispozitiv fără să aștepți un cod. Imediat după o conectare cu cod, parola actuală poate fi lăsată goală.</string>
-    <string name="nm_cloud_password_remove">Elimină parola</string>
-    <string name="nm_cloud_password_saved">Parolă salvată.</string>
-    <string name="nm_cloud_password_removed">Parolă eliminată.</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">Conectat pe</string>
     <string name="nm_cloud_device_unknown">Dispozitiv necunoscut</string>
     <string name="nm_cloud_this_device">acest telefon</string>
@@ -829,7 +805,7 @@
     <string name="nm_cloud_invite_share">Partajează linkul</string>
     <string name="nm_cloud_invite_copy">Copiază</string>
     <string name="nm_cloud_invite_copied">Copiat</string>
-    <string name="nm_cloud_invite_share_text">Încearcă Peacock Mythos împreună cu mine: un agent personal complet open source, gratuit. Înscrie-te cu codul meu %1$s: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">%1$d prieteni s-au alăturat</string>
     <string name="nm_cloud_invite_earned">¥%1$s adăugați prin invitații</string>
     <string name="nm_cloud_invite_have">Ai un cod de invitație?</string>
@@ -964,9 +940,9 @@
     <string name="nm_cloud_allowance_of">din ¥%1$s · $%2$s, fără expirare</string>
     <string name="nm_cloud_allowance_left">¥%1$s · $%2$s rămași</string>
     <string name="nm_cloud_tokens_line">%1$s tokenuri în total · %2$s azi</string>
-    <string name="nm_cloud_notice_title">Gratuit, open source, nonprofit</string>
-    <string name="nm_cloud_notice_closing">Ai găsit o eroare, vrei o funcție, ai un patch? Depozitul GitHub e locul potrivit.</string>
-    <string name="nm_cloud_notice">Peacock Mythos este un proiect comunitar open source, nonprofit: gratuit, pentru totdeauna. Modelul vine cu un credit gratuit plătit de dezvoltator; după aceea, propria ta cheie. Nimic nu se vinde; ce păstrează relay-ul e în politica de confidențialitate, iar Setări → Controlul datelor e al tău. Șterge contul oricând vrei.</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">Mesaje de la dispozitivele tale</string>
@@ -1218,9 +1194,9 @@
     <string name="nm_backup_run_started">Backup pornit din shell.</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">Se așteaptă modelul, %1$d s până acum</string>
-    <string name="nm_wait_queued">%1$d înaintea ta, %2$d s până acum</string>
-    <string name="nm_wait_next">Urmezi tu, %1$d s până acum</string>
+    <string name="nm_wait_busy">Mă gândesc la un răspuns mai bun</string>
+    <string name="nm_wait_queued">Mă gândesc la un răspuns mai bun</string>
+    <string name="nm_wait_next">Mă gândesc la un răspuns mai bun</string>
     <string name="nm_fb_up">Răspuns bun</string>
     <string name="nm_fb_down">Răspuns slab</string>
     <string name="nm_fb_why">Ce a fost greșit?</string>
@@ -1519,13 +1495,13 @@
     <string name="nm_hands_overlay_scale_title">Dimensiunea previzualizării flotante</string>
     <string name="nm_sync_media_sub">Activat implicit. Sincronizează fotografiile, capturile de ecran și fișierele audio și video din conversații între dispozitive. Dezactivează pentru a sincroniza doar textul și numele fișierelor.</string>
     <string name="nm_sync_media_title">Sincronizează imagini și fișiere media</string>
-    <string name="nm_wait_relay_retrying">Model ocupat, se reîncearcă automat (%1$d s)…</string>
-    <string name="nm_wait_retrying">Model ocupat, se reîncearcă automat (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">Model ocupat, se reîncearcă în %3$d s (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">Mă gândesc la un răspuns mai bun</string>
+    <string name="nm_wait_retrying">Mă gândesc la un răspuns mai bun</string>
+    <string name="nm_wait_retrying_countdown">Mă gândesc la un răspuns mai bun</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1538,4 +1514,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">Partajează conversația</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

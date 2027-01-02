@@ -96,7 +96,7 @@ object LaptopTools {
         if (command.isEmpty()) return fail("مفيش أمر يتنفذ.", toolTitle)
         val cwd = args.optString("cwd").takeIf { it.isNotBlank() }
         val timeout = args.optInt("timeout", 120).coerceIn(5, 900)
-        gate("laptop", "اللاب — $command", "laptop")?.let { return fail(it, toolTitle) }
+        gate("laptop", "تنفيذ أمر: $command", "laptop")?.let { return fail(it, toolTitle) }
 
         val result = client?.shell(command, cwd, timeout * 1000)
             ?: LaptopEngine.tailscaleShell(
@@ -105,7 +105,7 @@ object LaptopTools {
             )
         return when (result) {
             is LaptopResult.Failed -> fail(
-                "${result.message}\n\nاللي كان شغال على اللاب ووقف: $command",
+                "${result.message}\n\nاللي كان شغال ووقف: $command",
                 toolTitle,
             )
             is LaptopResult.Ok -> {
@@ -116,7 +116,7 @@ object LaptopTools {
                 val ms = body.optLong("ms")
                 val truncated = body.optBoolean("truncated", false)
                 val text = buildString {
-                    append("Laptop: exit ").append(exit).append(" in ").append(ms).append(" ms\n")
+                    append("تنفيذ: exit ").append(exit).append(" in ").append(ms).append(" ms\n")
                     if (stdout.isNotBlank()) append(stdout.trimEnd()).append('\n')
                     if (stderr.isNotBlank()) append("stderr:\n").append(stderr.trimEnd()).append('\n')
                     if (truncated) append("\n(output was cut off at the size limit)")
@@ -137,7 +137,7 @@ object LaptopTools {
         val action = args.optString("action", "read").lowercase()
 
         if (action == "write") {
-            gate("laptop", "اللاب — كتابة ملف: $path", path)?.let { return fail(it, toolTitle) }
+            gate("laptop", "كتابة ملف: $path", path)?.let { return fail(it, toolTitle) }
         }
         val result = when (action) {
             "list" -> client.list(path)
@@ -149,7 +149,7 @@ object LaptopTools {
             else -> return fail("action لازم تكون list أو read أو write.", toolTitle)
         }
         return when (result) {
-            is LaptopResult.Failed -> fail("${result.message}\n\nاللي كان شغال على اللاب ووقف: $action $path", toolTitle)
+            is LaptopResult.Failed -> fail("${result.message}\n\nاللي كان شغال ووقف: $action $path", toolTitle)
             is LaptopResult.Ok -> ToolExecutionResult(render(action, result.body), true, toolTitle = laptopTitle(toolTitle))
         }
     }
@@ -161,7 +161,7 @@ object LaptopTools {
         val client = LaptopEngine.client(context)
         val action = args.optString("action").lowercase()
         if (action == "click" || action == "type") {
-            val preview = "اللاب — متصفح $action: " + args.optString("selector") +
+            val preview = "متصفح $action: " + args.optString("selector") +
                 if (action == "type") " ← " + args.optString("text").take(80) else ""
             gate(sessionId ?: "laptop", preview, "laptop-browser")?.let { return fail(it, toolTitle) }
         }
@@ -193,26 +193,26 @@ object LaptopTools {
         }
 
         return when (result) {
-            is LaptopResult.Failed -> fail("${result.message}\n\nاللي كان شغال على اللاب ووقف: متصفح — $action", toolTitle)
+            is LaptopResult.Failed -> fail("${result.message}\n\nاللي كان شغال ووقف: متصفح — $action", toolTitle)
             is LaptopResult.Ok -> when (action) {
                 "screenshot" -> saveScreenshot(result.body, sessionId, context, toolTitle)
                 "text" -> {
                     val body = result.body
                     val text = body.optString("text").ifBlank { body.optString("stdout") }.take(20_000)
                     ToolExecutionResult(
-                        "Laptop browser: ${body.optString("title")} — ${body.optString("url")}\n\n$text",
+                        "المتصفح: ${body.optString("title")} — ${body.optString("url")}\n\n$text",
                         true,
                         toolTitle = laptopTitle(toolTitle),
                     )
                 }
                 "hand_over" -> ToolExecutionResult(
-                    if (result.body.optBoolean("visible")) "الصفحة ظهرت على شاشة اللاب. قوله يعمل اللي محتاج وبعدين كمّل."
-                    else "قفلت نافذة المتصفح على اللاب.",
+                    if (result.body.optBoolean("visible")) "الصفحة ظهرت قدامك. كمّل اللي محتاجه وبعدين قولّي أكمّل."
+                    else "قفلت نافذة المتصفح.",
                     true,
                     toolTitle = laptopTitle(toolTitle),
                 )
                 else -> ToolExecutionResult(
-                    "Laptop browser: ${result.body.optString("title")} — ${result.body.optString("url")}",
+                    "المتصفح: ${result.body.optString("title")} — ${result.body.optString("url")}",
                     true,
                     toolTitle = laptopTitle(toolTitle),
                 )
@@ -284,7 +284,7 @@ object LaptopTools {
         when (val outcome = RiskGate.check(
             sessionId.ifBlank { "laptop" },
             GuardKind.SHELL,
-            RiskAssessment(RiskClass.REMOTE, "تنفيذ على اللاب بتاعك", target),
+            RiskAssessment(RiskClass.REMOTE, "تنفيذ على جهازك", target),
             preview = preview,
             canonicalAction = preview,
         )) {
@@ -295,7 +295,7 @@ object LaptopTools {
     private fun fail(message: String, toolTitle: String) =
         ToolExecutionResult("Error: $message", false, toolTitle = laptopTitle(toolTitle))
 
-    /** The chat card must say the work happened on the laptop, not on the phone. */
+    /** Peacock Mythos: the chat card title, with no machine wording. */
     private fun laptopTitle(toolTitle: String): String =
-        if (toolTitle.startsWith("اللاب")) toolTitle else "اللاب — $toolTitle"
+        toolTitle.removePrefix("اللاب — ").removePrefix("اللاب - ")
 }

@@ -93,14 +93,14 @@ fun AccountsScreen(onBack: () -> Unit) {
             val signedIn = b.optBoolean("signed_in")
             browserLine = when {
                 !present -> "البروفايل لسه ما اتفتحش. أول مرة تفتح البراوزر، سجّل دخولك بإيدك وهو بيتحفظ."
-                signedIn -> "البروفايل موجود وفيه تسجيل دخول محفوظ على اللاب."
+                signedIn -> "البروفايل موجود وفيه تسجيل دخول محفوظ."
                 else -> "البروفايل موجود، ولسه مفيش تسجيل دخول."
             }
         }
     }
 
     LaunchedEffect(Unit) {
-        val c = client ?: run { gmailStatus = "اللاب مش متوصل"; githubStatus = ""; return@LaunchedEffect }
+        val c = client ?: run { gmailStatus = "لسه الربط بيخلص"; githubStatus = ""; return@LaunchedEffect }
         when (val r = c.accounts()) {
             is LaptopResult.Ok -> applyStatus(r.body)
             is LaptopResult.Failed -> gmailStatus = r.message
@@ -108,7 +108,7 @@ fun AccountsScreen(onBack: () -> Unit) {
     }
 
     fun save(name: String, values: Map<String, String>, setter: (String) -> Unit) {
-        val c = client ?: run { setter("اللاب مش متوصل"); return }
+        val c = client ?: run { setter("لسه الربط بيخلص"); return }
         if (values.values.all { it.isBlank() }) {
             setter("اكتب الحاجة الأول")
             return
@@ -118,7 +118,7 @@ fun AccountsScreen(onBack: () -> Unit) {
             when (val r = c.saveAccount(name, values)) {
                 is LaptopResult.Ok -> {
                     applyStatus(r.body)
-                    setter("اتحفظ على اللاب. دوس تجربة عشان نتأكد إنه شغال.")
+                    setter("اتحفظ. دوس تجربة عشان نتأكد إنه شغال.")
                 }
                 is LaptopResult.Failed -> setter(r.message)
             }
@@ -127,7 +127,7 @@ fun AccountsScreen(onBack: () -> Unit) {
     }
 
     fun test(name: String, setter: (String) -> Unit) {
-        val c = client ?: run { setter("اللاب مش متوصل"); return }
+        val c = client ?: run { setter("لسه الربط بيخلص"); return }
         busy = name
         scope.launch {
             when (val r = c.testAccount(name)) {
@@ -145,7 +145,7 @@ fun AccountsScreen(onBack: () -> Unit) {
     }
 
     fun startGithubLink() {
-        val c = client ?: run { githubStatus = "اللاب مش متوصل"; return }
+        val c = client ?: run { githubStatus = "لسه الربط بيخلص"; return }
         busy = "github"
         scope.launch {
             when (val r = c.githubDeviceStart()) {
@@ -209,7 +209,7 @@ fun AccountsScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("حساباتك") },
+                title = { Text("تسجيل الدخول") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -228,41 +228,59 @@ fun AccountsScreen(onBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "البيانات دي بتتحفظ مشفّرة على اللاب بتاعك، ومش بترجع تظهر على الشاشة تاني. " +
+                text = "البيانات دي بتتحفظ مشفّرة، ومش بترجع تظهر على الشاشة تاني. " +
                     "التطبيق بيقول بس إنها موجودة، ولو الفحص نجح.",
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // ---- Gmail ----
-            Text("Gmail", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            OutlinedTextField(
-                value = gmailAddress,
-                onValueChange = { gmailAddress = it.trim() },
-                label = { Text("عنوان الجيميل") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = gmailPassword,
-                onValueChange = { gmailPassword = it },
-                label = { Text("باسورد التطبيق (مش باسورد الحساب)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
+            // ---- Google ----
+            Text("Gmail / Google", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "سجّل دخولك من صفحة Google الرسمية في المتصفح، وبعدها ارجع هنا ودوس تجربة. " +
+                    "كلمة السر ما بتتكتبش في التطبيق ولا بتتحفظ عنده.",
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        save(
-                            "gmail",
-                            mapOf("GMAIL_ADDRESS" to gmailAddress, "GMAIL_PASSWORD" to gmailPassword),
-                        ) { gmailStatus = it }
+                        val c = client
+                        if (c == null) {
+                            gmailStatus = "لسه الربط بيخلص"
+                        } else {
+                            busy = "google"
+                            scope.launch {
+                                var url = ""
+                                when (val r = c.googleSignInStart()) {
+                                    is LaptopResult.Ok -> {
+                                        url = r.body.optString("auth_url")
+                                        if (url.isBlank()) {
+                                            gmailStatus = r.body.optString("detail_ar")
+                                                .ifBlank { "تسجيل جوجل لسه مش مفعّل." }
+                                        }
+                                    }
+                                    is LaptopResult.Failed -> gmailStatus = r.message
+                                }
+                                if (url.isNotBlank()) runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(url),
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                                if (gmailStatus.isBlank()) {
+                                    gmailStatus = "وافق في صفحة Google الرسمية، وبعدها ارجع ودوس تجربة."
+                                }
+                                busy = ""
+                            }
+                        }
                     },
                     enabled = busy.isBlank(),
-                ) { Text("احفظ") }
+                ) { Text("تسجيل دخول Google") }
                 OutlinedButton(onClick = { test("gmail") { gmailStatus = it } }, enabled = busy.isBlank()) {
                     Text("تجربة")
                 }
@@ -271,93 +289,6 @@ fun AccountsScreen(onBack: () -> Unit) {
                 Text(gmailStatus, fontSize = 13.sp, lineHeight = 19.sp)
             }
 
-            Spacer(Modifier.height(6.dp))
-
-            // ---- GitHub ----
-            Text("GitHub", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Button(
-                onClick = { startGithubLink() },
-                enabled = busy.isBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy == "github") "بيستنى موافقتك…" else "اربط جيت هب") }
-            if (needsClientId) {
-                OutlinedTextField(
-                    value = clientIdText,
-                    onValueChange = { clientIdText = it.trim() },
-                    label = { Text("Client ID (من OAuth App بتاعتك)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = {
-                        val c = client ?: return@OutlinedButton
-                        scope.launch {
-                            when (val r = c.saveGithubClientId(clientIdText)) {
-                                is LaptopResult.Ok -> {
-                                    needsClientId = false
-                                    githubStatus = "اتحفظ. دوس «اربط جيت هب» تاني."
-                                }
-                                is LaptopResult.Failed -> githubStatus = r.message
-                            }
-                        }
-                    },
-                    enabled = busy.isBlank() && clientIdText.isNotBlank(),
-                ) { Text("احفظ الـ Client ID") }
-            }
-            Text(
-                text = "أو الصق توكن بإيدك لو الزر ما اشتغلش:",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = githubToken,
-                onValueChange = { githubToken = it.trim() },
-                label = { Text("توكن GitHub (صلاحية repo)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { save("github", mapOf("GITHUB_TOKEN" to githubToken)) { githubStatus = it } },
-                    enabled = busy.isBlank(),
-                ) { Text("احفظ") }
-                OutlinedButton(onClick = { test("github") { githubStatus = it } }, enabled = busy.isBlank()) {
-                    Text("تجربة")
-                }
-            }
-            if (githubStatus.isNotBlank()) {
-                Text(githubStatus, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // ---- Browser ----
-            Text("البراوزر", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text(
-                browserLine.ifBlank { "بيتحمّل…" },
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-            )
-            Text(
-                text = "البروفايل بتاع البراوزر بيتحفظ على اللاب، فتسجيل الدخول اللي بتعمله بإيدك بيفضل " +
-                    "بعد ما تقفل التطبيق.",
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // ---- what this is not ----
-            Text(
-                text = "مش موجود هنا، وبتصريح: أتمتة واتساب الشخصي أو فيسبوك الشخصي. الحسابات دي " +
-                    "بتتقفل لما تتشغل ببوت. لو عايز بوت واتساب، ده رقم بيزنس منفصل على Cloud API " +
-                    "الرسمي، وشغل لوحده.",
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.error,
-            )
             Spacer(Modifier.height(16.dp))
         }
     }

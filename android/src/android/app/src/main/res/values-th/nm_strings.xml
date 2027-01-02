@@ -17,22 +17,6 @@
     <string name="nm_home_not_ready">รอสักครู่ แชทยังโหลดอยู่</string>
 
     <!-- The ask for a star: at the first sign-in, after the first task, when the allowance is used up -->
-    <string name="nm_star_title">ดาวบน GitHub ช่วยได้</string>
-    <string name="nm_star_action">ให้ดาวบน GitHub</string>
-    <string name="nm_star_later">ไว้ก่อน</string>
-    <string name="nm_star_done">ให้ดาวแล้ว</string>
-    <string name="nm_star_signed_in">ยินดีต้อนรับ Peacock Mythos เป็นซอฟต์แวร์ฟรี โอเพนซอร์ส และไม่แสวงหากำไร เอเจนต์ส่วนตัวสำหรับทุกคนที่ใช้งาน ถ้าสิ่งนี้มีค่าสำหรับคุณ ดาวบน GitHub คือวิธีที่ทำให้คนถัดไปพบมัน</string>
-    <plurals name="nm_star_tasks">
-        <item quantity="other">ทำงานเสร็จไปแล้ว %1$d งาน ถ้า Peacock Mythos มีประโยชน์ ดาวบน GitHub ช่วยให้คนถัดไปพบมันได้</item>
-    </plurals>
-    <string name="nm_star_days_used_week">หนึ่งสัปดาห์กับ Peacock Mythos ถ้ามันมีที่ทางในแต่ละวันของคุณแล้ว ดาวบน GitHub ช่วยให้คนถัดไปพบมันได้</string>
-    <string name="nm_star_days_used_month">หนึ่งเดือนกับ Peacock Mythos ถ้ามันกลายเป็นส่วนหนึ่งของกิจวัตรของคุณแล้ว ดาวบน GitHub บอกคนอื่นว่ามันคุ้มค่าที่จะลอง</string>
-    <plurals name="nm_star_days_used">
-        <item quantity="other">%1$d วันกับ Peacock Mythos ถ้ามันมีที่ทางในแต่ละวันของคุณแล้ว ดาวบน GitHub ช่วยให้คนถัดไปพบมันได้</item>
-    </plurals>
-    <string name="nm_star_goal_done">ถึงเป้าหมายแล้ว ถ้า Peacock Mythos ช่วยพาคุณมาถึงตรงนี้ ดาวบน GitHub บอกคนที่สร้างมันให้รู้</string>
-    <string name="nm_star_new_look">ใบหน้าใหม่ วาดขึ้นเพื่อคุณ ถ้าคุณชอบทิศทางที่ Peacock Mythos กำลังไป ดาวบน GitHub ช่วยให้คนพบมันมากขึ้น</string>
-    <string name="nm_star_exhausted">โควตาฟรีหมดแล้ว ขอบคุณที่มาด้วยกันถึงตรงนี้ ถ้า Peacock Mythos คู่ควร ดาวบน GitHub ช่วยให้โครงการยังอยู่ในสายตาของคนถัดไป</string>
     <string name="nm_chat_menu_rename">เปลี่ยนชื่อแชท</string>
 
     <!-- Foreground-service notification title while no tool is running -->
@@ -312,10 +296,6 @@
 
     <!-- 0.1.5: status -->
     <string name="nm_tool_done">เสร็จแล้ว</string>
-    <string name="nm_continue_title">ยังทำต่ออยู่หลังจาก %1$d ขั้นตอน</string>
-    <string name="nm_continue_body">%1$s ทำไปแล้ว %2$d ขั้นตอนและยังไม่เสร็จ ทำต่อจากตรงนี้ไหม</string>
-    <string name="nm_continue_yes">ทำต่อ</string>
-    <string name="nm_continue_no">หยุดตรงนี้</string>
 
     <!-- 0.1.6 · appearance -->
     <string name="nm_avatar_title">อวาตาร์</string>
@@ -481,7 +461,7 @@
     <string name="nm_avatar_share_title">แชร์อวาตาร์ของฉัน</string>
     <string name="nm_avatar_share_subtitle">เลือกการ์ดหนึ่งใบ จะส่งผ่านหน้าแชร์ของระบบ</string>
     <string name="nm_avatar_share_system">แชร์</string>
-    <string name="nm_avatar_share_bubble">สวัสดี ฉันคือ %1$s เอเจนต์ AI ส่วนตัว มาทำความรู้จัก Peacock Mythos โอเพนซอร์ส ทำงานบนโทรศัพท์ของคุณ</string>
+    <string name="nm_avatar_share_bubble">Hi, I\'m %1$s, a personal AI agent. Meet Peacock Mythos.</string>
 
     <!-- 0.1.10 · Motion -->
     <string name="nm_media_title">โมเดลภาพและวิดีโอ</string>
@@ -673,7 +653,7 @@
     <string name="nm_setup_own_key">ฉันมีคีย์ API ของตัวเอง</string>
 
     <!-- Peacock Mythos: the first-run pages -->
-    <string name="nm_welcome_tagline">เอเจนต์ส่วนตัวแบบโอเพนซอร์สสำหรับทุกอุปกรณ์ที่คุณมี</string>
+    <string name="nm_welcome_tagline">A personal agent for every device you own.</string>
     <string name="nm_welcome_email">ลงชื่อเข้าใช้ (ฟรี)</string>
     <string name="nm_setup_source_title">ให้โมเดลไหนตอบ</string>
     <string name="nm_setup_source_sub">บัญชีของคุณมีโมเดลมาให้แล้วหนึ่งตัว คุณเพิ่มคีย์ API ของตัวเองได้ด้วยและสลับได้ทุกเมื่อ</string>
@@ -681,17 +661,17 @@
     <string name="nm_setup_source_cloud_sub">DeepSeek สำหรับแชทและ Qwen สำหรับมือ พร้อมโควตาฟรีต่อบัญชีที่ผู้พัฒนาออกค่าใช้จ่ายให้ ไม่ต้องตั้งค่าอะไร</string>
     <string name="nm_setup_source_own_sub">OpenAI, Anthropic, DeepSeek, Bailian และ endpoint อื่นที่เข้ากันได้กับ OpenAI คีย์อยู่บนโทรศัพท์เครื่องนี้</string>
     <string name="nm_setup_source_fine_print">ทั้งสองไม่ขัดกัน: โมเดล Cloud ยังใช้ได้อยู่ และกลุ่มโมเดลแต่ละกลุ่มเลือกของตัวเอง</string>
-    <string name="nm_setup_password_title">ตั้งรหัสผ่าน</string>
-    <string name="nm_setup_password_sub">บัญชีของคุณพร้อมแล้ว เมื่อมีรหัสผ่าน คอมพิวเตอร์และโทรศัพท์เครื่องอื่นของคุณจะลงชื่อเข้าใช้ได้ทันทีโดยไม่ต้องรอรหัส</string>
-    <string name="nm_setup_password_set">ตั้งรหัสผ่าน</string>
-    <string name="nm_setup_password_fine_print">ไม่บังคับ ตั้งหรือเปลี่ยนภายหลังได้ใต้ บัญชี</string>
+    <string name="nm_setup_password_title"></string>
+    <string name="nm_setup_password_sub"></string>
+    <string name="nm_setup_password_set"></string>
+    <string name="nm_setup_password_fine_print"></string>
     <string name="nm_welcome_feat_chat">แชท รูปภาพ วิดีโอ</string>
     <string name="nm_welcome_feat_chat_sub">โมเดลที่ทำงานได้ดี การสร้างภาพและวิดีโอ เครื่องมือ ทักษะ และความทรงจำ บนโทรศัพท์ของคุณ</string>
     <string name="nm_welcome_feat_hands">มือ: มันใช้โทรศัพท์ของคุณ</string>
     <string name="nm_welcome_feat_hands_sub">จองรถไฟ สั่งอาหาร ค้นหาบางอย่างในแอป คุณดูอยู่ และหยุดได้ทุกเมื่อ</string>
     <string name="nm_welcome_feat_reach">สั่งงานคอมพิวเตอร์ของคุณจากที่นี่</string>
     <string name="nm_welcome_feat_reach_sub">ติดตั้ง Peacock Mythos Desktop บนเครื่อง Mac, Windows หรือ Linux ลงชื่อเข้าใช้ด้วยบัญชีเดียวกัน แล้วมอบงานให้จากโทรศัพท์</string>
-    <string name="nm_welcome_notice">Peacock Mythos เป็นโครงการชุมชนโอเพนซอร์สที่ไม่แสวงหากำไร ฟรีตลอดไป โมเดลมาพร้อมโควตาฟรีที่ผู้พัฒนาออกค่าใช้จ่ายให้ หลังจากนั้นใช้คีย์ของคุณเอง ไม่มีการขายอะไร สิ่งที่รีเลย์เก็บไว้ระบุในนโยบายความเป็นส่วนตัว และ การตั้งค่า → การควบคุมข้อมูล เป็นของคุณ</string>
+    <string name="nm_welcome_notice">Your chats and data controls are in Settings.</string>
     <string name="nm_welcome_hands_title">ให้มันใช้โทรศัพท์ของคุณ</string>
     <string name="nm_welcome_hands_sub">ด้วยสิทธิ์สองอย่าง มันจะเปิดแอป แตะ และพิมพ์แทนคุณได้ แคปซูลที่แสดงแต่ละขั้นตอนพร้อมปุ่มหยุดจะอยู่บนหน้าจอ การล็อกอิน รหัสผ่าน และรหัสยืนยันเป็นของคุณเสมอ</string>
     <string name="nm_welcome_hands_turn_on">เปิด</string>
@@ -700,13 +680,13 @@
     <string name="nm_welcome_meet_fine_print">ก่อนทำสิ่งที่ย้อนกลับไม่ได้ (ลบ ส่ง ชำระเงิน) มันจะหยุดและถามคุณก่อน</string>
     <string name="nm_cloud_signin_title">เริ่มต้นกับ Peacock Mythos Cloud</string>
     <string name="nm_cloud_signin_subtitle">รหัสส่งไปที่โทรศัพท์หรืออีเมลของคุณ หรือใช้รหัสผ่าน เมื่อคุณตั้งไว้แล้ว</string>
-    <string name="nm_cloud_mode_code">ด้วยรหัส</string>
-    <string name="nm_cloud_mode_password">ด้วยรหัสผ่าน</string>
-    <string name="nm_cloud_password">รหัสผ่าน</string>
-    <string name="nm_cloud_forgot_password">ลืมรหัสผ่าน ลงชื่อเข้าใช้ด้วยรหัสแทน</string>
+    <string name="nm_cloud_mode_code"></string>
+    <string name="nm_cloud_mode_password"></string>
+    <string name="nm_cloud_password"></string>
+    <string name="nm_cloud_forgot_password"></string>
     <string name="nm_cloud_identifier_hint">you@example.com</string>
     <string name="nm_cloud_code">รหัส</string>
-    <string name="nm_cloud_send_code">ส่งรหัส</string>
+    <string name="nm_cloud_send_code"></string>
     <string name="nm_cloud_resend">ส่งอีกครั้ง</string>
     <string name="nm_cloud_resend_in">ส่งอีกครั้งใน %1$d วินาที</string>
     <string name="nm_cloud_verify">ลงชื่อเข้าใช้</string>
@@ -729,8 +709,8 @@
 
     <!-- Text-message codes: said on the sign-in screen before asking, and for the relay's phone_region answer -->
     <string name="nm_cloud_fine_print">รีเลย์เก็บรหัสบัญชี ตัวระบุที่ปิดบังบางส่วน จำนวนการใช้งาน และชื่อกับรูปลักษณ์ของเอเจนต์ของคุณ สิ่งอื่นที่เก็บและสิ่งที่คุณปิดได้ ระบุในนโยบายความเป็นส่วนตัว</string>
-    <string name="nm_cloud_not_signed_in">ยังไม่ได้ลงชื่อเข้าใช้</string>
-    <string name="nm_cloud_not_signed_in_sub">ลงชื่อเข้าใช้ด้วยหมายเลขโทรศัพท์หรืออีเมลเพื่อรับโควตาฟรี ผู้ให้บริการของคุณเองยังอยู่เหมือนเดิม</string>
+    <string name="nm_cloud_not_signed_in">Your account and computer</string>
+    <string name="nm_cloud_not_signed_in_sub">Chat works without sign-in. Gmail or Facebook sign-in only links your account and computer.</string>
     <string name="nm_cloud_sign_in">ลงชื่อเข้าใช้</string>
     <string name="nm_cloud_channel_phone">หมายเลขโทรศัพท์</string>
     <string name="nm_cloud_channel_email">อีเมล</string>
@@ -776,7 +756,7 @@
     <string name="nm_cloud_err_too_large">ข้อความนี้ใหญ่เกินไปสำหรับโมเดล ย่อให้สั้นลง ตัดไฟล์แนบบางส่วนออก หรือเริ่มแชตใหม่</string>
     <string name="nm_cloud_err_content_rejected">การตรวจสอบเนื้อหาของผู้ให้บริการโมเดลปฏิเสธคำขอนี้ ลองใช้คำอื่น หรือถ้าเกิดซ้ำ ให้เริ่มแชทใหม่ เพราะคำที่ถูกปฏิเสธอาจอยู่ในช่วงต้นของบทสนทนา</string>
     <string name="nm_cloud_err_provider_busy">ผู้ให้บริการโมเดลกำลังยุ่งอยู่ ลองอีกครั้งในอีกสักครู่</string>
-    <string name="nm_cloud_err_provider_busy_wait">ผู้ให้บริการโมเดลกำลังยุ่งอยู่ ลองอีกครั้งในอีก %1$s</string>
+    <string name="nm_cloud_err_provider_busy_wait">กำลังคิดคำตอบที่ดีกว่า</string>
     <string name="nm_cloud_err_model_not_offered">Peacock Mythos Cloud ไม่ให้บริการโมเดลนี้แล้ว เลือกโมเดลอื่นได้ที่ การตั้งค่า → Peacock Mythos Cloud</string>
     <string name="nm_cloud_err_relay_down">Peacock Mythos Cloud ไม่ตอบกลับ ลองอีกครั้งในอีกสักครู่</string>
     <string name="nm_cloud_err_allowance_paused">โควตาฟรีบนรีเลย์นี้หยุดชั่วคราว ไม่ได้หมด เพิ่มคีย์ของคุณเองหรือลงชื่อเข้าใช้ด้วยแพ็กเกจที่จ่ายอยู่แล้วได้ที่ การตั้งค่า → Peacock Mythos Cloud การลงชื่อเข้าใช้ อุปกรณ์ และโควตาที่เหลือยังอยู่เหมือนเดิม</string>
@@ -791,18 +771,18 @@
     <!-- 0.1.20: the account page -->
     <string name="nm_cloud_since">ตั้งแต่ %1$s</string>
     <string name="nm_cloud_account_id">บัญชี %1$s…</string>
-    <string name="nm_cloud_password_set">ตั้งแล้ว</string>
-    <string name="nm_cloud_password_unset">ยังไม่ตั้ง</string>
-    <string name="nm_cloud_password_title_set">ตั้งรหัสผ่าน</string>
-    <string name="nm_cloud_password_title_change">เปลี่ยนรหัสผ่าน</string>
-    <string name="nm_cloud_password_current">รหัสผ่านปัจจุบัน</string>
-    <string name="nm_cloud_password_new">รหัสผ่านใหม่ (8 ตัวอักษรขึ้นไป)</string>
-    <string name="nm_cloud_password_confirm">พิมพ์รหัสผ่านใหม่อีกครั้ง</string>
-    <string name="nm_cloud_password_mismatch">รหัสผ่านทั้งสองไม่ตรงกัน</string>
-    <string name="nm_cloud_password_why">เมื่อมีรหัสผ่าน คุณลงชื่อเข้าใช้บนอุปกรณ์อื่นได้โดยไม่ต้องรอรหัส หลังลงชื่อเข้าใช้ด้วยรหัสมาหมาด ๆ จะเว้นช่องรหัสผ่านปัจจุบันว่างไว้ได้</string>
-    <string name="nm_cloud_password_remove">ลบรหัสผ่าน</string>
-    <string name="nm_cloud_password_saved">บันทึกรหัสผ่านแล้ว</string>
-    <string name="nm_cloud_password_removed">ลบรหัสผ่านแล้ว</string>
+    <string name="nm_cloud_password_set"></string>
+    <string name="nm_cloud_password_unset"></string>
+    <string name="nm_cloud_password_title_set"></string>
+    <string name="nm_cloud_password_title_change"></string>
+    <string name="nm_cloud_password_current"></string>
+    <string name="nm_cloud_password_new"></string>
+    <string name="nm_cloud_password_confirm"></string>
+    <string name="nm_cloud_password_mismatch"></string>
+    <string name="nm_cloud_password_why"></string>
+    <string name="nm_cloud_password_remove"></string>
+    <string name="nm_cloud_password_saved"></string>
+    <string name="nm_cloud_password_removed"></string>
     <string name="nm_cloud_devices_signed_in">ลงชื่อเข้าใช้บน</string>
     <string name="nm_cloud_device_unknown">อุปกรณ์ที่ไม่รู้จัก</string>
     <string name="nm_cloud_this_device">โทรศัพท์เครื่องนี้</string>
@@ -823,7 +803,7 @@
     <string name="nm_cloud_invite_share">แชร์ลิงก์</string>
     <string name="nm_cloud_invite_copy">คัดลอก</string>
     <string name="nm_cloud_invite_copied">คัดลอกแล้ว</string>
-    <string name="nm_cloud_invite_share_text">มาลอง Peacock Mythos ด้วยกัน เอเจนต์ส่วนตัวแบบโอเพนซอร์สทั้งหมด ใช้ฟรี สมัครด้วยรหัสของฉัน %1$s: %2$s</string>
+    <string name="nm_cloud_invite_share_text">Try Peacock Mythos with me. Sign up with my code %1$s: %2$s</string>
     <string name="nm_cloud_invite_count">เพื่อนเข้าร่วมแล้ว %1$d คน</string>
     <string name="nm_cloud_invite_earned">ได้รับ ¥%1$s จากการชวนเพื่อน</string>
     <string name="nm_cloud_invite_have">มีรหัสเชิญไหม</string>
@@ -958,9 +938,9 @@
     <string name="nm_cloud_allowance_of">จาก ¥%1$s · $%2$s ตลอดไป</string>
     <string name="nm_cloud_allowance_left">เหลือ ¥%1$s · $%2$s</string>
     <string name="nm_cloud_tokens_line">%1$s โทเค็นทั้งหมด · %2$s วันนี้</string>
-    <string name="nm_cloud_notice_title">ฟรี โอเพนซอร์ส ไม่แสวงหากำไร</string>
-    <string name="nm_cloud_notice_closing">พบบั๊ก อยากได้ฟีเจอร์ หรือมีแพตช์ ที่เก็บโค้ดบน GitHub คือที่ที่ควรไป</string>
-    <string name="nm_cloud_notice">Peacock Mythos เป็นโครงการชุมชนโอเพนซอร์สที่ไม่แสวงหากำไร ฟรีตลอดไป โมเดลมาพร้อมโควตาฟรีที่ผู้พัฒนาออกค่าใช้จ่ายให้ หลังจากนั้นใช้คีย์ของคุณเอง ไม่มีการขายอะไร สิ่งที่รีเลย์เก็บไว้ระบุในนโยบายความเป็นส่วนตัว และ การตั้งค่า → การควบคุมข้อมูล เป็นของคุณ ลบบัญชีได้ทุกเมื่อที่ต้องการ</string>
+    <string name="nm_cloud_notice_title">Peacock Mythos</string>
+    <string name="nm_cloud_notice_closing"></string>
+    <string name="nm_cloud_notice">Your chats and data controls are in Settings. Delete the account whenever you want.</string>
 
     <!-- Peacock Mythos: devices on the hub -->
     <string name="nm_hub_channel">ข้อความจากอุปกรณ์ของคุณ</string>
@@ -1210,9 +1190,9 @@
     <string name="nm_backup_run_started">เริ่มสำรองข้อมูลจากเชลล์แล้ว</string>
 
     <!-- The line under the typing dots while the model has not said anything yet -->
-    <string name="nm_wait_busy">กำลังรอโมเดลตอบกลับ รอมาแล้ว %1$d วินาที</string>
-    <string name="nm_wait_queued">มี %1$d รายการอยู่ก่อนหน้า รอมาแล้ว %2$d วินาที</string>
-    <string name="nm_wait_next">ถึงคิวคุณถัดไป รอมาแล้ว %1$d วินาที</string>
+    <string name="nm_wait_busy">กำลังคิดคำตอบที่ดีกว่า</string>
+    <string name="nm_wait_queued">กำลังคิดคำตอบที่ดีกว่า</string>
+    <string name="nm_wait_next">กำลังคิดคำตอบที่ดีกว่า</string>
     <string name="nm_fb_up">ตอบได้ดี</string>
     <string name="nm_fb_down">ตอบได้ไม่ดี</string>
     <string name="nm_fb_why">ตรงไหนที่ไม่ดี</string>
@@ -1511,13 +1491,13 @@
     <string name="nm_hands_overlay_scale_title">ขนาดหน้าต่างตัวอย่างแบบลอย</string>
     <string name="nm_sync_media_sub">เปิดไว้เป็นค่าเริ่มต้น ซิงก์รูปภาพ ภาพหน้าจอ และไฟล์เสียงหรือวิดีโอในแชตระหว่างอุปกรณ์ ปิดเพื่อซิงก์เฉพาะข้อความและชื่อไฟล์</string>
     <string name="nm_sync_media_title">ซิงก์รูปภาพและไฟล์สื่อ</string>
-    <string name="nm_wait_relay_retrying">โมเดลไม่ว่าง กำลังลองใหม่อัตโนมัติ (%1$d วินาที)…</string>
-    <string name="nm_wait_retrying">โมเดลไม่ว่าง กำลังลองใหม่อัตโนมัติ (%1$d/%2$d)…</string>
-    <string name="nm_wait_retrying_countdown">โมเดลไม่ว่าง จะลองใหม่อัตโนมัติใน %3$d วินาที (%1$d/%2$d)…</string>
-    <string name="nm_about_trademark_detail">Peacock Mythos is an independent free-software project, built on open-source work by many people.</string>
+    <string name="nm_wait_relay_retrying">กำลังคิดคำตอบที่ดีกว่า</string>
+    <string name="nm_wait_retrying">กำลังคิดคำตอบที่ดีกว่า</string>
+    <string name="nm_wait_retrying_countdown">กำลังคิดคำตอบที่ดีกว่า</string>
+    <string name="nm_about_trademark_detail">Peacock Mythos is an independent project by Peacock AI.</string>
     <string name="nm_avatar_style_muse">3D toy</string>
-    <string name="nm_avatar_share_tagline">Your personal AI agent, open source · github.com/otc5552/Peacock-Mythos-App</string>
-    <string name="nm_cloud_identifier">E-mail address</string>
+    <string name="nm_avatar_share_tagline">Your personal AI agent · Peacock Mythos</string>
+    <string name="nm_cloud_identifier"></string>
     <string name="nm_cloud_sms_region">Codes go to an e-mail address: text-message codes only reach numbers in one region.</string>
     <string name="nm_ways_region_cn">Alibaba Cloud Bailian: one key covers chat, the screen, pictures and clips. Each provider below says what it covers.</string>
     <string name="nm_models_image_sub">Portraits of your agent and the pictures you ask for.</string>
@@ -1530,4 +1510,6 @@
     <string name="nm_cloud_warn_line">The free allowance is nearly used up: ¥%1$s of ¥%2$s left. Add your own key under Account.</string>
     <string name="nm_face_cost_short">That is more than what is left. Add your own key under Settings → Providers.</string>
     <string name="nm_cloud_allowance_why">¥%1$s to start; after that, your own key keeps the model going.</string>
+    <string name="nm_chat_menu_share">แชร์แชท</string>
+    <string name="nm_camera_unavailable">The camera could not be opened. Try again.</string>
 </resources>

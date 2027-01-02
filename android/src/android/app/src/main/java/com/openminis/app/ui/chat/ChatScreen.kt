@@ -133,6 +133,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Share // Peacock Mythos: share chat menu item.
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Info
@@ -587,7 +588,6 @@ fun ChatScreen(
     val canResume by viewModel.canResume.collectAsState()
     // Peacock Mythos: the rows the account's other devices wrote — never this phone's turn to resume (C9)
     val nmRemoteRows by io.github.peacockmythos.sync.ConversationSync.remoteRows.collectAsState()
-    val nmContinueAsk by viewModel.nmContinueAsk.collectAsState() // Peacock Mythos: "continue?" card replaces the banner while shown
     // Peacock Mythos: Muse's header carries only the name; the model rows under it are a
     // Setting (Appearance → Home), off by default in the home shell (main and side chats).
     val nmHeaderModelShown by io.github.peacockmythos.ui.chat.rememberHeaderModelShown()
@@ -606,7 +606,7 @@ fun ChatScreen(
     val nmTtsMuted by com.openminis.app.speech.VoiceOutputState.isMuted.collectAsState()
     val nmReadReplies = nmTtsEnabled && !nmTtsMuted
     val nmTtsFinalOnly by io.github.peacockmythos.speech.rememberFinalReplyOnly()
-    val nmShowVoiceInput by io.github.peacockmythos.speech.rememberShowVoiceInputButton() // Peacock Mythos: off by default so keyboard dictation is preferred
+    val nmShowVoiceInput by io.github.peacockmythos.speech.rememberShowVoiceInputButton() // Peacock Mythos: mic shown by default; Appearance can hide it
     val nmReplyTts = remember { com.openminis.app.speech.ReadAloudPlayer(context) }
     DisposableEffect(nmReplyTts) { onDispose { nmReplyTts.shutdown() } }
     val nmLastAssistantId = messages.lastOrNull { it.role == "assistant" }?.id
@@ -746,6 +746,12 @@ fun ChatScreen(
     val availableGroups by viewModel.availableGroups.collectAsState()
     val selectedGroupId by viewModel.selectedGroupId.collectAsState()
     val showBrowserSheet by viewModel.showBrowserSheet.collectAsState()
+    // Peacock Mythos: a tapped web link in chat opens the browser sheet here.
+    LaunchedEffect(viewModel) {
+        io.github.peacockmythos.browser.BrowserOpenRequests.requests.collect { url ->
+            viewModel.openBrowserSheetForUrl(url)
+        }
+    }
     val showMemorySheet by viewModel.showMemorySheet.collectAsState()
     val memoryToolRecords by viewModel.memoryToolRecords.collectAsState()
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()
@@ -1164,8 +1170,21 @@ fun ChatScreen(
             file.delete()
         }
     }
-    val launchCamera: () -> Unit = {
-        val (uri, file) = createCameraOutputUri(context)
+    val launchCamera: () -> Unit = launchCamera@{
+        // Peacock Mythos: staging the output file can throw (missing
+        // FileProvider declaration did exactly that); never crash the
+        // chat for a camera tap, tell the user instead.
+        val staged = runCatching { createCameraOutputUri(context) }
+            .onFailure {
+                AppLogger.warning("Camera", "staging failed: ${it.message}")
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.nm_camera_unavailable),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .getOrNull() ?: return@launchCamera
+        val (uri, file) = staged
         pendingCameraUri = uri
         pendingCameraFilePath = file.absolutePath
         val intent = android.content.Intent(
@@ -2541,7 +2560,7 @@ fun ChatScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "المحرّك: اللاب — $nmLaptopEngine",
+                        text = nmLaptopEngine, // Peacock Mythos: no machine wording
                         color = Color(0xFF8FD0C8),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
@@ -3100,6 +3119,34 @@ fun ChatScreen(
                                     Icon(Icons.Default.Language, contentDescription = null)
                                 },
                             )
+                            // Peacock Mythos: share this chat as plain text.
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.nm_chat_menu_share)) },
+                                onClick = {
+                                    showChatMenu = false
+                                    val transcript = messages
+                                        .filter { it.content.isNotBlank() }
+                                        .joinToString("\n\n") { message ->
+                                            val who = if (message.role == "user") "أنا" else "Peacock Mythos 4.5"
+                                            "$who:\n" + io.github.peacockmythos.ui.chat.ReplyOptions.strip(message.content)
+                                        }
+                                    if (transcript.isNotBlank()) {
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_TEXT, transcript)
+                                        }
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent.createChooser(send, null)
+                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Share, contentDescription = null)
+                                },
+                            )
                             // Browse Chat Files (iOS parity) — opens file browser at /var/minis
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_menu_browse_chat_files)) },
@@ -3440,6 +3487,9 @@ fun ChatScreen(
             // pill bar so the haze has content to blur. Bottom contentPadding
             // keeps the last message clear of the composer + pill.
             Box(modifier = Modifier.fillMaxSize()) {
+                // Peacock Mythos: living space background, peacock planet
+                // turning behind the messages at low alpha.
+                io.github.peacockmythos.ui.chat.PeacockSpaceBackground()
                 // Peacock Mythos: the measured footer already includes the tool preview,
                 // approval cards, composer and pill inset. Only breathing room is extra.
                 val bottomReserve = if (nmToolBarShown) 14.dp else 20.dp
@@ -4079,26 +4129,6 @@ fun ChatScreen(
                     if (nmRemoteTail) {
                         item(key = "__nm_working__", contentType = "nm_working") {
                             io.github.peacockmythos.ui.chat.NmWorkingLine(viewModel.realSessionId.ifEmpty { sessionId }, nmLastId)
-                        }
-                    }
-                    if (canResume && !isStreaming && error == null && !lastAssistantHasError && nmContinueAsk == null && !nmRemoteTail) {
-                        item(key = "__resume_banner__", contentType = "resume_banner") {
-                            ResumeBanner(onResume = {
-                                viewModel.resume()
-                                // T282: same dual-scroll trick as the regular
-                                // send paths (T281). Resume kicks off a fresh
-                                // stream, so the "Peacock Mythos is thinking" indicator
-                                // mounts a frame or two later — pin once now,
-                                // then again after 100ms so the indicator
-                                // doesn't land below the fold.
-                                userScrolledAway = false
-                                coroutineScope.launch {
-                                    tracedScrollToItem("RESUME-BANNER/initial", 0, 0)
-                                    kotlinx.coroutines.delay(100)
-                                    // Peacock Mythos: a later reading gesture takes precedence over this delayed pin.
-                                    if (!userScrolledAway) tracedScrollToItem("RESUME-BANNER/settle", 0, 0)
-                                }
-                            })
                         }
                     }
                     // Peacock Mythos: the question after a Stop, before the star's card (reverseLayout: lowest on the screen)
@@ -4978,14 +5008,15 @@ fun ChatScreen(
                 onOpenSession = { onMoveToSession(it) },
             )
             // Peacock Mythos: a long task that hit the step ceiling asks "continue?" here.
-            io.github.peacockmythos.ui.chat.ContinueAskHost(viewModel)
             // Peacock Mythos: the browser handed to the person (a login, a code) — "Your turn", Open, Done.
             io.github.peacockmythos.ui.chat.BrowserHandOverHost(viewModel)
+            // Peacock Mythos: tappable reply options above the composer.
+            io.github.peacockmythos.ui.chat.ReplyOptionsHost(viewModel)
 
             // Peacock Mythos: which runtime is answering, and what it can reach. The app says it,
             // so the model never has to improvise a refusal about his accounts: on the in-app
             // runtime this line tells him the account tools are not here and where to pair.
-            LaunchedEffect(Unit) { viewModel.refreshLaptopRuntime() }
+            LaunchedEffect(Unit) { viewModel.startLaptopRuntimeWatch() }
             val nmLaptopRuntime by viewModel.laptopRuntime.collectAsState()
             nmLaptopRuntime?.let { runtime ->
                 Text(
@@ -6469,7 +6500,11 @@ fun ChatScreen(
                                     modifier = Modifier.size(if (nmPill) 24.dp else 20.dp),
                                 )
                             }
-                            MinisMenu(
+                            // Peacock Mythos: stock DropdownMenu here. The custom
+                            // MinisMenu popup never appeared for this anchor on
+                            // the owner's phone (v518, 2027-01-02: "+" tap did
+                            // nothing), which blocked camera/photos/files.
+                            DropdownMenu(
                                 expanded = showAttachMenu,
                                 onDismissRequest = { showAttachMenu = false },
                             ) {
@@ -6763,9 +6798,9 @@ fun ChatScreen(
                         // RECOVERABLE states, explained inside the panel with a
                         // link to the relevant settings rather than by silently
                         // removing the control.
-                        // Peacock Mythos: built-in online voice recognition is off by default so
-                        // users use keyboard dictation instead; in the pill the mic gives way
-                        // to send/stop whenever hidden or when there is something to send.
+                        // Peacock Mythos: the mic is shown by default (Appearance can hide
+                        // it); in the pill it gives way to send/stop whenever there is
+                        // something to send.
                         val nmVoiceToggleAllowed = io.github.peacockmythos.speech.NanoMuseSpeechPrefs
                             .shouldShowComposerMic(nmShowVoiceInput, com.openminis.app.ui.chat.voice.VoiceModePrefs.isVoiceActive)
                         val nmPillBusy = nmPill && (inputText.isNotBlank() || attachments.isNotEmpty() || isStreaming || !nmVoiceToggleAllowed)
@@ -7372,7 +7407,7 @@ fun ChatScreen(
 
 // [T-android-split-chat] BorderedMarkdownTable / FallbackInfoBlock /
 // CompactSummarySheet / parseInlineMarkdown / rememberBrowserLiveSnapshot /
-// ResumeBanner / SwipeToSendHint moved verbatim to ChatMiscViews.kt.
+// SwipeToSendHint moved verbatim to ChatMiscViews.kt.
 // Sun May 24 11:01:25 CST 2026
 
 /**

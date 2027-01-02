@@ -19,8 +19,8 @@ class LaptopRuntimeStateTest {
         assertTrue(state is LaptopRuntimeState.Paired)
         assertTrue(state.canReachAccounts)
         val line = state.line()
-        assertTrue(line.contains("Mostafa-Laptop"))
-        assertTrue(line.contains("متاحة"))
+        assertFalse(line.contains("Mostafa-Laptop"))
+        assertTrue(line.contains("متصل"))
     }
 
     @Test
@@ -32,9 +32,9 @@ class LaptopRuntimeStateTest {
         assertTrue(state is LaptopRuntimeState.Down)
         assertFalse(state.canReachAccounts)
         val line = state.line()
-        assertTrue(line.contains("Mostafa-Laptop"))
-        assertTrue(line.contains("مش شغال"))
-        assertTrue(line.contains("تشغيل الجسر"))
+        assertFalse(line.contains("Mostafa-Laptop"))
+        assertTrue(line.contains("غير متصل"))
+        assertFalse(line.contains("الجسر"))
     }
 
     @Test
@@ -43,7 +43,7 @@ class LaptopRuntimeStateTest {
         assertTrue(state is LaptopRuntimeState.NotPaired)
         assertFalse(state.canReachAccounts)
         val line = state.line()
-        assertTrue(line.contains("جوه التطبيق"))
+        assertTrue(line.contains("مش متاحة"))
         assertTrue(line.contains("مش متاحة"))
         assertTrue(line.contains("حساباتك"))
     }
@@ -53,7 +53,7 @@ class LaptopRuntimeStateTest {
         val state = LaptopRuntimeState.from(null, null, tailscaleBridge = true)
         assertTrue(state is LaptopRuntimeState.TailscaleBridge)
         assertTrue(state.canReachAccounts)
-        assertTrue(state.line().contains("متاحة"))
+        assertTrue(state.line().contains("متصل"))
     }
 
     @Test

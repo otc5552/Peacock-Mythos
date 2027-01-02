@@ -198,23 +198,6 @@ fun SettingsScreen(
                         color = io.github.peacockmythos.ui.home.MuseTones.action,
                     )
                 }
-                io.github.peacockmythos.ui.muse.MuseRowDivider(inset = 16.dp)
-                // Peacock Mythos: the relay account — signed in shows what is left of the allowance.
-                val cloudAccount = io.github.peacockmythos.cloud.NanoMuseCloud.account(context)
-                io.github.peacockmythos.ui.muse.MuseRow(
-                    title = stringResource(R.string.nm_cloud_title),
-                    icon = Icons.Outlined.CloudQueue,
-                    value = when {
-                        cloudAccount == null || !io.github.peacockmythos.cloud.NanoMuseCloud.isSignedIn(context) -> stringResource(R.string.nm_cloud_row_sign_in)
-                        // Money relays: what is left of the pool, the account page's headline figure;
-                        // a member or an open relay has no pool, so today's spend with who is signed in.
-                        cloudAccount.pricesInMoney && cloudAccount.limited -> stringResource(R.string.nm_cloud_row_remaining, "¥" + io.github.peacockmythos.ui.cloud.money(cloudAccount.leftCny))
-                        cloudAccount.pricesInMoney -> cloudAccount.hint + " · ¥" + io.github.peacockmythos.ui.cloud.money(cloudAccount.spentTodayCny)
-                        cloudAccount.unlimited -> cloudAccount.hint
-                        else -> stringResource(R.string.nm_cloud_row_remaining, java.text.NumberFormat.getIntegerInstance().format(cloudAccount.remaining))
-                    },
-                    onClick = onCloudClick,
-                )
                 io.github.peacockmythos.ui.muse.MuseRowDivider()
                 io.github.peacockmythos.ui.muse.MuseRow(
                     title = stringResource(R.string.settings_manage_providers),
@@ -327,7 +310,7 @@ fun SettingsScreen(
                 io.github.peacockmythos.ui.muse.MuseRowDivider()
                 // Peacock Mythos: his own accounts, set by him, kept encrypted on his laptop.
                 io.github.peacockmythos.ui.muse.MuseRow(
-                    title = "حساباتك",
+                    title = "تسجيل دخول Gmail",
                     icon = Icons.Outlined.AccountCircle,
                     onClick = onAccountsClick,
                 )
@@ -422,7 +405,7 @@ private fun FeedbackSheetItem(
  * triage instead of asking the user to fill in environment details.
  *
  * URL shape:
- *   https://github.com/OpenMinis/OpenMinis/issues/new
+ *   https://github.com/otc5552/Peacock-Mythos-App/issues/new
  *     ?template=bug_report.md
  *     &title=[Bug]
  *     &body=<percent-encoded markdown>
@@ -489,12 +472,7 @@ private fun buildBugReportUrl(): String {
     // takes its fields as query parameters; `body` is ignored by forms.
     val version = java.net.URLEncoder.encode("$versionName ($versionCode)", "UTF-8")
     val device = java.net.URLEncoder.encode("Android $osVersion (API $sdkInt), $manufacturer $model", "UTF-8")
-    return "https://github.com/nano-muse/nanoMuse/issues/new" +
-        "?template=app_bug_report.yml" +
-        "&title=$title" +
-        "&version=$version" +
-        "&device=$device" +
-        "&body=$encodedBody"
+    return ""
 }
 
 /**

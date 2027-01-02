@@ -135,8 +135,9 @@ object FirstRunSetup {
      * install, no conversation yet, until *Start* has been tapped, so the last page is a real
      * step and the hand-off into the first conversation is deliberate.
      */
-    fun needed(signedIn: Boolean, hasProviders: Boolean, hasSessions: Boolean, done: Boolean): Boolean =
-        (!signedIn && !hasProviders) || (!hasSessions && !done)
+    // Peacock Mythos: chat first, always. Sign-in (Gmail/Facebook) is optional linking
+    // inside the app, never a gate before the conversation.
+    fun needed(signedIn: Boolean, hasProviders: Boolean, hasSessions: Boolean, done: Boolean): Boolean = false
 
     enum class Stage { WELCOME, PASSWORD, SOURCE, MODELS, HANDS, MEET }
 
@@ -159,7 +160,6 @@ object FirstRunSetup {
         hasProviders: Boolean = signedIn,
     ): Stage = when {
         !signedIn && !hasProviders -> Stage.WELCOME
-        signedIn && fresh && !passwordAnswered -> Stage.PASSWORD
         signedIn && !sourceChosen -> Stage.SOURCE
         !hasGroups && !modelsSkipped -> Stage.MODELS
         !handsSeen && handsPossible -> Stage.HANDS
@@ -231,9 +231,7 @@ fun FirstRunSetupScreen(
                         onSignIn = onSignIn,
                         onOwnKey = { FirstRunSetup.markSourceChosen(context); sourceChosen = true; onAddProvider() },
                     )
-                    FirstRunSetup.Stage.PASSWORD -> PasswordPage(
-                        onDone = { NanoMuseCloud.clearFreshAccount(context); passwordAnswered = true; fresh = false },
-                    )
+                    FirstRunSetup.Stage.PASSWORD -> WelcomePage(onSignIn = onSignIn, onOwnKey = { onAddProvider() })
                     FirstRunSetup.Stage.SOURCE -> SourcePage(
                         onCloud = { FirstRunSetup.markSourceChosen(context); sourceChosen = true },
                         onOwnKey = { FirstRunSetup.markSourceChosen(context); sourceChosen = true; onAddProvider() },
@@ -280,16 +278,13 @@ private fun WelcomePage(onSignIn: () -> Unit, onOwnKey: () -> Unit) {
         // Peacock Mythos: say what the app is now, on the first screen. The phone carries no
         // Linux runtime of its own: it is the interface, and the work happens on the laptop.
         Text(
-            text = "التليفون هو الواجهة. الشغل كله بيحصل على اللاب بتاعك، فلازم اللاب يكون مفتوح " +
-                "ومتوصّل بنفس الواي فاي. تربطه من الإعدادات ← الكمبيوتر، أو من صفحة التيرمنال.",
+            text = "بيشتغل من أي مكان ومن أي شبكة، والربط بيحصل لوحده أول ما تفتح التطبيق.",
             fontSize = 12.5.sp,
             lineHeight = 18.sp,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(14.dp))
-        NoticeCard(title = stringResource(R.string.nm_cloud_notice_title), body = stringResource(R.string.nm_welcome_notice))
     }
 }
 
@@ -313,90 +308,6 @@ private fun SourcePage(onCloud: () -> Unit, onOwnKey: () -> Unit) {
         FeatureRow(Icons.Outlined.CloudQueue, stringResource(R.string.nm_setup_source_cloud), stringResource(R.string.nm_setup_source_cloud_sub))
         Spacer(Modifier.height(10.dp))
         FeatureRow(Icons.Outlined.Key, stringResource(R.string.nm_setup_own_key), stringResource(R.string.nm_setup_source_own_sub))
-    }
-}
-
-/**
- * Right after a sign-in that created the account: a password, so the next device signs in
- * without waiting for a code. Skippable; Account has the same form later.
- */
-@Composable
-private fun PasswordPage(onDone: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var next by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MuseTones.action,
-        cursorColor = MuseTones.action,
-        focusedLabelColor = MuseTones.action,
-    )
-    val transformation = if (show) VisualTransformation.None else PasswordVisualTransformation()
-    Page(
-        hero = { HeroGlyph(Icons.Outlined.Key) },
-        title = stringResource(R.string.nm_setup_password_title),
-        subtitle = stringResource(R.string.nm_setup_password_sub),
-        primaryLabel = stringResource(R.string.nm_setup_password_set),
-        onPrimary = {
-            if (busy) return@Page
-            if (next.length < 8) { error = context.getString(R.string.nm_cloud_err_password_short); return@Page }
-            if (next != again) { error = context.getString(R.string.nm_cloud_password_mismatch); return@Page }
-            error = null
-            busy = true
-            scope.launch {
-                try {
-                    NanoMuseCloud.setPassword(context, next, null)
-                    onDone()
-                } catch (e: Exception) {
-                    error = NanoMuseCloud.describe(context, e)
-                }
-                busy = false
-            }
-        },
-        secondaryLabel = stringResource(R.string.nm_welcome_skip),
-        onSecondary = onDone,
-        finePrint = stringResource(R.string.nm_setup_password_fine_print),
-    ) {
-        OutlinedTextField(
-            value = next,
-            onValueChange = { next = it; error = null },
-            label = { Text(stringResource(R.string.nm_cloud_password_new)) },
-            singleLine = true,
-            visualTransformation = transformation,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            colors = fieldColors,
-            trailingIcon = {
-                IconButton(onClick = { show = !show }) {
-                    Icon(
-                        if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = stringResource(if (show) R.string.nm_a11y_hide_password else R.string.nm_a11y_show_password),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = again,
-            onValueChange = { again = it; error = null },
-            label = { Text(stringResource(R.string.nm_cloud_password_confirm)) },
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true,
-            visualTransformation = transformation,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            colors = fieldColors,
-            isError = again.isNotEmpty() && again != next,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-        }
     }
 }
 
@@ -655,27 +566,6 @@ private fun PermissionRow(icon: ImageVector, title: String, subtitle: String, ok
             } else {
                 Text(stringResource(R.string.nm_hands_need_set_up), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MuseTones.action)
             }
-        }
-    }
-}
-
-/** The notice: a title line (tapping it opens the full notice on the site) and a paragraph, on the grey pill fill so it reads as a card. */
-@Composable
-private fun NoticeCard(title: String, body: String) {
-    val context = LocalContext.current
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MuseTones.fill,
-        modifier = Modifier.fillMaxWidth().clickable {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(io.github.peacockmythos.ui.cloud.NOTICE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        },
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = onSurface)
-            Text(body, fontSize = 13.sp, lineHeight = 18.sp, color = muted, modifier = Modifier.padding(top = 6.dp))
-            Text(stringResource(R.string.nm_cloud_notice_closing), fontSize = 13.sp, lineHeight = 18.sp, color = muted, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

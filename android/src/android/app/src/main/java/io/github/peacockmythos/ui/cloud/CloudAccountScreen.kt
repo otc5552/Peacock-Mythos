@@ -119,7 +119,6 @@ fun CloudAccountScreen(
     var events by remember { mutableStateOf<List<NanoMuseCloud.Event>>(emptyList()) }
     var refreshing by remember { mutableStateOf(false) }
     var showToday by remember { mutableStateOf(true) }
-    var passwordDialog by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var changeServer by remember { mutableStateOf(false) }
     // the sign-out sheet's question, off every time it opens (contract C12)
@@ -196,15 +195,9 @@ fun CloudAccountScreen(
                             )
                         }
                     }
-                    MuseRowDivider(inset = 16.dp)
-                    MuseRow(title = stringResource(R.string.nm_cloud_sign_in), onClick = onSignIn, titleColor = MuseTones.action)
-                    val base = NanoMuseCloud.baseUrl(context)
-                    if (!RelayAddress.isDefault(base)) {
-                        // pointed at someone's own relay: say which, so a sign-in that fails is understood
-                        MuseRowDivider(inset = 16.dp)
-                        MuseRow(title = stringResource(R.string.nm_cloud_server_row), value = RelayAddress.display(base), chevron = false, onClick = onSignIn)
-                    }
                 }
+                // Peacock Mythos: Gmail/Facebook only, optional; chat works without sign-in.
+                io.github.peacockmythos.ui.reach.MyComputerSection()
             } else {
                 val a = account
 
@@ -241,12 +234,6 @@ fun CloudAccountScreen(
                         }
                     }
                     MuseRowDivider(inset = 16.dp)
-                    MuseRow(
-                        title = stringResource(R.string.nm_cloud_password),
-                        icon = Icons.Outlined.Password,
-                        value = stringResource(if (a?.hasPassword == true) R.string.nm_cloud_password_set else R.string.nm_cloud_password_unset),
-                        onClick = { passwordDialog = true },
-                    )
                     MuseRowDivider()
                     MuseRow(
                         title = stringResource(R.string.nm_cloud_devices_signed_in),
@@ -635,7 +622,6 @@ fun CloudAccountScreen(
                 }
 
                 MuseGap()
-                CommunityNoticeCard()
                 MuseGap()
                 MuseCard {
                     Text(
@@ -790,18 +776,6 @@ fun CloudAccountScreen(
         )
     }
 
-    if (passwordDialog) {
-        PasswordDialog(
-            hasPassword = account?.hasPassword == true,
-            onDismiss = { passwordDialog = false },
-            onSaved = { removed ->
-                passwordDialog = false
-                account = account?.copy(hasPassword = !removed)
-                notice = context.getString(if (removed) R.string.nm_cloud_password_removed else R.string.nm_cloud_password_saved)
-                refresh()
-            },
-        )
-    }
 }
 
 private enum class Confirm { SIGN_OUT, SIGN_OUT_ALL, DELETE }
@@ -828,124 +802,6 @@ private fun KeepChatsRow(keep: Boolean, onChange: (Boolean) -> Unit) {
         Spacer(Modifier.width(12.dp))
         Switch(checked = keep, onCheckedChange = onChange)
     }
-}
-
-/** Set, change or remove the password; the relay decides whether the current one is needed. */
-@Composable
-private fun PasswordDialog(hasPassword: Boolean, onDismiss: () -> Unit, onSaved: (removed: Boolean) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var current by remember { mutableStateOf("") }
-    var next by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MuseTones.action,
-        cursorColor = MuseTones.action,
-        focusedLabelColor = MuseTones.action,
-    )
-    val transformation = if (show) VisualTransformation.None else PasswordVisualTransformation()
-
-    fun save(remove: Boolean) {
-        if (busy) return
-        if (!remove) {
-            if (next.length < 8) { error = context.getString(R.string.nm_cloud_err_password_short); return }
-            if (next != again) { error = context.getString(R.string.nm_cloud_password_mismatch); return }
-        }
-        error = null
-        busy = true
-        scope.launch {
-            try {
-                NanoMuseCloud.setPassword(context, if (remove) "" else next, current.takeIf { it.isNotEmpty() })
-                onSaved(remove)
-            } catch (e: Exception) {
-                error = NanoMuseCloud.describe(context, e)
-            }
-            busy = false
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (hasPassword) R.string.nm_cloud_password_title_change else R.string.nm_cloud_password_title_set)) },
-        text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.nm_cloud_password_why),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = muted,
-                )
-                Spacer(Modifier.height(12.dp))
-                if (hasPassword) {
-                    OutlinedTextField(
-                        value = current,
-                        onValueChange = { current = it },
-                        label = { Text(stringResource(R.string.nm_cloud_password_current)) },
-                        singleLine = true,
-                        visualTransformation = transformation,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                OutlinedTextField(
-                    value = next,
-                    onValueChange = { next = it },
-                    label = { Text(stringResource(R.string.nm_cloud_password_new)) },
-                    singleLine = true,
-                    visualTransformation = transformation,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    trailingIcon = {
-                        IconButton(onClick = { show = !show }) {
-                            Icon(
-                                if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = stringResource(if (show) R.string.nm_a11y_hide_password else R.string.nm_a11y_show_password),
-                                tint = muted,
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = again,
-                    onValueChange = { again = it },
-                    label = { Text(stringResource(R.string.nm_cloud_password_confirm)) },
-                    singleLine = true,
-                    visualTransformation = transformation,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                error?.let {
-                    Spacer(Modifier.height(8.dp))
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                if (hasPassword) {
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { save(remove = true) }, enabled = !busy, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.nm_cloud_password_remove), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { save(remove = false) }, enabled = !busy && next.isNotEmpty()) {
-                Text(stringResource(R.string.save), color = MuseTones.action)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
 }
 
 /** One line of the usage table: a glyph, the kind, requests · tokens, and what it cost. */
@@ -1058,7 +914,7 @@ private fun InviteCard(a: NanoMuseCloud.Account) {
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1500); copied = false } }
-    val link = a.inviteUrl.ifBlank { "https://nanomuse.cn/web/?invite=" + a.inviteCode }
+    val link = a.inviteUrl.ifBlank { "https://github.com/otc5552/Peacock-Mythos-App" + a.inviteCode }
     MuseCard {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -1113,54 +969,3 @@ private fun InviteCard(a: NanoMuseCloud.Account) {
 }
 
 /** The notice on the site, with the whole story: who pays, what is kept, how to help. */
-const val NOTICE_URL = "https://nanomuse.cn/#open-source"
-
-/**
- * The community notice: Peacock Mythos is free, open source and non-profit; who pays; what the relay
- * keeps; and the invitation to file issues and pull requests — with the repository one tap
- * away. The title opens the same notice on the site. Shown on the account page, the sign-in
- * screen and (in short) the first-run screen.
- */
-@Composable
-fun CommunityNoticeCard(inset: Dp = 16.dp) {
-    val context = LocalContext.current
-    MuseCard(inset = inset) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.fillMaxWidth().clickable { openExternalUrl(context, NOTICE_URL) },
-            ) {
-                Icon(Icons.Outlined.Code, contentDescription = null, tint = MuseTones.action, modifier = Modifier.padding(top = 2.dp).size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.nm_cloud_notice_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp).size(14.dp))
-            }
-            Text(
-                stringResource(R.string.nm_cloud_notice),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                stringResource(R.string.nm_cloud_notice_closing),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            Row {
-                TextButton(onClick = { openExternalUrl(context, "https://github.com/nano-muse/nanoMuse") }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.nm_notice_github))
-                }
-                TextButton(onClick = { openExternalUrl(context, "https://github.com/nano-muse/nanoMuse/issues/new/choose") }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Outlined.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.nm_notice_issue))
-                }
-            }
-        }
-    }
-}

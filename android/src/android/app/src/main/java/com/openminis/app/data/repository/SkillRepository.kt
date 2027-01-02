@@ -130,11 +130,20 @@ class SkillRepository(private val context: Context) {
         // from an external hub is exactly the kind of input that can throw.
         // Degrading to "some skills missing from the list" is always better
         // than an app that cannot start.
-        runCatching { loadAll() }.onFailure {
-            Log.e(TAG, "loadAll failed — continuing with ${_skills.value.size} skill(s): ${it.message}", it)
-        }
-        runCatching { installBundledSkills() }.onFailure {
-            Log.e(TAG, "installBundledSkills failed — continuing: ${it.message}", it)
+        // Peacock Mythos: loadAll + installBundledSkills do SQLite, file
+        // IO and SnakeYAML parsing of every bundled skill. Running them
+        // in this constructor put seconds of work on the main thread in
+        // MinisApp.onCreate before the first frame (cold start 7-9s on
+        // the emulator, ANR/close on low-end phones). They run on the
+        // repository's IO scope now; the skills StateFlow publishes
+        // when they land, which every consumer already observes.
+        backgroundScope.launch {
+            runCatching { loadAll() }.onFailure {
+                Log.e(TAG, "loadAll failed — continuing with ${_skills.value.size} skill(s): ${it.message}", it)
+            }
+            runCatching { installBundledSkills() }.onFailure {
+                Log.e(TAG, "installBundledSkills failed — continuing: ${it.message}", it)
+            }
         }
     }
 

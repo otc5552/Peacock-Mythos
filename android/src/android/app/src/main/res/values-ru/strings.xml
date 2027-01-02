@@ -68,8 +68,6 @@
     <string name="permissions_category_system">Система</string>
     <string name="mention_scanning">Сканирование файлов…</string>
     <string name="mention_no_match">Нет совпадающих файлов</string>
-    <string name="resume_banner_title">Прервано — нажмите «Продолжить», чтобы возобновить</string>
-    <string name="resume_action">Продолжить</string>
     <string name="search_chats_placeholder">Поиск по чатам…</string>
     <string name="search_no_results">Нет результатов по запросу \"%1$s\"</string>
     <string name="stop_tool">Остановить инструмент</string>
@@ -292,7 +290,7 @@
     <string name="settings_feedback_telegram">Обратная связь (Telegram)</string>
     <string name="settings_feedback_email">Обратная связь (Email)</string>
     <string name="about_title">О приложении</string>
-    <string name="about_minis_tagline">Peacock Mythos — ваш полностью локальный и приватный Agent прямо на устройстве.</string>
+    <string name="about_minis_tagline">A personal agent for every device you own.</string>
     <string name="about_links">Ссылки</string>
     <string name="about_github_repository">Репозиторий GitHub</string>
     <string name="about_version_format">Версия %1$s (%2$s)</string>
@@ -1628,7 +1626,6 @@
     <string name="chat_message_large_export">Экспортировать в файл</string>
     <string name="chat_message_large_export_ok">Экспортировано</string>
     <string name="chat_stream_degraded_notice">Защита производительности: упрощённая отрисовка во время потока</string>
-    <string name="chat_resume_crash_warning">В прошлый раз приложение перестало отвечать во время потока. Нажмите ещё раз, чтобы всё равно продолжить.</string>
     <string name="chat_message_large_export_fail">Не удалось экспортировать</string>
     <string name="update_error_network_unreachable">Не удалось подключиться к серверу обновлений. Проверьте сеть и повторите попытку.</string>
     <string name="update_error_forbidden_with_link">Не удалось получить доступ к серверу обновлений — возможно, он заблокирован вашей сетью. Откройте GitHub Releases для ручной загрузки.</string>

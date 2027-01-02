@@ -97,6 +97,11 @@ fun LibraryTab(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             entries = LibraryIndex.scan(context, chatRepository)
+            // Files the agent made on the owner's machine live in the
+            // bridge exports; pull them into the shared folder, then
+            // rescan so they appear in this same visit.
+            io.github.peacockmythos.library.BridgeLibrarySync.sync(context)
+            entries = LibraryIndex.scan(context, chatRepository)
         }
     }
 

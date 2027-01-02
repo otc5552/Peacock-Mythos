@@ -2,6 +2,13 @@ package com.openminis.app.data.model
 
 sealed class LLMError(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class InvalidApiKey(val detail: String = "") : LLMError(if (detail.isBlank()) "Invalid API key" else "Invalid API key: $detail")
+    // Peacock Mythos: laptop-bridge failures are classified, in Arabic, by
+    // what actually went wrong; the person never reads "Invalid API key"
+    // for a pairing or connection problem. See PeacockConnectivity.
+    class AuthMissing : LLMError(io.github.peacockmythos.PeacockConnectivity.arabicMessage(io.github.peacockmythos.PeacockConnectivity.Failure.AuthMissing))
+    class AuthRejected : LLMError(io.github.peacockmythos.PeacockConnectivity.arabicMessage(io.github.peacockmythos.PeacockConnectivity.Failure.AuthRejected))
+    class Forbidden : LLMError(io.github.peacockmythos.PeacockConnectivity.arabicMessage(io.github.peacockmythos.PeacockConnectivity.Failure.Forbidden))
+    class Connection(cause: Throwable? = null) : LLMError(io.github.peacockmythos.PeacockConnectivity.arabicMessage(io.github.peacockmythos.PeacockConnectivity.Failure.Connection), cause)
     class NetworkError(cause: Throwable) : LLMError("Network error: ${cause.message}", cause)
     /**
      * Peacock Mythos: a provider that refuses the request because the conversation is longer than
@@ -35,7 +42,7 @@ sealed class LLMError(message: String, cause: Throwable? = null) : Exception(mes
     val isNetworkError: Boolean get() = this is NetworkError
 
     /** Worth retrying on the same provider (bounded backoff). */
-    val isRetryable: Boolean get() = this is NetworkError || this is TransientError || (this is RateLimited && !isPermanentQuota)
+    val isRetryable: Boolean get() = this is NetworkError || this is TransientError || this is Connection || (this is RateLimited && !isPermanentQuota) // Peacock Mythos: a dropped laptop connection may heal on retry; auth failures may not
 
     /** Should immediately fall back to the next model in the group — same model won't help. */
     val isFallbackable: Boolean get() = this is RateLimited || this is InvalidApiKey || this is ProviderError
@@ -44,6 +51,8 @@ sealed class LLMError(message: String, cause: Throwable? = null) : Exception(mes
     val fallbackReason: String
         get() = when (this) {
             is RateLimited -> "Rate limited"
+            // Peacock Mythos: classified laptop failures keep their Arabic reason.
+            is AuthMissing, is AuthRejected, is Forbidden, is Connection -> message ?: "مشكلة في الربط"
             is InvalidApiKey -> "Invalid API key"
             is ProviderError -> "Provider error"
             is TransientError -> "Transient error"

@@ -14,7 +14,7 @@ import java.util.UUID
 
 /**
  * Manages Android TextToSpeech engine for reading assistant responses aloud.
- * Supports en-US and zh-CN with automatic language detection.
+ * Supports ar-EG, en-US and zh-CN with automatic language detection.
  */
 class TextToSpeechManager : TextToSpeech.OnInitListener {
 
@@ -385,12 +385,24 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
                 Log.w(TAG, "preferred voice '$wanted' not found on this engine — falling back to auto language")
             }
         }
-        val locale = if (HAN_REGEX.containsMatchIn(text)) {
-            Locale.SIMPLIFIED_CHINESE
-        } else {
-            Locale.US
+        // Peacock Mythos: Arabic replies were read with the en-US voice
+        // (only Han vs English was detected). Arabic script picks an
+        // Arabic voice, Egyptian first, generic Arabic as fallback.
+        val arabicChars = text.count { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
+        val locale = when {
+            arabicChars > 0 && arabicChars * 4 >= text.count { it.isLetter() } ->
+                Locale.forLanguageTag("ar-EG")
+            HAN_REGEX.containsMatchIn(text) -> Locale.SIMPLIFIED_CHINESE
+            else -> Locale.US
         }
-        tts?.setLanguage(locale)
+        val rc = tts?.setLanguage(locale)
+        if (rc == TextToSpeech.LANG_MISSING_DATA || rc == TextToSpeech.LANG_NOT_SUPPORTED) {
+            // Peacock Mythos: ar-EG voice data is often absent while a
+            // generic Arabic voice exists.
+            if (locale.language == "ar") {
+                tts?.setLanguage(Locale.forLanguageTag("ar"))
+            }
+        }
     }
 
     private fun buildSpeechParams(): android.os.Bundle {
